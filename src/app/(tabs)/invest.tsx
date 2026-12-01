@@ -1244,21 +1244,6 @@ export default function InvestScreen() {
                 isBudgetSetupComplete={store.isBudgetSetupComplete}
                 assets={assets}
                 currencySymbol={currencySymbol}
-                onAllocateRecommended={(amt) => {
-                  const ok = store.allocateToSimulation(amt);
-                  if (ok) {
-                    store.addXP(15);
-                    toast.success(
-                      'Recommended 20% Transferred!',
-                      `${currencySymbol}${amt.toFixed(2)} moved from allowance to Buying Power (+15 XP).`
-                    );
-                  } else {
-                    toast.warning(
-                      'Transfer Unavailable',
-                      'Unable to allocate from current allowance balance.'
-                    );
-                  }
-                }}
                 onSelectTicker={(ticker) => navigateToDetails(ticker)}
               />
 
