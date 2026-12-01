@@ -181,6 +181,7 @@ export default function BudgetScreen() {
   const budgetLeftover = cycleMetrics.balance; // Available balance for savings goals and investing
   const spendRatio = effectiveBudget > 0 ? Math.min(1, effectiveSpent / effectiveBudget) : 0;
   const spendPercentage = Math.round(spendRatio * 100);
+  const isOverBudget = effectiveBudget > 0 && effectiveSpent > effectiveBudget;
 
   // Spending Analytics Breakdown for Donut/Pie Chart
   const categoryAnalytics = useMemo(() => {
@@ -798,7 +799,9 @@ export default function BudgetScreen() {
                         textAlign="center"
                         maxWidth={280}
                       >
-                        All {currencySymbol}{effectiveBudget.toLocaleString()} is intact. Log an expense below to see your spending analytics!
+                        {effectiveBudget > 0
+                          ? `All ${currencySymbol}${effectiveBudget.toLocaleString()} is intact. Log an expense below to see your spending analytics!`
+                          : 'Set your budget or log an expense below to see your spending analytics!'}
                       </Text>
                     </YStack>
                   ) : (
@@ -931,19 +934,19 @@ export default function BudgetScreen() {
                                     styles.statusCapsule,
                                     {
                                       backgroundColor:
-                                        effectiveSpent > effectiveBudget
+                                        isOverBudget
                                           ? 'rgba(239, 68, 68, 0.12)'
                                           : 'rgba(16, 185, 129, 0.12)',
                                     },
                                   ]}
                                 >
                                   <Text
-                                    color={effectiveSpent > effectiveBudget ? '#EF4444' : '#10B981'}
+                                    color={isOverBudget ? '#EF4444' : '#10B981'}
                                     fontSize={10.5}
                                     fontFamily={Fonts.bold}
                                     numberOfLines={1}
                                   >
-                                    {spendPercentage}% of limit
+                                    {effectiveBudget > 0 ? `${spendPercentage}% of limit` : 'No limit set'}
                                   </Text>
                                 </View>
                               </YStack>
@@ -1319,7 +1322,7 @@ export default function BudgetScreen() {
                       width={6}
                       height={6}
                       borderRadius={3}
-                      backgroundColor={effectiveSpent > effectiveBudget ? '#EF4444' : '#10B981'}
+                      backgroundColor={isOverBudget ? '#EF4444' : '#10B981'}
                       flexShrink={0}
                     />
                     <Text
@@ -1329,20 +1332,22 @@ export default function BudgetScreen() {
                       numberOfLines={1}
                       ellipsizeMode="tail"
                     >
-                      Remaining: <Text color={effectiveSpent > effectiveBudget ? '#EF4444' : '#10B981'} fontFamily={Fonts.bold}>{currencySymbol}{effectiveRemaining.toLocaleString()}</Text>
+                      Remaining: <Text color={isOverBudget ? '#EF4444' : '#10B981'} fontFamily={Fonts.bold}>{currencySymbol}{effectiveRemaining.toLocaleString()}</Text>
                     </Text>
                   </XStack>
 
                   <Text
-                    color={effectiveSpent > effectiveBudget ? '#EF4444' : '#10B981'}
+                    color={isOverBudget ? '#EF4444' : '#10B981'}
                     fontSize={11.5}
                     fontFamily={Fonts.bold}
                     numberOfLines={1}
                     flexShrink={0}
                   >
-                    {effectiveSpent > effectiveBudget
+                    {isOverBudget
                       ? `Over by ${currencySymbol}${(effectiveSpent - effectiveBudget).toLocaleString()}`
-                      : 'On Track'}
+                      : effectiveBudget > 0
+                      ? 'On Track'
+                      : 'No limit set'}
                   </Text>
                 </XStack>
               </View>

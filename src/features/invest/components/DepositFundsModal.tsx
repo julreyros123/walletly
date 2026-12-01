@@ -16,75 +16,97 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/hooks/use-theme';
 import { PhosphorIcon } from '@/components/ui/PhosphorIcon';
 import { Fonts } from '@/constants/theme';
-import { useGamificationStore, getCycleMetrics } from '@/store/gamificationStore';
+import { useGamificationStore } from '@/store/gamificationStore';
 import { toast } from '@/store/toastStore';
 import { safeHaptic } from '@/utils/haptics';
-import { useCurrency } from '@/utils/currency';
+import { useCurrency, formatNumberMask, parseMaskedNumber } from '@/utils/currency';
 
 interface DepositFundsModalProps {
   visible: boolean;
   onClose: () => void;
 }
 
+type FundingMode = 'add' | 'set';
+
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
+const MAX_SIMULATION_CASH = 10_000_000;
+const QUICK_AMOUNT_PRESETS = [1000, 5000, 10000, 50000];
 
 export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) {
   const insets = useSafeAreaInsets();
   const theme = useTheme();
   const isDark = theme.mode === 'dark';
-  const { currency: currencyCode, symbol: currencySymbol } = useCurrency();
-  const store = useGamificationStore();
+  const { symbol: currencySymbol } = useCurrency();
+  const virtualBalance = useGamificationStore((s) => s.virtualBalance);
+  const addSimulationCash = useGamificationStore((s) => s.addSimulationCash);
+  const setSimulationCash = useGamificationStore((s) => s.setSimulationCash);
+
+  const [mode, setMode] = useState<FundingMode>('add');
   const [amount, setAmount] = useState('');
 
-  const cycleMetrics = getCycleMetrics(store, currencyCode);
-  const availableToTransfer = Math.max(0, cycleMetrics.balance);
+  const handleClose = () => {
+    setAmount('');
+    setMode('add');
+    onClose();
+  };
 
-  const numericAmount = parseFloat((amount || '').replace(/[^0-9.]/g, '')) || 0;
-  const isOverAllowance = numericAmount > availableToTransfer;
-  const canDeposit = numericAmount > 0 && !isOverAllowance;
+  const numericAmount = parseMaskedNumber(amount);
+  const hasTypedValue = amount.trim().length > 0;
+  const isOverCap =
+    mode === 'add'
+      ? virtualBalance + numericAmount > MAX_SIMULATION_CASH
+      : numericAmount > MAX_SIMULATION_CASH;
+  const canSubmit =
+    !isOverCap && (mode === 'add' ? numericAmount > 0 : hasTypedValue && numericAmount >= 0);
 
-  const handleDepositFromAllowance = () => {
-    if (!canDeposit) {
+  const previewBalance =
+    mode === 'add'
+      ? virtualBalance + Math.max(0, numericAmount)
+      : hasTypedValue
+      ? Math.max(0, numericAmount)
+      : virtualBalance;
+
+  const handleSubmit = () => {
+    if (!canSubmit) {
       safeHaptic('error');
-      if (isOverAllowance) {
+      if (isOverCap) {
         toast.warning(
-          'Insufficient Balance',
-          `You only have ${currencySymbol}${availableToTransfer.toLocaleString()} in your ${cycleMetrics.cycleName.toLowerCase()} allowance.`
+          'Limit Reached',
+          `Maximum simulated buying power is ${currencySymbol}${MAX_SIMULATION_CASH.toLocaleString()}.`
         );
       } else {
-        toast.warning('Enter an Amount', 'Please enter how much you want to deposit.');
+        toast.warning('Enter an Amount', 'Please enter how much simulated cash you want to use.');
       }
       return;
     }
 
-    const success = store.allocateToSimulation(numericAmount);
-    if (success) {
-      safeHaptic('success');
-      store.addXP(15);
+    safeHaptic('success');
+    if (mode === 'add') {
+      addSimulationCash(numericAmount, 0);
       toast.success(
-        'Funds Transferred (+15 XP)',
-        `${currencySymbol}${numericAmount.toLocaleString(undefined, {
+        'Simulation Cash Added',
+        `Added ${currencySymbol}${numericAmount.toLocaleString(undefined, {
           minimumFractionDigits: 2,
-        })} transferred to Buying Power.`
+          maximumFractionDigits: 2,
+        })} to your virtual Buying Power.`
       );
-      setAmount('');
-      onClose();
     } else {
-      safeHaptic('error');
-      toast.error('Transfer Failed', 'Could not complete transfer.');
+      setSimulationCash(numericAmount);
+      toast.success(
+        'Buying Power Updated',
+        `Virtual Buying Power set to ${currencySymbol}${numericAmount.toLocaleString(undefined, {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })}.`
+      );
     }
+
+    handleClose();
   };
 
   const handleQuickFill = (val: number) => {
     safeHaptic('light');
-    setAmount(val.toString());
-  };
-
-  const handleFillMax = () => {
-    safeHaptic('light');
-    if (availableToTransfer > 0) {
-      setAmount(Math.floor(availableToTransfer).toString());
-    }
+    setAmount(formatNumberMask(val.toString()));
   };
 
   return (
@@ -92,7 +114,7 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
       visible={visible}
       animationType="slide"
       transparent={true}
-      onRequestClose={onClose}
+      onRequestClose={handleClose}
     >
       <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
         <View style={styles.overlay}>
@@ -110,7 +132,7 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
                 },
               ]}
             >
-              {/* iOS Drag Handle */}
+              {/* Drag Handle */}
               <View
                 style={[
                   styles.dragPill,
@@ -121,15 +143,15 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
               {/* Header Navigation Bar */}
               <View style={styles.header}>
                 <View style={styles.headerTitleGroup}>
-                  <Text style={[styles.headerTitle, { color: theme.text }]}>Fund Brokerage</Text>
+                  <Text style={[styles.headerTitle, { color: theme.text }]}>Simulation Funds</Text>
                   <Text style={[styles.headerSubtitle, { color: theme.textSecondary }]}>
-                    Instant transfer to trading buying power
+                    Choose how much virtual cash to practice investing with
                   </Text>
                 </View>
                 <TouchableOpacity
                   onPress={() => {
                     safeHaptic('light');
-                    onClose();
+                    handleClose();
                   }}
                   style={[
                     styles.closeBtn,
@@ -141,79 +163,114 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
                 </TouchableOpacity>
               </View>
 
-              {/* Interactive Transfer Route Architecture (From -> To) */}
+              {/* Mode Switcher: Add Cash vs Set Balance */}
               <View
                 style={[
-                  styles.routeContainer,
+                  styles.modeSwitchTrack,
+                  {
+                    backgroundColor: isDark ? 'rgba(255, 255, 255, 0.05)' : '#F1F5F9',
+                    borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : '#E2E8F0',
+                  },
+                ]}
+              >
+                <TouchableOpacity
+                  style={[
+                    styles.modeSwitchBtn,
+                    mode === 'add' && styles.modeSwitchBtnActive,
+                  ]}
+                  onPress={() => {
+                    safeHaptic('light');
+                    setMode('add');
+                    setAmount('');
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <Text
+                    style={[
+                      styles.modeSwitchText,
+                      { color: mode === 'add' ? '#FFFFFF' : theme.textSecondary },
+                    ]}
+                  >
+                    Add Virtual Cash
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    styles.modeSwitchBtn,
+                    mode === 'set' && styles.modeSwitchBtnActive,
+                  ]}
+                  onPress={() => {
+                    safeHaptic('light');
+                    setMode('set');
+                    setAmount('');
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <Text
+                    style={[
+                      styles.modeSwitchText,
+                      { color: mode === 'set' ? '#FFFFFF' : theme.textSecondary },
+                    ]}
+                  >
+                    Set Buying Power
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* Balance Preview Card */}
+              <View
+                style={[
+                  styles.previewContainer,
                   {
                     backgroundColor: isDark ? 'rgba(255, 255, 255, 0.03)' : '#F8FAFC',
                     borderColor: isDark ? 'rgba(255, 255, 255, 0.07)' : '#E2E8F0',
                   },
                 ]}
               >
-                {/* Source Account Card */}
                 <View style={styles.accountCard}>
-                  <View style={styles.accountIconWrap}>
-                    <PhosphorIcon name="Wallet" size={18} color="#10B981" weight="fill" />
+                  <View style={[styles.accountIconWrap, { backgroundColor: 'rgba(16, 185, 129, 0.15)' }]}>
+                    <PhosphorIcon name="ChartLineUp" size={18} color="#10B981" weight="fill" />
                   </View>
                   <View style={styles.accountInfo}>
-                    <Text style={[styles.accountName, { color: theme.text }]}>Allowance Wallet</Text>
+                    <Text style={[styles.accountName, { color: theme.text }]}>
+                      Simulated Buying Power
+                    </Text>
                     <Text style={[styles.accountDesc, { color: theme.textSecondary }]}>
-                      {currencySymbol}{Math.round(availableToTransfer).toLocaleString()} available
+                      Current: {currencySymbol}
+                      {virtualBalance.toLocaleString(undefined, {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}
                     </Text>
                   </View>
                   <View style={styles.accountBadge}>
-                    <Text style={styles.accountBadgeText}>SOURCE</Text>
+                    <Text style={styles.accountBadgeText}>SIMULATOR</Text>
                   </View>
                 </View>
 
-                {/* Linking Directional Arrow */}
-                <View style={styles.routeConnector}>
-                  <View
-                    style={[
-                      styles.routeLine,
-                      { backgroundColor: isDark ? 'rgba(255, 255, 255, 0.06)' : '#E2E8F0' },
-                    ]}
-                  />
-                  <View
-                    style={[
-                      styles.arrowCircle,
-                      { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.2)' : '#D1FAE5' },
-                    ]}
-                  >
-                    <PhosphorIcon
-                      name="ArrowsDownUp"
-                      size={13}
-                      color={isDark ? '#6EE7B7' : '#059669'}
-                      weight="bold"
-                    />
-                  </View>
-                  <View
-                    style={[
-                      styles.routeLine,
-                      { backgroundColor: isDark ? 'rgba(255, 255, 255, 0.06)' : '#E2E8F0' },
-                    ]}
-                  />
-                </View>
+                <View
+                  style={[
+                    styles.previewDivider,
+                    { backgroundColor: isDark ? 'rgba(255, 255, 255, 0.06)' : '#E2E8F0' },
+                  ]}
+                />
 
-                {/* Destination Account Card */}
-                <View style={styles.accountCard}>
-                  <View style={[styles.accountIconWrap, { backgroundColor: 'rgba(59, 130, 246, 0.15)' }]}>
-                    <PhosphorIcon name="ChartLineUp" size={18} color="#3B82F6" weight="fill" />
-                  </View>
-                  <View style={styles.accountInfo}>
-                    <Text style={[styles.accountName, { color: theme.text }]}>Trading Buying Power</Text>
-                    <Text style={[styles.accountDesc, { color: theme.textSecondary }]}>
-                      Current: {currencySymbol}{store.virtualBalance.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                    </Text>
-                  </View>
-                  <View style={[styles.accountBadge, { backgroundColor: 'rgba(59, 130, 246, 0.12)' }]}>
-                    <Text style={[styles.accountBadgeText, { color: '#3B82F6' }]}>DESTINATION</Text>
-                  </View>
+                <View style={styles.previewResultRow}>
+                  <Text style={[styles.metaLabel, { color: theme.textSecondary }]}>
+                    New Buying Power
+                  </Text>
+                  <Text style={styles.previewResultValue}>
+                    {currencySymbol}
+                    {previewBalance.toLocaleString(undefined, {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}
+                  </Text>
                 </View>
               </View>
 
-              {/* Large Hero Currency Display & Input */}
+              {/* Large Hero Currency Input */}
               <View
                 style={[
                   styles.heroInputCard,
@@ -221,7 +278,7 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
                     backgroundColor: isDark ? 'rgba(255, 255, 255, 0.04)' : '#F8FAFC',
                     borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : '#E2E8F0',
                   },
-                  isOverAllowance && styles.heroInputCardError,
+                  isOverCap && styles.heroInputCardError,
                 ]}
               >
                 <Text style={styles.heroPrefix}>{currencySymbol}</Text>
@@ -231,105 +288,59 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
                   placeholderTextColor={isDark ? 'rgba(255, 255, 255, 0.25)' : 'rgba(0, 0, 0, 0.25)'}
                   keyboardType="numeric"
                   value={amount}
-                  onChangeText={setAmount}
+                  onChangeText={(val) => setAmount(formatNumberMask(val))}
                   autoFocus={true}
                   selectionColor="#10B981"
                 />
               </View>
 
-              {isOverAllowance && (
+              {isOverCap && (
                 <View style={styles.errorNotice}>
                   <PhosphorIcon name="Warning" size={14} color="#EF4444" weight="fill" />
                   <Text style={styles.errorNoticeText}>
-                    Amount exceeds available allowance ({currencySymbol}{Math.round(availableToTransfer).toLocaleString()})
+                    Maximum buying power is {currencySymbol}{MAX_SIMULATION_CASH.toLocaleString()}
                   </Text>
                 </View>
               )}
 
               {/* Quick Amount Preset Chips */}
               <View style={styles.presetsRow}>
-                <TouchableOpacity
-                  style={[
-                    styles.presetChip,
-                    {
-                      backgroundColor: isDark ? 'rgba(255, 255, 255, 0.05)' : '#F1F5F9',
-                      borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : '#E2E8F0',
-                    },
-                  ]}
-                  onPress={() => handleQuickFill(100)}
-                >
-                  <Text style={[styles.presetText, { color: isDark ? '#FFFFFF' : '#1E293B' }]}>
-                    +{currencySymbol}100
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[
-                    styles.presetChip,
-                    {
-                      backgroundColor: isDark ? 'rgba(255, 255, 255, 0.05)' : '#F1F5F9',
-                      borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : '#E2E8F0',
-                    },
-                  ]}
-                  onPress={() => handleQuickFill(500)}
-                >
-                  <Text style={[styles.presetText, { color: isDark ? '#FFFFFF' : '#1E293B' }]}>
-                    +{currencySymbol}500
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[
-                    styles.presetChip,
-                    {
-                      backgroundColor: isDark ? 'rgba(255, 255, 255, 0.05)' : '#F1F5F9',
-                      borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : '#E2E8F0',
-                    },
-                  ]}
-                  onPress={() => handleQuickFill(1000)}
-                >
-                  <Text style={[styles.presetText, { color: isDark ? '#FFFFFF' : '#1E293B' }]}>
-                    +{currencySymbol}1,000
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[
-                    styles.presetChip,
-                    styles.presetChipMax,
-                    !isDark && {
-                      backgroundColor: '#DCFCE7',
-                      borderColor: '#86EFAC',
-                    },
-                  ]}
-                  onPress={handleFillMax}
-                >
-                  <Text style={[styles.presetTextMax, !isDark && { color: '#059669' }]}>Max</Text>
-                </TouchableOpacity>
+                {QUICK_AMOUNT_PRESETS.map((preset) => (
+                  <TouchableOpacity
+                    key={preset}
+                    style={[
+                      styles.presetChip,
+                      {
+                        backgroundColor: isDark ? 'rgba(255, 255, 255, 0.05)' : '#F1F5F9',
+                        borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : '#E2E8F0',
+                      },
+                    ]}
+                    onPress={() => handleQuickFill(preset)}
+                  >
+                    <Text style={[styles.presetText, { color: isDark ? '#FFFFFF' : '#1E293B' }]}>
+                      {mode === 'add' ? '+' : ''}
+                      {currencySymbol}
+                      {preset >= 1000 ? `${preset / 1000}k` : preset}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
               </View>
 
-              {/* Financial Transaction Metadata Table */}
+              {/* Sandbox Info Notice */}
               <View
                 style={[
                   styles.metaTable,
                   {
-                    backgroundColor: isDark ? 'rgba(255, 255, 255, 0.02)' : '#F8FAFC',
-                    borderColor: isDark ? 'rgba(255, 255, 255, 0.05)' : '#E2E8F0',
+                    backgroundColor: isDark ? 'rgba(56, 189, 248, 0.06)' : '#F0F9FF',
+                    borderColor: isDark ? 'rgba(56, 189, 248, 0.16)' : '#BAE6FD',
                   },
                 ]}
               >
-                <View style={styles.metaRow}>
-                  <Text style={[styles.metaLabel, { color: theme.textSecondary }]}>Settlement Speed</Text>
-                  <Text style={[styles.metaValueHighlight, !isDark && { color: '#059669' }]}>
-                    Instant Execution
+                <View style={styles.noticeRow}>
+                  <PhosphorIcon name="Info" size={15} color="#38BDF8" weight="fill" />
+                  <Text style={[styles.noticeText, { color: isDark ? '#BAE6FD' : '#0369A1' }]}>
+                    Virtual practice funds only — updating this amount does not deduct from your Current Balance or budget.
                   </Text>
-                </View>
-                <View style={styles.metaRow}>
-                  <Text style={[styles.metaLabel, { color: theme.textSecondary }]}>Transfer Fee</Text>
-                  <Text style={[styles.metaValueFree, !isDark && { color: '#059669' }]}>
-                    {currencySymbol}0.00 (Zero Fee)
-                  </Text>
-                </View>
-                <View style={styles.metaRow}>
-                  <Text style={[styles.metaLabel, { color: theme.textSecondary }]}>Available for Trading</Text>
-                  <Text style={[styles.metaValue, { color: theme.text }]}>Immediately</Text>
                 </View>
               </View>
 
@@ -337,27 +348,29 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
               <TouchableOpacity
                 style={[
                   styles.primaryCta,
-                  !canDeposit && (isDark ? styles.primaryCtaDisabled : { backgroundColor: '#E2E8F0' }),
+                  !canSubmit && (isDark ? styles.primaryCtaDisabled : { backgroundColor: '#E2E8F0' }),
                 ]}
-                onPress={handleDepositFromAllowance}
+                onPress={handleSubmit}
                 activeOpacity={0.8}
-                disabled={!canDeposit}
+                disabled={!canSubmit}
               >
                 <PhosphorIcon
                   name="CheckCircle"
                   size={18}
-                  color={canDeposit ? '#FFFFFF' : isDark ? 'rgba(255, 255, 255, 0.4)' : '#94A3B8'}
+                  color={canSubmit ? '#FFFFFF' : isDark ? 'rgba(255, 255, 255, 0.4)' : '#94A3B8'}
                   weight="bold"
                 />
                 <Text
                   style={[
                     styles.primaryCtaText,
-                    !canDeposit && (isDark ? styles.primaryCtaTextDisabled : { color: '#94A3B8' }),
+                    !canSubmit && (isDark ? styles.primaryCtaTextDisabled : { color: '#94A3B8' }),
                   ]}
                 >
-                  {numericAmount > 0
-                    ? `Transfer ${currencySymbol}${numericAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })}`
-                    : 'Enter Transfer Amount'}
+                  {canSubmit
+                    ? mode === 'add'
+                      ? `Add ${currencySymbol}${numericAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                      : `Set to ${currencySymbol}${numericAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                    : 'Enter Simulation Amount'}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -385,7 +398,7 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.09)',
-    minHeight: SCREEN_HEIGHT * 0.72,
+    minHeight: SCREEN_HEIGHT * 0.62,
     justifyContent: 'flex-start',
   },
   dragPill: {
@@ -400,10 +413,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 18,
+    marginBottom: 16,
   },
   headerTitleGroup: {
     flex: 1,
+    marginRight: 10,
   },
   headerTitle: {
     fontSize: 20,
@@ -425,25 +439,44 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  routeContainer: {
-    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+  modeSwitchTrack: {
+    flexDirection: 'row',
+    borderRadius: 12,
+    padding: 4,
+    borderWidth: 1,
+    gap: 4,
+    marginBottom: 14,
+  },
+  modeSwitchBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modeSwitchBtnActive: {
+    backgroundColor: '#10B981',
+  },
+  modeSwitchText: {
+    fontSize: 12,
+    fontFamily: Fonts.bold,
+  },
+  previewContainer: {
     borderRadius: 16,
     padding: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.07)',
-    marginBottom: 16,
+    marginBottom: 14,
   },
   accountCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 4,
+    paddingVertical: 2,
   },
   accountIconWrap: {
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -453,12 +486,10 @@ const styles = StyleSheet.create({
   accountName: {
     fontSize: 13.5,
     fontFamily: Fonts.bold,
-    color: '#FFFFFF',
   },
   accountDesc: {
     fontSize: 11.5,
     fontFamily: Fonts.regular,
-    color: '#8D99AE',
     marginTop: 1,
   },
   accountBadge: {
@@ -473,35 +504,27 @@ const styles = StyleSheet.create({
     color: '#10B981',
     letterSpacing: 0.5,
   },
-  routeConnector: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginVertical: 4,
-    paddingHorizontal: 12,
-  },
-  routeLine: {
-    flex: 1,
+  previewDivider: {
     height: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    marginVertical: 10,
   },
-  arrowCircle: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: 'rgba(16, 185, 129, 0.2)',
+  previewResultRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    justifyContent: 'center',
-    marginHorizontal: 8,
+  },
+  previewResultValue: {
+    fontSize: 14,
+    fontFamily: Fonts.bold,
+    color: '#10B981',
   },
   heroInputCard: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
     borderRadius: 16,
     borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
-    height: 72,
+    height: 70,
     paddingHorizontal: 16,
     marginBottom: 8,
   },
@@ -510,15 +533,14 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(239, 68, 68, 0.05)',
   },
   heroPrefix: {
-    fontSize: 32,
+    fontSize: 30,
     fontFamily: Fonts.bold,
     color: '#10B981',
     marginRight: 6,
   },
   heroInput: {
-    fontSize: 36,
+    fontSize: 34,
     fontFamily: Fonts.bold,
-    color: '#FFFFFF',
     minWidth: 120,
     textAlign: 'left',
   },
@@ -537,66 +559,41 @@ const styles = StyleSheet.create({
   presetsRow: {
     flexDirection: 'row',
     gap: 8,
-    marginBottom: 16,
+    marginBottom: 14,
     marginTop: 4,
   },
   presetChip: {
     flex: 1,
     paddingVertical: 10,
     borderRadius: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  presetChipMax: {
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-    borderColor: 'rgba(16, 185, 129, 0.3)',
   },
   presetText: {
     fontSize: 12,
     fontFamily: Fonts.semiBold,
-    color: '#FFFFFF',
-  },
-  presetTextMax: {
-    fontSize: 12,
-    fontFamily: Fonts.bold,
-    color: '#10B981',
   },
   metaTable: {
-    backgroundColor: 'rgba(255, 255, 255, 0.02)',
     borderRadius: 12,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 10,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.05)',
-    gap: 8,
-    marginBottom: 18,
+    marginBottom: 16,
   },
-  metaRow: {
+  noticeRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
+  },
+  noticeText: {
+    flex: 1,
+    fontSize: 11.5,
+    fontFamily: Fonts.medium,
+    lineHeight: 16,
   },
   metaLabel: {
     fontSize: 11.5,
     fontFamily: Fonts.regular,
-    color: '#8D99AE',
-  },
-  metaValue: {
-    fontSize: 12,
-    fontFamily: Fonts.medium,
-    color: '#FFFFFF',
-  },
-  metaValueHighlight: {
-    fontSize: 12,
-    fontFamily: Fonts.semiBold,
-    color: '#10B981',
-  },
-  metaValueFree: {
-    fontSize: 12,
-    fontFamily: Fonts.semiBold,
-    color: '#6EE7B7',
   },
   primaryCta: {
     height: 50,
@@ -606,7 +603,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    marginBottom: 14,
+    marginBottom: 8,
   },
   primaryCtaDisabled: {
     backgroundColor: 'rgba(255, 255, 255, 0.08)',

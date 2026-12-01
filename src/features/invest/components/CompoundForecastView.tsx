@@ -113,17 +113,17 @@ export function CompoundForecastView({
 
   // Standard Financial Milestone Calculation
   const milestoneLabel = useMemo(() => {
-    if (futureValue >= 1000000) return 'Financial Independence Milestone (₱1M+)';
-    if (futureValue >= 500000) return 'Long-Term Wealth Foundation (₱500k+)';
-    if (futureValue >= 200000) return 'Major Capital Milestone (₱200k+)';
-    if (futureValue >= 100000) return 'First ₱100k Portfolio Milestone';
-    if (futureValue >= 50000) return 'Solid Investment Reserve (₱50k+)';
+    if (futureValue >= 1000000) return `Financial Independence Milestone (${currencySymbol}1M+)`;
+    if (futureValue >= 500000) return `Long-Term Wealth Foundation (${currencySymbol}500k+)`;
+    if (futureValue >= 200000) return `Major Capital Milestone (${currencySymbol}200k+)`;
+    if (futureValue >= 100000) return `First ${currencySymbol}100k Portfolio Milestone`;
+    if (futureValue >= 50000) return `Solid Investment Reserve (${currencySymbol}50k+)`;
     return 'Starter Emergency Buffer';
-  }, [futureValue]);
+  }, [futureValue, currencySymbol]);
 
   return (
     <YStack gap={14} marginBottom={24}>
-      {/* ==================== 1. HERO PROJECTED WEALTH CARD ==================== */}
+      {/* ==================== 1. HERO CALCULATED VALUE CARD ==================== */}
       <CbudgetCard
         padding={20}
         gap={14}
@@ -136,10 +136,10 @@ export function CompoundForecastView({
         <XStack justifyContent="space-between" alignItems="center">
           <YStack gap={2}>
             <Text color={textMuted} fontSize={11} style={{ fontFamily: Fonts.bold }} letterSpacing={0.8} textTransform="uppercase">
-              Projected Total Value
+              Calculated Total Value
             </Text>
             <Text color={isDark ? 'rgba(255, 255, 255, 0.6)' : theme.textSecondary} fontSize={12} style={{ fontFamily: Fonts.regular }}>
-              Horizon: {years} Years @ {rate}% p.a.
+              Duration: {years} Years @ {rate}% p.a.
             </Text>
           </YStack>
 
@@ -276,7 +276,7 @@ export function CompoundForecastView({
       >
         <XStack justifyContent="space-between" alignItems="center">
           <Text color={textMuted} fontSize={11} style={{ fontFamily: Fonts.bold }} letterSpacing={0.8} textTransform="uppercase">
-            Investment Horizon
+            Compounding Duration
           </Text>
           <Text color={textColor} fontSize={14} style={{ fontFamily: Fonts.bold }}>
             {years} Years
@@ -319,7 +319,7 @@ export function CompoundForecastView({
         borderRadius={16}
       >
         <Text color={textMuted} fontSize={11} style={{ fontFamily: Fonts.bold }} letterSpacing={0.8} textTransform="uppercase">
-          Expected Annual Return Strategy
+          Sample Annual Interest Rate
         </Text>
 
         <YStack gap={8}>

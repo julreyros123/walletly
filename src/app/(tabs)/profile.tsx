@@ -25,7 +25,6 @@ import { LegalPolicyModal } from '@/features/profile/components/LegalPolicyModal
 import { LegalTabId } from '@/constants/legalPolicies';
 import { AvatarPickerModal } from '@/components/ui/AvatarPickerModal';
 import { safeHaptic } from '@/utils/haptics';
-import { sendGuardianReport } from '@/utils/guardianReport';
 import { Fonts } from '@/constants/theme';
 
 interface SettingsRowItem {
@@ -67,14 +66,11 @@ export default function ProfileScreen() {
     notificationsEnabled,
     soundEffectsEnabled,
     hapticsEnabled,
-    guardianEmail,
-    guardianLinked,
     setCurrency,
     setLanguage,
     setNotificationsEnabled,
     setSoundEffectsEnabled,
     setHapticsEnabled,
-    setGuardianInfo,
   } = usePreferencesStore();
 
   // Modals
@@ -92,8 +88,6 @@ export default function ProfileScreen() {
   const [emailInput, setEmailInput] = useState(user?.email || '');
   const [phoneInput, setPhoneInput] = useState(user?.phone || '');
   const [cityInput, setCityInput] = useState(user?.city || '');
-  const [schoolGradeInput, setSchoolGradeInput] = useState(user?.schoolGrade || '');
-  const [guardianInput, setGuardianInput] = useState(guardianEmail || '');
   const [editAvatarUrl, setEditAvatarUrl] = useState<string | null>(user?.avatarUrl || null);
   const [editAvatarEmoji, setEditAvatarEmoji] = useState<string>(user?.avatarEmoji || '💼');
   const [editAvatarColor, setEditAvatarColor] = useState<string>(user?.avatarColor || '#10B981');
@@ -109,8 +103,6 @@ export default function ProfileScreen() {
     setEmailInput(user?.email || '');
     setPhoneInput(user?.phone || '');
     setCityInput(user?.city || '');
-    setSchoolGradeInput(user?.schoolGrade || '');
-    setGuardianInput(guardianEmail || '');
     setEditAvatarUrl(user?.avatarUrl || null);
     setEditAvatarEmoji(user?.avatarEmoji || '💼');
     setEditAvatarColor(user?.avatarColor || primaryAccent);
@@ -122,8 +114,6 @@ export default function ProfileScreen() {
     const cleanEmail = emailInput.trim();
     const cleanPhone = phoneInput.trim();
     const cleanCity = cityInput.trim();
-    const cleanSchoolGrade = schoolGradeInput.trim();
-    const cleanGuardian = guardianInput.trim();
 
     if (!cleanName) {
       Alert.alert('Required Field', 'Please enter your name.');
@@ -140,26 +130,11 @@ export default function ProfileScreen() {
         editAvatarEmoji,
         cleanPhone,
         cleanCity,
-        cleanSchoolGrade,
+        user?.schoolGrade,
         user?.age,
         user?.isOnboarded,
         editAvatarUrl
       );
-      if (cleanGuardian !== guardianEmail) {
-        await setGuardianInfo(cleanGuardian, Boolean(cleanGuardian));
-        setEditProfileModalVisible(false);
-        if (cleanGuardian && cleanGuardian.includes('@')) {
-          Alert.alert(
-            'Guardian Linked! 🎉',
-            `Progress reports are now connected to ${cleanGuardian}.\n\nWould you like to send an introductory progress report now?`,
-            [
-              { text: 'Later', style: 'cancel' },
-              { text: 'Send Report Now', onPress: () => sendGuardianReport(cleanGuardian) },
-            ]
-          );
-          return;
-        }
-      }
       setEditProfileModalVisible(false);
       Alert.alert('Profile Updated', 'Your profile details have been successfully updated.');
     } catch (err) {
@@ -311,30 +286,6 @@ export default function ProfileScreen() {
         safeHaptic('light');
         setSoundEffectsEnabled(val);
         setHapticsEnabled(val);
-      },
-    },
-    {
-      id: 'guardian',
-      title: 'Parent & Guardian Link',
-      icon: 'ShieldCheck',
-      iconBgColor: primaryAccent,
-      detail: guardianLinked ? 'Linked' : 'Not Linked',
-      type: 'navigation',
-      onPress: () => {
-        safeHaptic('light');
-        if (guardianLinked && guardianEmail) {
-          Alert.alert(
-            'Parent & Guardian Report',
-            `Connected: ${guardianEmail}\n\nSend a financial literacy report to your guardian or update settings?`,
-            [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'Edit Email', onPress: handleOpenEditProfile },
-              { text: 'Send Report Now', onPress: () => sendGuardianReport() },
-            ]
-          );
-        } else {
-          handleOpenEditProfile();
-        }
       },
     },
     {
@@ -759,61 +710,10 @@ export default function ProfileScreen() {
                 </View>
               </View>
 
-              {/* Side-by-side City / Region & School / Grade */}
-              <View style={styles.formRow}>
-                <View style={styles.formRowItem}>
-                  <Text style={[styles.formLabel, { color: theme.textSecondary }]}>
-                    City / Region
-                  </Text>
-                  <View
-                    style={[
-                      styles.inputContainer,
-                      {
-                        backgroundColor: isDark ? '#0A0F1D' : '#F8FAFC',
-                        borderColor: isDark ? '#1E293B' : '#E2E8F0',
-                      },
-                    ]}
-                  >
-                    <PhosphorIcon name="MapPin" size={18} color={primaryAccent} weight="bold" />
-                    <TextInput
-                      value={cityInput}
-                      onChangeText={setCityInput}
-                      placeholder="e.g. Manila"
-                      placeholderTextColor={theme.textSecondary}
-                      style={[styles.formInput, { color: theme.text }]}
-                    />
-                  </View>
-                </View>
-
-                <View style={styles.formRowItem}>
-                  <Text style={[styles.formLabel, { color: theme.textSecondary }]}>
-                    Grade / Level
-                  </Text>
-                  <View
-                    style={[
-                      styles.inputContainer,
-                      {
-                        backgroundColor: isDark ? '#0A0F1D' : '#F8FAFC',
-                        borderColor: isDark ? '#1E293B' : '#E2E8F0',
-                      },
-                    ]}
-                  >
-                    <PhosphorIcon name="GraduationCap" size={18} color={primaryAccent} weight="bold" />
-                    <TextInput
-                      value={schoolGradeInput}
-                      onChangeText={setSchoolGradeInput}
-                      placeholder="e.g. Grade 10"
-                      placeholderTextColor={theme.textSecondary}
-                      style={[styles.formInput, { color: theme.text }]}
-                    />
-                  </View>
-                </View>
-              </View>
-
-              {/* Parent / Guardian Email Input */}
+              {/* City / Region Input */}
               <View style={styles.formGroup}>
                 <Text style={[styles.formLabel, { color: theme.textSecondary }]}>
-                  Parent / Guardian Email
+                  City / Region
                 </Text>
                 <View
                   style={[
@@ -824,14 +724,12 @@ export default function ProfileScreen() {
                     },
                   ]}
                 >
-                  <PhosphorIcon name="ShieldCheck" size={18} color={primaryAccent} weight="bold" />
+                  <PhosphorIcon name="MapPin" size={18} color={primaryAccent} weight="bold" />
                   <TextInput
-                    value={guardianInput}
-                    onChangeText={setGuardianInput}
-                    placeholder="guardian@example.com"
+                    value={cityInput}
+                    onChangeText={setCityInput}
+                    placeholder="e.g. Manila"
                     placeholderTextColor={theme.textSecondary}
-                    keyboardType="email-address"
-                    autoCapitalize="none"
                     style={[styles.formInput, { color: theme.text }]}
                   />
                 </View>

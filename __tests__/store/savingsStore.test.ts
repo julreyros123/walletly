@@ -3,6 +3,9 @@ import { useGamificationStore } from '../../src/store/gamificationStore';
 describe('savingsStore facade', () => {
   beforeEach(() => {
     useGamificationStore.setState({
+      totalBudget: 2000,
+      budgetType: 'monthly',
+      loggedExpenses: [],
       savingsGoals: [],
       unspentSavingsVault: 0,
       savingsRecords: [],

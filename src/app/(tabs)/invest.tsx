@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { YStack, XStack, Text, View } from 'tamagui';
 import { useTheme } from '@/hooks/use-theme';
 import { PhosphorIcon, PhosphorIconName } from '@/components/ui/PhosphorIcon';
-import { useGamificationStore, getCycleMetrics } from '@/store/gamificationStore';
+import { useGamificationStore } from '@/store/gamificationStore';
 import { CbudgetCard } from '@/components/ui/CbudgetCard';
 import { FormInput } from '@/components/ui/FormInput';
 import { FormButton } from '@/components/ui/FormButton';
@@ -238,8 +238,6 @@ export default function InvestScreen() {
   const [compoundYears, setCompoundYears] = useState<number>(10);
   const [compoundRate, setCompoundRate] = useState<number>(8);
   const [hasSimulated, setHasSimulated] = useState<boolean>(false);
-
-  const [transferAmount, setTransferAmount] = useState('');
 
   // Modals
   const [showRiskModal, setShowRiskModal] = useState(false);
@@ -511,56 +509,6 @@ export default function InvestScreen() {
     lastHapticIndex.current = null;
   };
 
-  // Calculate available leftover allowance from current cycle budget
-  const cycleMetrics = useMemo(
-    () => getCycleMetrics(store, currencyCode),
-    [store.totalBudget, store.budgetType, store.loggedExpenses, currencyCode]
-  );
-  const availableToTransfer = cycleMetrics.balance;
-
-  const handleTransferFromAllowance = () => {
-    const amt = parseFloat((transferAmount || '').replace(/[^0-9.]/g, ''));
-    if (isNaN(amt) || amt <= 0) {
-      toast.warning('Invalid Amount', 'Please enter a valid amount to transfer.');
-      return;
-    }
-    if (amt > availableToTransfer) {
-      toast.warning(
-        'Insufficient Allowance',
-        `You only have ${currencySymbol}${availableToTransfer.toLocaleString()} available in your ${cycleMetrics.cycleName.toLowerCase()} to transfer.`
-      );
-      return;
-    }
-    const success = store.allocateToSimulation(amt);
-    if (success) {
-      store.addXP(15);
-      toast.success(
-        'Transfer Successful (+15 XP)',
-        `${currencySymbol}${amt.toLocaleString()} transferred from ${cycleMetrics.cycleName.toLowerCase()} to Investment Sandbox Cash!`
-      );
-      setTransferAmount('');
-    } else {
-      toast.error('Transfer Failed', 'There was a problem transferring your funds.');
-    }
-  };
-
-  const handleAddSimulationCash = () => {
-    const amt = parseFloat(transferAmount);
-    if (isNaN(amt) || amt <= 0) {
-      toast.warning('Invalid Amount', 'Please enter a valid cash amount to deposit.');
-      return;
-    }
-    
-    store.addSimulationCash(amt, 10);
-    toast.success('Sandbox Cash Added (+10 XP)', `${currencySymbol}${amt.toLocaleString()} added to simulator funds.`);
-    setTransferAmount('');
-  };
-
-  const handleQuickAddCash = (amt: number) => {
-    store.addSimulationCash(amt, 5);
-    toast.success('Sandbox Cash Added (+5 XP)', `${currencySymbol}${amt.toLocaleString()} added.`);
-  };
-
   // Compound Time Machine calculations
   const monthlyRate = compoundRate / 1200;
   const totalMonths = compoundYears * 12;
@@ -585,7 +533,7 @@ export default function InvestScreen() {
         store.unlockAchievement('compound_master');
         toast.success(
           'Time Compounding Guru! (+20 XP)',
-          'Simulated a 20-year long-term compound interest projection.'
+          'Calculated a 20-year long-term compound interest example.'
         );
       }
     }
@@ -619,7 +567,7 @@ export default function InvestScreen() {
               Investing
             </Text>
             <Text color={textMuted} fontSize={12.5} style={{ fontFamily: Fonts.regular }} lineHeight={17}>
-              {activeTab === 'portfolio' ? 'Your Holdings & Returns' : activeTab === 'explore' ? 'Browse & Trade Companies' : 'Compound Wealth Model'}
+              {activeTab === 'portfolio' ? 'Your Holdings & Returns' : activeTab === 'explore' ? 'Browse & Trade Companies' : 'Compound Interest Calculator'}
             </Text>
           </YStack>
           <TouchableOpacity
@@ -683,7 +631,7 @@ export default function InvestScreen() {
             options={[
               { id: 'portfolio', label: 'Portfolio' },
               { id: 'explore', label: 'Explore' },
-              { id: 'compound', label: 'Forecast' },
+              { id: 'compound', label: 'Calculator' },
             ]}
             activeId={activeTab}
             onChange={(tab) => setActiveTab(tab)}
@@ -1196,7 +1144,7 @@ export default function InvestScreen() {
                   >
                     <PhosphorIcon name="PlusCircle" size={15} color="#FFFFFF" weight="bold" />
                     <Text color="#FFFFFF" fontSize={12} style={{ fontFamily: Fonts.bold }}>
-                      Deposit Cash
+                      Sim Cash
                     </Text>
                   </TouchableOpacity>
 

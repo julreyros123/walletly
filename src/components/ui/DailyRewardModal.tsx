@@ -6,10 +6,14 @@ import { PhosphorIcon } from '@/components/ui/PhosphorIcon';
 import Svg, { Path, Circle, Rect, G, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { safeHaptic } from '@/utils/haptics';
 import { useTheme } from '@/hooks/use-theme';
-import { useGamificationStore, getLocalDateString, getDaysDifference } from '@/store/gamificationStore';
+import {
+  useGamificationStore,
+  DAILY_LOGIN_REWARDS,
+  DAILY_LOGIN_CYCLE_LENGTH,
+  DailyRewardTier,
+  getDailyLoginStatus,
+} from '@/store/gamificationStore';
 import { getTrustedTime, syncServerTime } from '@/utils/timeService';
-import { useCurrency } from '@/utils/currency';
-import { useExchangeRateStore } from '@/store/exchangeRateStore';
 import { Fonts } from '@/constants/theme';
 
 interface DailyRewardModalProps {
@@ -17,39 +21,16 @@ interface DailyRewardModalProps {
   onClose: () => void;
 }
 
-// 7-Day Life-Cycle Custom Reward Config
-interface DayRewardInfo {
-  day: number;
-  xp: number;
-  cash: number;
-  title: string;
-  tag: string;
-}
-
-const REWARD_SCHEDULE: DayRewardInfo[] = [
-  { day: 1, xp: 10, cash: 0, title: 'Starter XP', tag: 'DAY 1' },
-  { day: 2, xp: 20, cash: 0, title: 'Double XP', tag: 'DAY 2' },
-  { day: 3, xp: 30, cash: 500, title: 'Sim Cash', tag: 'DAY 3' },
-  { day: 4, xp: 40, cash: 0, title: 'Gem Boost', tag: 'DAY 4' },
-  { day: 5, xp: 50, cash: 0, title: 'Streak Flame', tag: 'DAY 5' },
-  { day: 6, xp: 60, cash: 0, title: 'Crown XP', tag: 'DAY 6' },
-  { day: 7, xp: 70, cash: 2000, title: 'Bonus', tag: 'DAY 7' },
-];
-
 // ==================== DEDICATED CHECKED-IN SHINING CELEBRATION MODAL ====================
 function CheckedInCelebrationModal({
   visible,
   xp,
-  cash,
   day,
-  currencySymbol = '₱',
   onDismiss,
 }: {
   visible: boolean;
   xp: number;
-  cash: number;
   day: number;
-  currencySymbol?: string;
   onDismiss: () => void;
 }) {
   const theme = useTheme();
@@ -188,24 +169,17 @@ function CheckedInCelebrationModal({
                   </Text>
 
                   <Text color={theme.textSecondary} fontSize={12} fontFamily={Fonts.medium} textAlign="center">
-                    Day {day} reward successfully added to your wallet
+                    Day {day} XP reward added to your profile
                   </Text>
                 </YStack>
 
-                {/* Earned Reward Badges */}
+                {/* Earned Reward Badge */}
                 <XStack alignItems="center" gap={8} marginTop={12}>
                   <View style={styles.earnedPillXp}>
                     <Text color={isDark ? '#FBBF24' : '#D97706'} fontSize={13} fontFamily={Fonts.bold}>
                       +{xp} XP
                     </Text>
                   </View>
-                  {cash > 0 && (
-                    <View style={styles.earnedPillCash}>
-                      <Text color={isDark ? '#34D399' : '#059669'} fontSize={13} fontFamily={Fonts.bold}>
-                        +{currencySymbol}{cash} Sim Cash
-                      </Text>
-                    </View>
-                  )}
                 </XStack>
 
                 {/* Awesome Button */}
@@ -233,50 +207,52 @@ export function DailyRewardModal({ visible, onClose }: DailyRewardModalProps) {
   const theme = useTheme();
   const isDark = theme.mode === 'dark';
   const styles = useMemo(() => getStyles(theme), [theme]);
-  const cashColor = isDark ? '#34D399' : '#059669';
+  const amberColor = isDark ? '#FBBF24' : '#D97706';
   const blueColor = isDark ? '#60A5FA' : '#2563EB';
   const greenText = isDark ? '#34D399' : '#059669';
+  const skippedText = isDark ? '#F59E0B' : '#B45309';
+
   const lastClaimedRewardDate = useGamificationStore((s) => s.lastClaimedRewardDate);
   const lastClaimedDay = useGamificationStore((s) => s.lastClaimedDay);
-  const streakDays = useGamificationStore((s) => s.streakDays);
+  const dailyLoginCycleStartDate = useGamificationStore((s) => s.dailyLoginCycleStartDate);
+  const dailyLoginClaimedDays = useGamificationStore((s) => s.dailyLoginClaimedDays);
   const claimDailyReward = useGamificationStore((s) => s.claimDailyReward);
   const debugSimulateNextDay = useGamificationStore((s) => s.debugSimulateNextDay);
-  const { symbol: currencySymbol } = useCurrency();
-  const [claimedReward, setClaimedReward] = useState<{ xp: number; cash: number; day: number } | null>(null);
+  const [claimedReward, setClaimedReward] = useState<{ xp: number; day: number } | null>(null);
   const [showCelebration, setShowCelebration] = useState(false);
 
   // Sync server time in background when modal is opened
   useEffect(() => {
     if (visible) {
-      syncServerTime().catch(() => {});
+      syncServerTime().catch((err) => {
+        console.warn('[DailyRewardModal] Server time sync warning:', err);
+      });
     }
   }, [visible]);
 
   const timeInfo = getTrustedTime();
   const today = timeInfo.todayISO;
   const isClockTampered = timeInfo.isTampered;
-  const isAlreadyClaimedToday = lastClaimedRewardDate?.slice(0, 10) === today;
 
-  // Calculate calendar days difference safely using Date.UTC
-  const daysSinceLastClaim = lastClaimedRewardDate
-    ? getDaysDifference(lastClaimedRewardDate, today)
-    : -1;
+  const loginStatus = useMemo(
+    () =>
+      getDailyLoginStatus(
+        {
+          dailyLoginCycleStartDate,
+          dailyLoginClaimedDays,
+          lastClaimedRewardDate,
+          lastClaimedDay,
+        },
+        today
+      ),
+    [dailyLoginCycleStartDate, dailyLoginClaimedDays, lastClaimedRewardDate, lastClaimedDay, today]
+  );
 
-  // Determine current day in the 7-day reward cycle (1 to 7)
-  let currentDayInCycle: number;
-  if (isAlreadyClaimedToday) {
-    // Already claimed today: show today's claimed day
-    currentDayInCycle = lastClaimedDay || (((streakDays - 1) % 7) + 1) || 1;
-  } else if (daysSinceLastClaim === 1) {
-    // Claimed yesterday: advance consecutively to the next day in the 1..7 cycle
-    const prevDay = lastClaimedDay || 1;
-    currentDayInCycle = (prevDay % 7) + 1;
-  } else {
-    // First time, or missed days: start at Day 1
-    currentDayInCycle = 1;
-  }
-
-  const nextDayInCycle = (currentDayInCycle % 7) + 1;
+  const isAlreadyClaimedToday = loginStatus.isClaimedToday;
+  const currentDayInCycle = loginStatus.currentDayInCycle;
+  const nextDayInCycle = loginStatus.nextDayInCycle;
+  const claimedSet = useMemo(() => new Set(loginStatus.claimedDays), [loginStatus.claimedDays]);
+  const skippedSet = useMemo(() => new Set(loginStatus.skippedDays), [loginStatus.skippedDays]);
 
   const handleClaim = () => {
     if (isAlreadyClaimedToday || isClockTampered) return;
@@ -286,7 +262,7 @@ export function DailyRewardModal({ visible, onClose }: DailyRewardModalProps) {
     if (!res.success) return;
 
     const claimedDay = res.day ?? currentDayInCycle;
-    setClaimedReward({ xp: res.xp, cash: res.cash, day: claimedDay });
+    setClaimedReward({ xp: res.xp, day: claimedDay });
     // 1. Automatically close the 7-day grid modal
     onClose();
     // 2. Open the dedicated "You're Checked In" shining celebration modal
@@ -299,56 +275,54 @@ export function DailyRewardModal({ visible, onClose }: DailyRewardModalProps) {
     setClaimedReward(null);
   };
 
-  // Polished vector icon renderer: XP Star for XP-only days, Realistic Cash Bundle for Cash days
-  const renderRewardIcon = (item: DayRewardInfo, isClaimed: boolean, isReadyToClaim: boolean) => {
+  // Vector icon renderer: Checkmark for claimed, MinusCircle for skipped, Trophy/Sparkle/Star for XP tiers
+  const renderRewardIcon = (
+    item: DailyRewardTier,
+    isClaimed: boolean,
+    isSkipped: boolean,
+    isReadyToClaim: boolean
+  ) => {
     if (isClaimed) {
       return (
         <View style={styles.iconCircleClaimed}>
-          <PhosphorIcon
-            name="CheckCircle"
-            size={24}
-            color="#10B981"
-            weight="fill"
-          />
+          <PhosphorIcon name="CheckCircle" size={24} color="#10B981" weight="fill" />
         </View>
       );
     }
 
-    // 1. CASH REWARDS (Days 3 & 7) -> Realistic Stacked Cash Bundle with Currency Strap
-    if (item.cash > 0) {
-      if (item.day === 7) {
-        return (
-          <Svg width={34} height={34} viewBox="0 0 28 28" fill="none">
-            {/* Bottom Bill */}
-            <Rect x="2" y="11" width="22" height="12" rx="2" fill="#047857" stroke="#065F46" strokeWidth={0.8} />
-            {/* Middle Bill */}
-            <Rect x="4" y="8" width="22" height="12" rx="2" fill="#059669" stroke="#047857" strokeWidth={0.8} />
-            {/* Top Main Bill */}
-            <Rect x="3" y="5" width="22" height="12" rx="2" fill="#10B981" stroke="#059669" strokeWidth={1} />
-            {/* Inner Border */}
-            <Rect x="4.5" y="6.5" width="19" height="9" rx="1.5" stroke="#34D399" strokeWidth={0.6} />
-            {/* Currency Strap Wrapped Around Center */}
-            <Rect x="11" y="5" width="6" height="12" fill="#FEF08A" stroke="#CA8A04" strokeWidth={0.8} />
-            <Circle cx="14" cy="11" r="1.5" fill="#B45309" />
-          </Svg>
-        );
-      }
-
-      // Day 3 Single Cash Stack
+    if (isSkipped) {
       return (
-        <Svg width={30} height={30} viewBox="0 0 26 26" fill="none">
-          {/* Shadow Back Bill */}
-          <Rect x="2" y="9" width="21" height="11" rx="2" fill="#047857" />
-          {/* Top Green Banknote */}
-          <Rect x="3" y="6" width="21" height="11" rx="2" fill="#10B981" stroke="#059669" strokeWidth={1} />
-          <Rect x="4.5" y="7.5" width="18" height="8" rx="1.5" stroke="#34D399" strokeWidth={0.6} />
-          {/* Gold Paper Wrap Band */}
-          <Rect x="11" y="6" width="5" height="11" fill="#FEF08A" stroke="#D97706" strokeWidth={0.6} />
-        </Svg>
+        <View style={styles.iconCircleClaimed}>
+          <PhosphorIcon name="MinusCircle" size={22} color={skippedText} weight="fill" />
+        </View>
       );
     }
 
-    // 2. EXP ONLY REWARDS (Days 1, 2, 4, 5, 6) -> Golden XP Star Icon
+    // Day 7 Weekly Bonus XP -> Trophy emblem
+    if (item.day === DAILY_LOGIN_CYCLE_LENGTH) {
+      return (
+        <PhosphorIcon
+          name="Trophy"
+          size={24}
+          color={isReadyToClaim ? '#FBBF24' : amberColor}
+          weight="fill"
+        />
+      );
+    }
+
+    // Day 3 Midweek Boost -> Sparkle emblem
+    if (item.day === 3) {
+      return (
+        <PhosphorIcon
+          name="Sparkle"
+          size={24}
+          color={isReadyToClaim ? '#FBBF24' : '#64748B'}
+          weight="fill"
+        />
+      );
+    }
+
+    // Standard XP days -> Golden XP Star Icon
     return (
       <Svg width={28} height={28} viewBox="0 0 24 24" fill="none">
         <Path
@@ -402,27 +376,22 @@ export function DailyRewardModal({ visible, onClose }: DailyRewardModalProps) {
                     Daily Check-In
                   </Text>
                   <Text color={theme.textSecondary} fontSize={12} fontFamily={Fonts.medium} textAlign="center">
-                    Claim consecutive daily rewards to boost XP & Simulator Cash!
+                    Claim daily XP rewards to level up! Missed days are skipped without resetting your board.
                   </Text>
                 </YStack>
 
                 {/* 7-Day Reward Grid */}
                 <XStack flexWrap="wrap" justifyContent="space-between" width="100%" gap={8}>
-                  {REWARD_SCHEDULE.map((item) => {
-                    // Next consecutive day (e.g., Day 1 after Day 7 is claimed) unlocks tomorrow
-                    const isNextUp = isAlreadyClaimedToday && item.day === nextDayInCycle;
+                  {DAILY_LOGIN_REWARDS.map((item) => {
+                    const isClaimed = claimedSet.has(item.day);
+                    const isSkipped = !isClaimed && skippedSet.has(item.day);
                     const isReadyToClaim = item.day === currentDayInCycle && !isAlreadyClaimedToday;
-                    // Claimed check:
-                    // If isNextUp is true (e.g. Day 1 when Day 7 has been claimed today), it is NOT claimed!
-                    // Otherwise, if Day 7 is claimed today, all other days (2-7) are marked completed.
-                    const isClaimed =
-                      !isNextUp &&
-                      ((item.day === currentDayInCycle && isAlreadyClaimedToday) ||
-                        (currentDayInCycle === 7 && isAlreadyClaimedToday
-                          ? item.day > 1
-                          : item.day < currentDayInCycle));
-                    const isFuture = !isClaimed && !isReadyToClaim && !isNextUp;
-                    const isDay7 = item.day === 7;
+                    const isNextUp =
+                      isAlreadyClaimedToday &&
+                      currentDayInCycle < DAILY_LOGIN_CYCLE_LENGTH &&
+                      item.day === nextDayInCycle;
+                    const isFuture = !isClaimed && !isSkipped && !isReadyToClaim && !isNextUp;
+                    const isDay7 = item.day === DAILY_LOGIN_CYCLE_LENGTH;
 
                     // Day 7: Sleek Clean Bonus Banner
                     if (isDay7) {
@@ -433,22 +402,26 @@ export function DailyRewardModal({ visible, onClose }: DailyRewardModalProps) {
                             styles.day7Card,
                             isReadyToClaim && styles.day7CardCurrent,
                             isClaimed && styles.dayCardPast,
+                            isSkipped && styles.dayCardSkipped,
                             isNextUp && styles.dayCardNextUp,
                             isFuture && styles.dayCardFuture,
                           ]}
                         >
                           <XStack alignItems="center" gap={10} flex={1}>
                             <View style={styles.day7IconBox}>
-                              {renderRewardIcon(item, isClaimed, isReadyToClaim)}
+                              {renderRewardIcon(item, isClaimed, isSkipped, isReadyToClaim)}
                             </View>
                             <YStack gap={2}>
                               <View style={styles.day7Badge}>
                                 <Text color={isDark ? '#FBBF24' : '#B45309'} fontSize={8.5} fontFamily={Fonts.bold} letterSpacing={0.5}>
-                                  DAY 7 • BONUS REWARD
+                                  DAY 7 • WEEKLY BONUS XP
                                 </Text>
                               </View>
-                              <Text color={theme.text} fontSize={12.5} fontFamily={Fonts.bold}>
-                                +70 XP & <Text color={cashColor}>+{currencySymbol}2,000 Cash</Text>
+                              <Text color={theme.text} fontSize={13} fontFamily={Fonts.bold}>
+                                +{item.xp} XP{' '}
+                                <Text color={amberColor} fontSize={11.5} fontFamily={Fonts.semiBold}>
+                                  {item.title}
+                                </Text>
                               </Text>
                             </YStack>
                           </XStack>
@@ -456,6 +429,13 @@ export function DailyRewardModal({ visible, onClose }: DailyRewardModalProps) {
                             <View style={styles.claimedBadgeMini}>
                               <Text color={greenText} fontSize={10} fontFamily={Fonts.bold}>
                                 Claimed ✓
+                              </Text>
+                            </View>
+                          )}
+                          {isSkipped && (
+                            <View style={styles.skippedBadgeMini}>
+                              <Text color={skippedText} fontSize={10} fontFamily={Fonts.bold}>
+                                Skipped
                               </Text>
                             </View>
                           )}
@@ -478,6 +458,7 @@ export function DailyRewardModal({ visible, onClose }: DailyRewardModalProps) {
                           styles.dayCard,
                           isReadyToClaim && styles.dayCardCurrent,
                           isClaimed && styles.dayCardPast,
+                          isSkipped && styles.dayCardSkipped,
                           isNextUp && styles.dayCardNextUp,
                           isFuture && styles.dayCardFuture,
                         ]}
@@ -488,37 +469,60 @@ export function DailyRewardModal({ visible, onClose }: DailyRewardModalProps) {
                             styles.dayTagPill,
                             isReadyToClaim && styles.dayTagPillCurrent,
                             isClaimed && styles.dayTagPillPast,
+                            isSkipped && styles.dayTagPillSkipped,
                             isNextUp && styles.dayTagPillNext,
                           ]}
                         >
                           <Text
-                            color={isReadyToClaim ? '#FFFFFF' : isClaimed ? greenText : isNextUp ? blueColor : theme.textSecondary}
+                            color={
+                              isReadyToClaim
+                                ? '#FFFFFF'
+                                : isClaimed
+                                ? greenText
+                                : isSkipped
+                                ? skippedText
+                                : isNextUp
+                                ? blueColor
+                                : theme.textSecondary
+                            }
                             fontSize={8.5}
                             fontFamily={Fonts.bold}
                           >
-                            {isClaimed ? `${item.tag} ✓` : isNextUp ? 'TOMORROW' : item.tag}
+                            {isClaimed
+                              ? `${item.tag} ✓`
+                              : isSkipped
+                              ? 'SKIPPED'
+                              : isNextUp
+                              ? 'TOMORROW'
+                              : item.tag}
                           </Text>
                         </View>
 
                         {/* Custom Polished Vector Icon */}
                         <View style={styles.iconContainer}>
-                          {renderRewardIcon(item, isClaimed, isReadyToClaim)}
+                          {renderRewardIcon(item, isClaimed, isSkipped, isReadyToClaim)}
                         </View>
 
                         {/* Reward Details Text */}
                         <YStack alignItems="center" gap={1}>
                           <Text
-                            color={isReadyToClaim ? theme.text : isClaimed ? greenText : isNextUp ? blueColor : theme.textSecondary}
+                            color={
+                              isReadyToClaim
+                                ? theme.text
+                                : isClaimed
+                                ? greenText
+                                : isSkipped
+                                ? skippedText
+                                : isNextUp
+                                ? blueColor
+                                : theme.textSecondary
+                            }
                             fontSize={11}
                             fontFamily={Fonts.bold}
+                            style={isSkipped ? { textDecorationLine: 'line-through', opacity: 0.75 } : undefined}
                           >
                             +{item.xp} XP
                           </Text>
-                          {item.cash > 0 && (
-                            <Text color={cashColor} fontSize={9.5} fontFamily={Fonts.bold}>
-                              +{currencySymbol}{item.cash}
-                            </Text>
-                          )}
                         </YStack>
                       </View>
                     );
@@ -572,32 +576,50 @@ export function DailyRewardModal({ visible, onClose }: DailyRewardModalProps) {
                         </Text>
                       </XStack>
                       <Text color={isDark ? '#94A3B8' : '#64748B'} fontSize={11.5} fontFamily={Fonts.medium}>
-                        Day {nextDayInCycle} unlocks tomorrow
+                        {currentDayInCycle === DAILY_LOGIN_CYCLE_LENGTH
+                          ? 'New 7-day cycle starts tomorrow'
+                          : `Day ${nextDayInCycle} unlocks tomorrow`}
                       </Text>
                     </YStack>
                   ) : (
                     <Text color="#FFFFFF" fontSize={14.5} fontFamily={Fonts.bold}>
-                      Claim Day {currentDayInCycle} Reward ✨
+                      Claim Day {currentDayInCycle} XP ✨
                     </Text>
                   )}
                 </TouchableOpacity>
 
-                {/* Developer Fast-Forward Streak Testing Shortcut */}
+                {/* Developer Fast-Forward Testing Shortcuts */}
                 {__DEV__ && (
-                  <TouchableOpacity
-                    onPress={() => {
-                      safeHaptic('light');
-                      debugSimulateNextDay();
-                    }}
-                    style={styles.devTestBtn}
-                    activeOpacity={0.7}
-                    accessibilityRole="button"
-                    accessibilityLabel="Simulate Next Day for Testing"
-                  >
-                    <Text color="#94A3B8" fontSize={11} fontFamily={Fonts.medium}>
-                      ⚡ Dev Test: Advance 1 Day (Test Streak)
-                    </Text>
-                  </TouchableOpacity>
+                  <XStack gap={8} width="100%">
+                    <TouchableOpacity
+                      onPress={() => {
+                        safeHaptic('light');
+                        debugSimulateNextDay(1);
+                      }}
+                      style={[styles.devTestBtn, { flex: 1 }]}
+                      activeOpacity={0.7}
+                      accessibilityRole="button"
+                      accessibilityLabel="Simulate Next Day for Testing"
+                    >
+                      <Text color="#94A3B8" fontSize={10.5} fontFamily={Fonts.medium}>
+                        ⚡ +1 Day
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => {
+                        safeHaptic('light');
+                        debugSimulateNextDay(2);
+                      }}
+                      style={[styles.devTestBtn, { flex: 1 }]}
+                      activeOpacity={0.7}
+                      accessibilityRole="button"
+                      accessibilityLabel="Simulate Skipping a Day for Testing"
+                    >
+                      <Text color="#94A3B8" fontSize={10.5} fontFamily={Fonts.medium}>
+                        ⏭ Skip 1 Day (+2d)
+                      </Text>
+                    </TouchableOpacity>
+                  </XStack>
                 )}
               </YStack>
             </View>
@@ -610,9 +632,7 @@ export function DailyRewardModal({ visible, onClose }: DailyRewardModalProps) {
         <CheckedInCelebrationModal
           visible={showCelebration}
           xp={claimedReward.xp}
-          cash={claimedReward.cash}
           day={claimedReward.day}
-          currencySymbol={currencySymbol}
           onDismiss={handleDismissCelebration}
         />
       )}
@@ -739,6 +759,12 @@ const getStyles = (theme: any) => {
     paddingVertical: 4,
     borderRadius: 6,
   },
+  skippedBadgeMini: {
+    backgroundColor: 'rgba(245, 158, 11, 0.16)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
   dayCardCurrent: {
     backgroundColor: 'rgba(16, 185, 129, 0.14)',
     borderColor: '#10B981',
@@ -749,6 +775,13 @@ const getStyles = (theme: any) => {
     borderColor: 'rgba(16, 185, 129, 0.3)',
     borderWidth: 1.2,
     opacity: 0.9,
+  },
+  dayCardSkipped: {
+    backgroundColor: theme.mode === 'dark' ? 'rgba(245, 158, 11, 0.06)' : 'rgba(245, 158, 11, 0.07)',
+    borderColor: 'rgba(245, 158, 11, 0.32)',
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    opacity: 0.72,
   },
   dayCardNextUp: {
     borderColor: 'rgba(59, 130, 246, 0.45)',
@@ -769,6 +802,9 @@ const getStyles = (theme: any) => {
   },
   dayTagPillPast: {
     backgroundColor: 'rgba(16, 185, 129, 0.15)',
+  },
+  dayTagPillSkipped: {
+    backgroundColor: 'rgba(245, 158, 11, 0.18)',
   },
   dayTagPillNext: {
     backgroundColor: 'rgba(59, 130, 246, 0.25)',

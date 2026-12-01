@@ -112,7 +112,7 @@ export default function DashboardScreen() {
   useEffect(() => {
     if (isAuthLoading) return;
     const today = getLocalDateString();
-    if (!hasAutoPromptedReward.current && store.lastClaimedRewardDate !== today) {
+    if (!hasAutoPromptedReward.current && store.lastClaimedRewardDate?.slice(0, 10) !== today) {
       hasAutoPromptedReward.current = true;
       const timer = setTimeout(() => {
         setShowDailyReward(true);
@@ -137,7 +137,7 @@ export default function DashboardScreen() {
   const currentCycle = store.budgetType || 'monthly';
   const todayStr = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   const todayISO = getLocalDateString();
-  const isClaimedToday = store.lastClaimedRewardDate === todayISO;
+  const isClaimedToday = store.lastClaimedRewardDate?.slice(0, 10) === todayISO;
 
   const cycleMetrics = useMemo(
     () => getCycleMetrics(store, currencyCode),

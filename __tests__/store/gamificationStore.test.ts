@@ -13,6 +13,9 @@ import {
   getLevelProgress,
   applyXpGain,
   getCycleMetrics,
+  getDailyLoginStatus,
+  DAILY_LOGIN_REWARDS,
+  TRADE_SPREAD_PCT,
   useGamificationStore,
   LEVEL_THRESHOLDS,
 } from '../../src/store/gamificationStore';
@@ -269,15 +272,191 @@ describe('gamificationStore and business logic', () => {
       expect(metrics.netSpent).toBe(350);
     });
 
-    test('getCycleMetrics with 0 totalBudget uses default PHP baseline', () => {
-      const state = {
+    test('getCycleMetrics with 0 totalBudget starts at 0 balance and 0 limit', () => {
+      const monthlyState = {
+        totalBudget: 0,
+        budgetType: null,
+        loggedExpenses: [],
+      };
+      const monthlyMetrics = getCycleMetrics(monthlyState, 'PHP');
+      expect(monthlyMetrics.limit).toBe(0);
+      expect(monthlyMetrics.balance).toBe(0);
+
+      const dailyState = {
         totalBudget: 0,
         budgetType: 'daily' as const,
         loggedExpenses: [],
       };
+      const dailyMetrics = getCycleMetrics(dailyState, 'PHP');
+      expect(dailyMetrics.limit).toBe(0);
+      expect(dailyMetrics.balance).toBe(0);
+    });
+
+    test('getCycleMetrics with 0 totalBudget reflects logged income in balance', () => {
+      const today = getLocalDateString();
+      const state = {
+        totalBudget: 0,
+        budgetType: 'monthly' as const,
+        loggedExpenses: [
+          { id: '1', name: 'Allowance', category: 'Income', amount: 750, date: today, type: 'income' as const },
+        ],
+      };
 
       const metrics = getCycleMetrics(state, 'PHP');
-      expect(metrics.limit).toBe(150); // Daily baseline
+      expect(metrics.limit).toBe(0);
+      expect(metrics.balance).toBe(750);
+    });
+  });
+
+  describe('Daily Login decoupled from Streak, skipped days, and XP-only rewards', () => {
+    test('getDailyLoginStatus marks missed day as skipped and advances to current calendar day', () => {
+      const status = getDailyLoginStatus(
+        {
+          dailyLoginCycleStartDate: '2026-12-01',
+          dailyLoginClaimedDays: [1],
+          lastClaimedRewardDate: '2026-12-01',
+          lastClaimedDay: 1,
+        },
+        '2026-12-03'
+      );
+
+      expect(status.currentDayInCycle).toBe(3);
+      expect(status.claimedDays).toEqual([1]);
+      expect(status.skippedDays).toEqual([2]);
+      expect(status.isClaimedToday).toBe(false);
+      expect(status.isNewCycle).toBe(false);
+    });
+
+    test('getDailyLoginStatus starts a fresh cycle after 7 calendar days elapse', () => {
+      const status = getDailyLoginStatus(
+        {
+          dailyLoginCycleStartDate: '2026-12-01',
+          dailyLoginClaimedDays: [1, 3, 5],
+          lastClaimedRewardDate: '2026-12-05',
+          lastClaimedDay: 5,
+        },
+        '2026-12-08'
+      );
+
+      expect(status.currentDayInCycle).toBe(1);
+      expect(status.claimedDays).toEqual([]);
+      expect(status.skippedDays).toEqual([]);
+      expect(status.isNewCycle).toBe(true);
+    });
+
+    test('claimDailyReward grants XP only (no cash) and does not modify streak or budget', () => {
+      const today = getLocalDateString();
+      const twoDaysAgoDate = new Date();
+      twoDaysAgoDate.setDate(twoDaysAgoDate.getDate() - 2);
+      const twoDaysAgo = getLocalDateString(twoDaysAgoDate);
+
+      useGamificationStore.setState({
+        xp: 100,
+        level: 2,
+        streakDays: 5,
+        lastActiveDate: twoDaysAgo,
+        dailyLoginCycleStartDate: twoDaysAgo,
+        dailyLoginClaimedDays: [1],
+        lastClaimedRewardDate: twoDaysAgo,
+        lastClaimedDay: 1,
+        virtualBalance: 0,
+        loggedExpenses: [],
+      });
+
+      const res = useGamificationStore.getState().claimDailyReward();
+      const state = useGamificationStore.getState();
+
+      expect(res.success).toBe(true);
+      expect(res.day).toBe(3); // Day 2 was skipped; today claims Day 3
+      expect(res.xp).toBe(DAILY_LOGIN_REWARDS[2].xp);
+      expect(res.cash).toBe(0);
+      expect(state.virtualBalance).toBe(0);
+      expect(state.loggedExpenses).toHaveLength(0);
+      expect(state.dailyLoginClaimedDays).toEqual([1, 3]);
+      expect(state.streakDays).toBe(5); // Streak is not altered by daily login claim
+    });
+
+    test('checkAndUpdateStreak resetting streak does not reset daily login cycle progress', async () => {
+      await useGamificationStore.getState().hydrate('guest');
+
+      const threeDaysAgoDate = new Date();
+      threeDaysAgoDate.setDate(threeDaysAgoDate.getDate() - 3);
+      const threeDaysAgo = getLocalDateString(threeDaysAgoDate);
+
+      useGamificationStore.setState({
+        streakDays: 6,
+        lastActiveDate: threeDaysAgo,
+        dailyLoginCycleStartDate: threeDaysAgo,
+        dailyLoginClaimedDays: [1],
+        lastClaimedRewardDate: threeDaysAgo,
+        lastClaimedDay: 1,
+      });
+
+      useGamificationStore.getState().checkAndUpdateStreak();
+      const state = useGamificationStore.getState();
+
+      expect(state.streakDays).toBe(1); // Streak reset after missed days
+      // Daily login progress must remain untouched so missed days are skipped instead of reset
+      expect(state.dailyLoginCycleStartDate).toBe(threeDaysAgo);
+      expect(state.dailyLoginClaimedDays).toEqual([1]);
+      expect(state.lastClaimedDay).toBe(1);
+
+      const status = getDailyLoginStatus(state, getLocalDateString());
+      expect(status.currentDayInCycle).toBe(4);
+      expect(status.skippedDays).toEqual([2, 3]);
+    });
+  });
+
+  describe('Investment Sim cash input and Sell All precision', () => {
+    beforeEach(() => {
+      useGamificationStore.setState({
+        xp: 100,
+        level: 2,
+        virtualBalance: 0,
+        portfolioAllocations: {},
+        loggedExpenses: [],
+      });
+    });
+
+    test('addSimulationCash and setSimulationCash freely adjust virtualBalance without affecting budget', () => {
+      useGamificationStore.getState().addSimulationCash(5000);
+      expect(useGamificationStore.getState().virtualBalance).toBe(5000);
+      expect(useGamificationStore.getState().loggedExpenses).toHaveLength(0);
+
+      useGamificationStore.getState().setSimulationCash(25000);
+      expect(useGamificationStore.getState().virtualBalance).toBe(25000);
+      expect(useGamificationStore.getState().loggedExpenses).toHaveLength(0);
+    });
+
+    test('tradeAssetSim sells all fractional shares cleanly without rounding failure or leftover dust', () => {
+      const price = 137.45;
+      const initialCash = 1000;
+      useGamificationStore.getState().setSimulationCash(initialCash);
+
+      // Buy max possible shares accounting for spread
+      const buyQty = initialCash / (price * (1 + TRADE_SPREAD_PCT));
+      const buyOk = useGamificationStore.getState().tradeAssetSim('NOVA', 'buy', buyQty, price);
+      expect(buyOk).toBe(true);
+
+      const owned = useGamificationStore.getState().portfolioAllocations.NOVA;
+      expect(owned).toBeGreaterThan(0);
+
+      // Simulate tiny float overshoot (e.g., from .toFixed rounding) when selling all
+      const sellOk = useGamificationStore.getState().tradeAssetSim('NOVA', 'sell', owned + 1e-7, price);
+      expect(sellOk).toBe(true);
+      expect(useGamificationStore.getState().portfolioAllocations.NOVA).toBeUndefined();
+      expect(useGamificationStore.getState().virtualBalance).toBeGreaterThan(0);
+    });
+
+    test('tradeAssetSim clears sub-dust remainder on near-full sell', () => {
+      useGamificationStore.setState({
+        virtualBalance: 0,
+        portfolioAllocations: { NOVA: 2.5 },
+      });
+
+      const sellOk = useGamificationStore.getState().tradeAssetSim('NOVA', 'sell', 2.4999999, 100);
+      expect(sellOk).toBe(true);
+      expect(useGamificationStore.getState().portfolioAllocations.NOVA).toBeUndefined();
     });
   });
 
