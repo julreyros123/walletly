@@ -1,9 +1,14 @@
 import { PhosphorIcon } from '@/components/ui/PhosphorIcon';
 import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { useGamificationStore } from '@/store/gamificationStore';
+import { getCycleMetrics, useGamificationStore } from '@/store/gamificationStore';
 import { toast } from '@/store/toastStore';
-import { useCurrency } from '@/utils/currency';
+import { formatNumberMask, parseMaskedNumber, useCurrency } from '@/utils/currency';
+import {
+  BUDGET_STATUS,
+  computeInvestmentAllocation,
+  evaluateBudget,
+} from '@/utils/decisionEngine';
 import { safeHaptic } from '@/utils/haptics';
 import { useState } from 'react';
 import {
@@ -36,16 +41,29 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
   const insets = useSafeAreaInsets();
   const theme = useTheme();
   const isDark = theme.mode === 'dark';
-  const { symbol: currencySymbol } = useCurrency();
-  const virtualBalance = useGamificationStore((s) => s.virtualBalance);
-  const addSimulationCash = useGamificationStore((s) => s.addSimulationCash);
-  const setSimulationCash = useGamificationStore((s) => s.setSimulationCash);
+  const { currency: currencyCode, symbol: currencySymbol } = useCurrency();
+  const store = useGamificationStore();
+  const virtualBalance = store.virtualBalance;
+  const addSimulationCash = store.addSimulationCash;
+  const setSimulationCash = store.setSimulationCash;
 
   const [mode, setMode] = useState<FundingMode>('add');
   const [amount, setAmount] = useState('');
 
+  const handleClose = () => {
+    setAmount('');
+    setMode('add');
+    onClose();
+  };
+
   const cycleMetrics = getCycleMetrics(store, currencyCode);
-  const availableToTransfer = Math.max(0, cycleMetrics.balance);
+  const budgetEval = evaluateBudget(cycleMetrics.limit, cycleMetrics.spent, currencySymbol);
+  const allocationRec = computeInvestmentAllocation(
+    budgetEval.status,
+    budgetEval.remainingBudget,
+    undefined,
+    currencySymbol
+  );
 
   const numericAmount = parseMaskedNumber(amount);
   const hasTypedValue = amount.trim().length > 0;
