@@ -1,27 +1,27 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { ScrollView, StyleSheet, Alert, Modal, TouchableOpacity, TextInput, Platform } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { YStack, XStack, Text as TamaguiText, Button, Progress, View } from 'tamagui';
-const Text = (props: any) => <TamaguiText {...props} />;
-import { useTheme } from '@/hooks/use-theme';
-import { PhosphorIcon, PhosphorIconName } from '@/components/ui/PhosphorIcon';
-import { useGamificationStore, getCycleMetrics } from '@/store/gamificationStore';
-import type { Expense, SavingsGoal } from '@/store/gamificationStore';
-import { CbudgetCard } from '@/components/ui/CbudgetCard';
-import { FormInput } from '@/components/ui/FormInput';
-import { FormButton } from '@/components/ui/FormButton';
-import { AppHeader } from '@/components/ui/AppHeader';
-import { Spacing, Fonts } from '@/constants/theme';
-import { BackgroundSystem } from '@/components/ui/BackgroundSystem';
 import { AnimatedSegmentSwitch } from '@/components/ui/AnimatedSegmentSwitch';
-import { useAuthStore } from '@/store/authStore';
-import { useLocalSearchParams, useFocusEffect } from 'expo-router';
-import { setStatusBarStyle } from 'expo-status-bar';
-import Svg, { Circle, G, Defs, LinearGradient, Stop, Path, Rect } from 'react-native-svg';
-import { safeHaptic } from '@/utils/haptics';
+import { BackgroundSystem } from '@/components/ui/BackgroundSystem';
+import { FormInput } from '@/components/ui/FormInput';
 import { PhosphorCategoryIcon } from '@/components/ui/PhosphorCategoryIcon';
-import { useCurrency, formatNumberMask, parseMaskedNumber } from '@/utils/currency';
+import { PhosphorIcon, PhosphorIconName } from '@/components/ui/PhosphorIcon';
+import { Fonts } from '@/constants/theme';
+import { RecurringTransactionsCard } from '@/features/budget/components/RecurringTransactionsCard';
 import { SetBudgetModal } from '@/features/budget/components/SetBudgetModal';
+import { DecisionSupportCard } from '@/features/dashboard/components/DecisionSupportCard';
+import { useTheme } from '@/hooks/use-theme';
+import { useAuthStore } from '@/store/authStore';
+import type { Expense } from '@/store/gamificationStore';
+import { advanceRecurringDate, getCycleMetrics, useGamificationStore } from '@/store/gamificationStore';
+import { useMarketStore } from '@/store/marketStore';
+import { formatNumberMask, parseMaskedNumber, useCurrency } from '@/utils/currency';
+import { safeHaptic } from '@/utils/haptics';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { setStatusBarStyle } from 'expo-status-bar';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Alert, Modal, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle } from 'react-native-svg';
+import { Text as TamaguiText, View, XStack, YStack } from 'tamagui';
+const Text = (props: any) => <TamaguiText {...props} />;
 
 // Map categories to Phosphor Icon Names
 const CATEGORY_ICONS: Record<string, PhosphorIconName> = {
@@ -74,11 +74,12 @@ export default function BudgetScreen() {
   const isDark = theme.mode === 'dark';
   const insets = useSafeAreaInsets();
   const store = useGamificationStore();
+  const marketAssets = useMarketStore((state) => state.assets);
   const { user } = useAuthStore();
 
   // Tab State
   const [activeTab, setActiveTab] = useState<'budget' | 'calendar' | 'savings' | 'goals'>('budget');
-  const [categoryFilter, setCategoryFilter] = useState<'all' | 'overspent' | 'inbudget'>('all');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | 'overspent' | 'warning' | 'inbudget'>('all');
   const [categorySearchQuery, setCategorySearchQuery] = useState('');
   const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
   const [activityFilter, setActivityFilter] = useState<'all' | 'expenses' | 'income'>('all');
@@ -352,7 +353,7 @@ export default function BudgetScreen() {
           } else {
             label = exp.date;
           }
-        } catch (e) {}
+        } catch (e) { }
 
         existing = { dateLabel: label, dateSub: sub, expenses: [], total: 0 };
         groups.push(existing);
@@ -376,8 +377,10 @@ export default function BudgetScreen() {
         .filter((e) => e.type !== 'income' && e.category === cat)
         .reduce((s, e) => s + e.amount, 0);
       const limit = store.categoryLimits?.[cat] || store.totalBudget / (store.selectedCategories.length || 1);
+      const ratio = limit > 0 ? spent / limit : 0;
       if (categoryFilter === 'overspent') return spent > limit;
-      if (categoryFilter === 'inbudget') return spent <= limit;
+      if (categoryFilter === 'warning') return spent <= limit && ratio >= 0.8;
+      if (categoryFilter === 'inbudget') return ratio < 0.8;
       return true;
     });
   }, [store.selectedCategories, store.loggedExpenses, store.categoryLimits, categoryFilter, categorySearchQuery]);
@@ -517,38 +520,38 @@ export default function BudgetScreen() {
   const handleExpenseNameChange = (text: string) => {
     setExpenseName(text);
     if (transactionType === 'income') return;
-    
+
     const lower = text.toLowerCase();
-    
+
     const keywordMap: Record<string, string> = {
       // Food
-      food: 'Food', mcdonald: 'Food', mcdonalds: 'Food', burger: 'Food', 
-      jollibee: 'Food', pizza: 'Food', lunch: 'Food', dinner: 'Food', 
+      food: 'Food', mcdonald: 'Food', mcdonalds: 'Food', burger: 'Food',
+      jollibee: 'Food', pizza: 'Food', lunch: 'Food', dinner: 'Food',
       breakfast: 'Food', coffee: 'Food', starbucks: 'Food', kfc: 'Food',
       chowking: 'Food', manginasal: 'Food', snacks: 'Food', groceries: 'Food',
-      
+
       // Transportation
-      gas: 'Transportation', uber: 'Transportation', taxi: 'Transportation', 
-      bus: 'Transportation', train: 'Transportation', jeep: 'Transportation', 
+      gas: 'Transportation', uber: 'Transportation', taxi: 'Transportation',
+      bus: 'Transportation', train: 'Transportation', jeep: 'Transportation',
       jeepney: 'Transportation', car: 'Transportation', grab: 'Transportation',
       angkas: 'Transportation', joyride: 'Transportation', toll: 'Transportation',
       fuel: 'Transportation',
-      
+
       // School
       school: 'School', tuition: 'School', books: 'School', supplies: 'School',
       project: 'School', uniform: 'School', printing: 'School', photocopy: 'School',
-      
+
       // Shopping
-      shopping: 'Shopping', mall: 'Shopping', clothes: 'Shopping', 
-      shoes: 'Shopping', lazada: 'Shopping', shopee: 'Shopping', 
+      shopping: 'Shopping', mall: 'Shopping', clothes: 'Shopping',
+      shoes: 'Shopping', lazada: 'Shopping', shopee: 'Shopping',
       shirt: 'Shopping', pants: 'Shopping',
-      
+
       // Bills
-      bill: 'Bills', electricity: 'Bills', water: 'Bills', 
+      bill: 'Bills', electricity: 'Bills', water: 'Bills',
       internet: 'Bills', phone: 'Bills', load: 'Bills', rent: 'Bills',
-      
+
       // Entertainment
-      movie: 'Entertainment', netflix: 'Entertainment', game: 'Entertainment', 
+      movie: 'Entertainment', netflix: 'Entertainment', game: 'Entertainment',
       spotify: 'Entertainment', cinema: 'Entertainment', arcade: 'Entertainment',
       concert: 'Entertainment', ticket: 'Entertainment'
     };
@@ -673,8 +676,8 @@ export default function BudgetScreen() {
                       {currentCycle === 'daily'
                         ? 'DAILY ANALYTICS'
                         : currentCycle === 'weekly'
-                        ? 'WEEKLY ANALYTICS'
-                        : 'MONTHLY ANALYTICS'}
+                          ? 'WEEKLY ANALYTICS'
+                          : 'MONTHLY ANALYTICS'}
                     </Text>
                     <Text
                       color={theme.text}
@@ -1322,7 +1325,7 @@ export default function BudgetScreen() {
                       width={6}
                       height={6}
                       borderRadius={3}
-                      backgroundColor={isOverBudget ? '#EF4444' : '#10B981'}
+                      backgroundColor={effectiveSpent > effectiveBudget ? '#EF4444' : '#10B981'}
                       flexShrink={0}
                     />
                     <Text
@@ -1332,25 +1335,63 @@ export default function BudgetScreen() {
                       numberOfLines={1}
                       ellipsizeMode="tail"
                     >
-                      Remaining: <Text color={isOverBudget ? '#EF4444' : '#10B981'} fontFamily={Fonts.bold}>{currencySymbol}{effectiveRemaining.toLocaleString()}</Text>
+                      Remaining: <Text color={effectiveSpent > effectiveBudget ? '#EF4444' : '#10B981'} fontFamily={Fonts.bold}>{currencySymbol}{effectiveRemaining.toLocaleString()}</Text>
                     </Text>
                   </XStack>
 
                   <Text
-                    color={isOverBudget ? '#EF4444' : '#10B981'}
+                    color={effectiveSpent > effectiveBudget ? '#EF4444' : '#10B981'}
                     fontSize={11.5}
                     fontFamily={Fonts.bold}
                     numberOfLines={1}
                     flexShrink={0}
                   >
-                    {isOverBudget
+                    {effectiveSpent > effectiveBudget
                       ? `Over by ${currencySymbol}${(effectiveSpent - effectiveBudget).toLocaleString()}`
-                      : effectiveBudget > 0
-                      ? 'On Track'
-                      : 'No limit set'}
+                      : 'On Track'}
                   </Text>
                 </XStack>
               </View>
+
+              {/* RB-PFDSE Decision Support & Investment Gate */}
+              <DecisionSupportCard
+                compact={true}
+                budget={effectiveBudget}
+                spent={effectiveSpent}
+                isBudgetSetupComplete={store.isBudgetSetupComplete}
+                assets={Object.values(marketAssets)}
+                currencySymbol={currencySymbol}
+                onPressSetBudget={() => {
+                  setAllowanceAmountInput(effectiveBudget.toString());
+                  setShowEditAllowanceModal(true);
+                }}
+                onPressAllocateRecommended={(amt) => {
+                  const ok = store.allocateToSimulation(amt);
+                  if (ok) {
+                    Alert.alert(
+                      'Recommended Allocation Transferred',
+                      `${currencySymbol}${amt.toFixed(2)} (20% of remaining budget) moved to Investment Sandbox.`
+                    );
+                  }
+                }}
+              />
+
+              {/* Automated Recurring Income & Expense Schedules */}
+              <RecurringTransactionsCard
+                schedules={store.recurringSchedules || []}
+                currencySymbol={currencySymbol}
+                todayISO={todayISO}
+                nextCycleISO={(freq) => advanceRecurringDate(todayISO, freq)}
+                onAddSchedule={(sched) => {
+                  store.addRecurringSchedule(sched);
+                  Alert.alert(
+                    'Schedule Saved',
+                    `"${sched.name}" will auto-record ${sched.frequency}.`
+                  );
+                }}
+                onToggleSchedule={(id) => store.toggleRecurringSchedule(id)}
+                onDeleteSchedule={(id) => store.deleteRecurringSchedule(id)}
+              />
 
               {/* 3. Category Budgets Section with Search Bar & Dropdown Filter */}
               <YStack gap={12}>
@@ -1465,8 +1506,10 @@ export default function BudgetScreen() {
                         {categoryFilter === 'all'
                           ? 'Filter'
                           : categoryFilter === 'overspent'
-                          ? 'Overspent'
-                          : 'In budget'}
+                            ? 'Overspent'
+                            : categoryFilter === 'warning'
+                              ? 'Warning'
+                              : 'Within Budget'}
                       </Text>
                       <PhosphorIcon
                         name={showCategoryDropdown ? 'CaretUp' : 'CaretDown'}
@@ -1499,15 +1542,22 @@ export default function BudgetScreen() {
                       },
                       {
                         id: 'overspent' as const,
-                        label: 'Overspent',
+                        label: 'Overspending',
                         sublabel: 'Exceeding target budget limit (>100%)',
-                        icon: 'Warning' as const,
+                        icon: 'ShieldWarning' as const,
                         color: '#EF4444',
                       },
                       {
+                        id: 'warning' as const,
+                        label: 'Warning',
+                        sublabel: 'Approaching budget limit (80% – 100%)',
+                        icon: 'Warning' as const,
+                        color: '#F59E0B',
+                      },
+                      {
                         id: 'inbudget' as const,
-                        label: 'In Budget',
-                        sublabel: 'Spending within target limit (<=100%)',
+                        label: 'Within Budget',
+                        sublabel: 'Safe spending below warning threshold (<80%)',
                         icon: 'CheckCircle' as const,
                         color: '#10B981',
                       },
@@ -1624,12 +1674,16 @@ export default function BudgetScreen() {
                     </View>
                   )}
                   {filteredCategories.map((cat) => {
-                    const spent = store.loggedExpenses.filter((e) => e.category === cat).reduce((s, e) => s + e.amount, 0);
+                    const spent = store.loggedExpenses
+                      .filter((e) => e.type !== 'income' && e.category === cat)
+                      .reduce((s, e) => s + e.amount, 0);
                     const limit = store.categoryLimits?.[cat] || store.totalBudget / (store.selectedCategories.length || 1);
                     const ratio = limit > 0 ? spent / limit : 0;
                     const isOver = spent > limit;
+                    const isWarn = !isOver && ratio >= 0.8;
                     const catColor = CATEGORY_COLORS[cat] || '#64748B';
-                    
+                    const statusColor = isOver ? '#EF4444' : isWarn ? '#F59E0B' : '#10B981';
+
                     return (
                       <TouchableOpacity
                         key={cat}
@@ -1656,13 +1710,17 @@ export default function BudgetScreen() {
                             </XStack>
 
                             <Text
-                              color={isOver ? '#EF4444' : '#10B981'}
-                              fontSize={12.5}
+                              color={statusColor}
+                              fontSize={12}
                               fontFamily={Fonts.bold}
                               numberOfLines={1}
                               flexShrink={0}
                             >
-                              {isOver ? 'OVER' : `${Math.round(ratio * 100)}%`}
+                              {isOver
+                                ? 'OVERSPENT'
+                                : isWarn
+                                  ? `WARN • ${Math.round(ratio * 100)}%`
+                                  : `${Math.round(ratio * 100)}%`}
                             </Text>
                           </XStack>
 
@@ -1673,7 +1731,7 @@ export default function BudgetScreen() {
                                 styles.catProgressBar,
                                 {
                                   width: `${Math.min(100, ratio * 100)}%`,
-                                  backgroundColor: isOver ? '#EF4444' : catColor,
+                                  backgroundColor: isOver ? '#EF4444' : isWarn ? '#F59E0B' : catColor,
                                 },
                               ]}
                             />
@@ -2234,14 +2292,14 @@ export default function BudgetScreen() {
                           backgroundColor: isSel
                             ? '#10B981'
                             : isDark
-                            ? '#0F172A'
-                            : '#F8FAFC',
+                              ? '#0F172A'
+                              : '#F8FAFC',
                           borderWidth: 1,
                           borderColor: isSel
                             ? '#10B981'
                             : isDark
-                            ? '#334155'
-                            : '#E2E8F0',
+                              ? '#334155'
+                              : '#E2E8F0',
                         }}
                         activeOpacity={0.7}
                       >
@@ -2356,14 +2414,14 @@ export default function BudgetScreen() {
                           backgroundColor: isSel
                             ? '#10B981'
                             : isDark
-                            ? '#0F172A'
-                            : '#F8FAFC',
+                              ? '#0F172A'
+                              : '#F8FAFC',
                           borderWidth: 1,
                           borderColor: isSel
                             ? '#10B981'
                             : isDark
-                            ? '#334155'
-                            : '#E2E8F0',
+                              ? '#334155'
+                              : '#E2E8F0',
                         }}
                         activeOpacity={0.7}
                       >

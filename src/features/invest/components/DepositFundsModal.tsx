@@ -1,25 +1,25 @@
-import React, { useState } from 'react';
-import {
-  Modal,
-  StyleSheet,
-  View,
-  Text,
-  TouchableOpacity,
-  TextInput,
-  KeyboardAvoidingView,
-  Platform,
-  TouchableWithoutFeedback,
-  Keyboard,
-  Dimensions,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useTheme } from '@/hooks/use-theme';
 import { PhosphorIcon } from '@/components/ui/PhosphorIcon';
 import { Fonts } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { useGamificationStore } from '@/store/gamificationStore';
 import { toast } from '@/store/toastStore';
+import { useCurrency } from '@/utils/currency';
 import { safeHaptic } from '@/utils/haptics';
-import { useCurrency, formatNumberMask, parseMaskedNumber } from '@/utils/currency';
+import { useState } from 'react';
+import {
+  Dimensions,
+  Keyboard,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 interface DepositFundsModalProps {
   visible: boolean;
@@ -44,11 +44,8 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
   const [mode, setMode] = useState<FundingMode>('add');
   const [amount, setAmount] = useState('');
 
-  const handleClose = () => {
-    setAmount('');
-    setMode('add');
-    onClose();
-  };
+  const cycleMetrics = getCycleMetrics(store, currencyCode);
+  const availableToTransfer = Math.max(0, cycleMetrics.balance);
 
   const numericAmount = parseMaskedNumber(amount);
   const hasTypedValue = amount.trim().length > 0;
@@ -63,8 +60,8 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
     mode === 'add'
       ? virtualBalance + Math.max(0, numericAmount)
       : hasTypedValue
-      ? Math.max(0, numericAmount)
-      : virtualBalance;
+        ? Math.max(0, numericAmount)
+        : virtualBalance;
 
   const handleSubmit = () => {
     if (!canSubmit) {
@@ -302,6 +299,71 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
                   </Text>
                 </View>
               )}
+
+              {/* RB-PFDSE Equation 2 Recommendation Banner */}
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 8,
+                  paddingHorizontal: 12,
+                  paddingVertical: 9,
+                  borderRadius: 10,
+                  borderWidth: 1,
+                  marginBottom: 10,
+                  backgroundColor:
+                    budgetEval.status === BUDGET_STATUS.WITHIN_BUDGET
+                      ? 'rgba(16, 185, 129, 0.1)'
+                      : 'rgba(245, 158, 11, 0.1)',
+                  borderColor:
+                    budgetEval.status === BUDGET_STATUS.WITHIN_BUDGET
+                      ? 'rgba(16, 185, 129, 0.28)'
+                      : 'rgba(245, 158, 11, 0.28)',
+                }}
+              >
+                <PhosphorIcon
+                  name={
+                    budgetEval.status === BUDGET_STATUS.WITHIN_BUDGET
+                      ? 'CheckCircle'
+                      : 'Warning'
+                  }
+                  size={15}
+                  color={
+                    budgetEval.status === BUDGET_STATUS.WITHIN_BUDGET
+                      ? '#10B981'
+                      : '#F59E0B'
+                  }
+                  weight="fill"
+                />
+                <Text
+                  style={{
+                    flex: 1,
+                    fontSize: 11.5,
+                    fontFamily: Fonts.semiBold,
+                    color: theme.text,
+                    lineHeight: 16,
+                  }}
+                >
+                  {allocationRec.message}
+                </Text>
+                {!allocationRec.isGated && allocationRec.recommendedAllocation > 0 ? (
+                  <TouchableOpacity
+                    onPress={() =>
+                      handleQuickFill(Number(allocationRec.recommendedAllocation.toFixed(2)))
+                    }
+                    style={{
+                      backgroundColor: '#10B981',
+                      paddingHorizontal: 9,
+                      paddingVertical: 5,
+                      borderRadius: 8,
+                    }}
+                  >
+                    <Text style={{ color: '#FFFFFF', fontSize: 10.5, fontFamily: Fonts.bold }}>
+                      Use 20%
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
 
               {/* Quick Amount Preset Chips */}
               <View style={styles.presetsRow}>
