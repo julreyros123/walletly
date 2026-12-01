@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { YStack, XStack, Text, View } from 'tamagui';
 import { useTheme } from '@/hooks/use-theme';
 import { PhosphorIcon, PhosphorIconName } from '@/components/ui/PhosphorIcon';
-import { useGamificationStore } from '@/store/gamificationStore';
+import { getCycleMetrics, useGamificationStore } from '@/store/gamificationStore';
 import { CbudgetCard } from '@/components/ui/CbudgetCard';
 import { FormInput } from '@/components/ui/FormInput';
 import { FormButton } from '@/components/ui/FormButton';
@@ -509,6 +509,11 @@ export default function InvestScreen() {
     setScrubbedIndex(null);
     lastHapticIndex.current = null;
   };
+
+  const cycleMetrics = useMemo(
+    () => getCycleMetrics(store, currencyCode),
+    [store.totalBudget, store.budgetType, store.loggedExpenses, currencyCode]
+  );
 
   // Compound Time Machine calculations
   const monthlyRate = compoundRate / 1200;
