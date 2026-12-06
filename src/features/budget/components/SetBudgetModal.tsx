@@ -102,9 +102,9 @@ export function SetBudgetModal({
     return {
       food: Math.round(parsedAmount * 0.35),
       transport: Math.round(parsedAmount * 0.20),
-      school: Math.round(parsedAmount * 0.15),
-      bills: Math.round(parsedAmount * 0.15),
-      other: Math.round(parsedAmount * 0.15),
+      bills: Math.round(parsedAmount * 0.20),
+      miscellaneous: Math.round(parsedAmount * 0.15),
+      entertainment: Math.round(parsedAmount * 0.10),
     };
   }, [parsedAmount]);
 
@@ -421,15 +421,7 @@ export function SetBudgetModal({
                   </View>
                   <View style={styles.breakdownRow}>
                     <Text style={[styles.breakdownLabel, { color: isDark ? '#94A3B8' : '#64748B', fontFamily: Fonts.medium }]}>
-                      🎓 School & Academics (15%)
-                    </Text>
-                    <Text style={[styles.breakdownVal, { color: isDark ? '#F1F5F9' : '#0F172A', fontFamily: Fonts.bold }]}>
-                      {currencySymbol}{categoryBreakdown.school.toLocaleString()}
-                    </Text>
-                  </View>
-                  <View style={styles.breakdownRow}>
-                    <Text style={[styles.breakdownLabel, { color: isDark ? '#94A3B8' : '#64748B', fontFamily: Fonts.medium }]}>
-                      🧾 Bills & Subscriptions (15%)
+                      🧾 Bills & Subscriptions (20%)
                     </Text>
                     <Text style={[styles.breakdownVal, { color: isDark ? '#F1F5F9' : '#0F172A', fontFamily: Fonts.bold }]}>
                       {currencySymbol}{categoryBreakdown.bills.toLocaleString()}
@@ -437,10 +429,18 @@ export function SetBudgetModal({
                   </View>
                   <View style={styles.breakdownRow}>
                     <Text style={[styles.breakdownLabel, { color: isDark ? '#94A3B8' : '#64748B', fontFamily: Fonts.medium }]}>
-                      🛍️ Fun & Essentials (15%)
+                      📦 Miscellaneous (15%)
                     </Text>
                     <Text style={[styles.breakdownVal, { color: isDark ? '#F1F5F9' : '#0F172A', fontFamily: Fonts.bold }]}>
-                      {currencySymbol}{categoryBreakdown.other.toLocaleString()}
+                      {currencySymbol}{categoryBreakdown.miscellaneous.toLocaleString()}
+                    </Text>
+                  </View>
+                  <View style={styles.breakdownRow}>
+                    <Text style={[styles.breakdownLabel, { color: isDark ? '#94A3B8' : '#64748B', fontFamily: Fonts.medium }]}>
+                      🎮 Entertainment (10%)
+                    </Text>
+                    <Text style={[styles.breakdownVal, { color: isDark ? '#F1F5F9' : '#0F172A', fontFamily: Fonts.bold }]}>
+                      {currencySymbol}{categoryBreakdown.entertainment.toLocaleString()}
                     </Text>
                   </View>
                 </View>

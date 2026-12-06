@@ -701,3 +701,30 @@ export async function loadLocalRecurringSchedules(userId: string): Promise<Local
     return [];
   }
 }
+
+export async function getLocalSavingsHistoryByCycle(
+  userId: string,
+  cycle?: 'daily' | 'weekly' | 'monthly'
+): Promise<Row[]> {
+  const db = await getLocalDb();
+  if (!db) return [];
+  try {
+    const rows = cycle
+      ? await db.getAllAsync<Row>(
+          `SELECT * FROM savings_vault_history
+           WHERE user_id = ? AND cycle = ?
+           ORDER BY rolled_over_at DESC`,
+          [userId, cycle]
+        )
+      : await db.getAllAsync<Row>(
+          `SELECT * FROM savings_vault_history
+           WHERE user_id = ?
+           ORDER BY rolled_over_at DESC`,
+          [userId]
+        );
+    return (rows || []).map((r) => fromSql('savings_vault_history', r));
+  } catch (e) {
+    console.warn('[LocalRepo] getLocalSavingsHistoryByCycle failed:', e);
+    return [];
+  }
+}

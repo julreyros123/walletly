@@ -60,7 +60,7 @@ function getCategoryIcon(cat: string) {
   if (normalized.includes('bill') || normalized.includes('utilit') || normalized.includes('electr') || normalized.includes('rent') || normalized.includes('water') || normalized.includes('wifi')) {
     return Lightning;
   }
-  if (normalized.includes('shop') || normalized.includes('mall') || normalized.includes('clothes') || normalized.includes('bag') || normalized.includes('merchandise')) {
+  if (normalized.includes('misc') || normalized.includes('shop') || normalized.includes('mall') || normalized.includes('clothes') || normalized.includes('bag') || normalized.includes('merchandise')) {
     return ShoppingBag;
   }
   if (normalized.includes('entertain') || normalized.includes('game') || normalized.includes('leisure') || normalized.includes('movie') || normalized.includes('netflix') || normalized.includes('arcade')) {

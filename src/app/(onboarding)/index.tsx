@@ -48,7 +48,7 @@ export default function OnboardingWelcomeScreen() {
                   Welcome to Cbudget!
                 </Text>
                 <Text color="rgba(255, 255, 255, 0.6)" fontSize={15} fontWeight="400" textAlign="center" lineHeight={22} paddingHorizontal={12}>
-                  You're about to start your journey to financial mastery. Let's set up your profile and get you funded.
+                  You're about to start your journey to financial mastery. Let's set up your profile to get started.
                 </Text>
               </YStack>
             </Animated.View>

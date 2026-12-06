@@ -132,7 +132,11 @@ export default function DashboardScreen() {
   const handleSaveQuickExpense = (num: number, name: string, category: string) => {
     const today = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
     store.addExpense(name, category, num, today);
-    toast.success('Expense Logged! ✨', `Logged ${currencySymbol}${num.toLocaleString()} for ${name} (+15 XP)`);
+    if (category.trim().toLowerCase() === 'savings') {
+      toast.success('Added to Savings History! ✨', `Saved ${currencySymbol}${num.toLocaleString()} (${name}) straight to Savings History (+10 XP)`);
+    } else {
+      toast.success('Expense Logged! ✨', `Logged ${currencySymbol}${num.toLocaleString()} for ${name} (+10 XP)`);
+    }
   };
 
   // Investment calculation using dynamic market store assets (fallback to ASSET_DATA)

@@ -27,9 +27,8 @@ const Text = (props: any) => <TamaguiText {...props} />;
 const CATEGORY_ICONS: Record<string, PhosphorIconName> = {
   Food: 'ForkKnife',
   Transportation: 'Car',
-  School: 'GraduationCap',
   Bills: 'Receipt',
-  Shopping: 'ShoppingBag',
+  Miscellaneous: 'SquaresFour',
   Entertainment: 'GameController',
   Savings: 'PiggyBank',
   'Emergency Fund': 'ShieldCheck',
@@ -39,9 +38,8 @@ const CATEGORY_ICONS: Record<string, PhosphorIconName> = {
 const CATEGORY_DISPLAY_NAMES: Record<string, string> = {
   Food: 'Food',
   Transportation: 'Transport',
-  School: 'School',
   Bills: 'Bills',
-  Shopping: 'Shopping',
+  Miscellaneous: 'Miscellaneous',
   Entertainment: 'Fun',
   Savings: 'Savings',
   'Emergency Fund': 'Emergency',
@@ -50,9 +48,8 @@ const CATEGORY_DISPLAY_NAMES: Record<string, string> = {
 const CATEGORY_COLORS: Record<string, string> = {
   Food: '#F59E0B', // Amber
   Transportation: '#3B82F6', // Blue
-  School: '#8B5CF6', // Purple
   Bills: '#EF4444', // Red
-  Shopping: '#EC4899', // Pink
+  Miscellaneous: '#EC4899', // Pink
   Entertainment: '#10B981', // Emerald
   Savings: '#06B6D4', // Cyan
   'Emergency Fund': '#6366F1', // Indigo
@@ -79,6 +76,9 @@ export default function BudgetScreen() {
 
   // Tab State
   const [activeTab, setActiveTab] = useState<'budget' | 'calendar' | 'savings' | 'goals'>('budget');
+  const [savingsCycleFilter, setSavingsCycleFilter] = useState<'daily' | 'weekly' | 'monthly'>(
+    (store.budgetType as 'daily' | 'weekly' | 'monthly') || 'monthly'
+  );
   const [categoryFilter, setCategoryFilter] = useState<'all' | 'overspent' | 'warning' | 'inbudget'>('all');
   const [categorySearchQuery, setCategorySearchQuery] = useState('');
   const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
@@ -405,9 +405,16 @@ export default function BudgetScreen() {
       store.addIncome(finalIncomeName, expenseCategory, amt, todayStr, expenseNotes.trim());
       Alert.alert('Income Logged!', `Simulated income of ${currencySymbol}${amt.toLocaleString()} recorded.`);
     } else {
-      const finalExpenseName = expenseName.trim() || `${expenseCategory} Purchase`;
+      const isSavingsCategory = expenseCategory.trim().toLowerCase() === 'savings';
+      const finalExpenseName = expenseName.trim() || (isSavingsCategory ? 'Savings Deposit' : `${expenseCategory} Purchase`);
       store.addExpense(finalExpenseName, expenseCategory, amt, todayStr, expenseNotes.trim());
-      Alert.alert('Expense Logged!', `Simulated purchase of ${currencySymbol}${amt.toLocaleString()} recorded. (+10 XP)`);
+      if (isSavingsCategory) {
+        const cycleLabel = currentCycle.charAt(0).toUpperCase() + currentCycle.slice(1);
+        setSavingsCycleFilter(currentCycle as 'daily' | 'weekly' | 'monthly');
+        Alert.alert('Saved to Savings History!', `${currencySymbol}${amt.toLocaleString()} added straight to your ${cycleLabel} Savings History. (+10 XP)`);
+      } else {
+        Alert.alert('Expense Logged!', `Simulated purchase of ${currencySymbol}${amt.toLocaleString()} recorded. (+10 XP)`);
+      }
     }
 
     setExpenseName('');
@@ -537,14 +544,11 @@ export default function BudgetScreen() {
       angkas: 'Transportation', joyride: 'Transportation', toll: 'Transportation',
       fuel: 'Transportation',
 
-      // School
-      school: 'School', tuition: 'School', books: 'School', supplies: 'School',
-      project: 'School', uniform: 'School', printing: 'School', photocopy: 'School',
-
-      // Shopping
-      shopping: 'Shopping', mall: 'Shopping', clothes: 'Shopping',
-      shoes: 'Shopping', lazada: 'Shopping', shopee: 'Shopping',
-      shirt: 'Shopping', pants: 'Shopping',
+      // Miscellaneous
+      miscellaneous: 'Miscellaneous', misc: 'Miscellaneous', shopping: 'Miscellaneous',
+      mall: 'Miscellaneous', clothes: 'Miscellaneous', shoes: 'Miscellaneous',
+      lazada: 'Miscellaneous', shopee: 'Miscellaneous', shirt: 'Miscellaneous',
+      pants: 'Miscellaneous', other: 'Miscellaneous',
 
       // Bills
       bill: 'Bills', electricity: 'Bills', water: 'Bills',
@@ -2036,46 +2040,142 @@ export default function BudgetScreen() {
           {/* ========================================================================= */}
           {/* TAB 3: SAVINGS POT (UNSPENT TRACKER)                                      */}
           {/* ========================================================================= */}
-          {activeTab === 'savings' && (
+          {activeTab === 'savings' && (() => {
+            const allSavingsRecords = store.savingsRecords || [];
+            const dailyTotal = allSavingsRecords
+              .filter((r) => r.cycle === 'daily')
+              .reduce((sum, r) => sum + r.amount, 0);
+            const weeklyTotal = allSavingsRecords
+              .filter((r) => r.cycle === 'weekly')
+              .reduce((sum, r) => sum + r.amount, 0);
+            const monthlyTotal = allSavingsRecords
+              .filter((r) => r.cycle === 'monthly')
+              .reduce((sum, r) => sum + r.amount, 0);
+            const filteredSavingsRecords = allSavingsRecords.filter(
+              (r) => (r.cycle || 'monthly') === savingsCycleFilter
+            );
+            const activeCycleTotal =
+              savingsCycleFilter === 'daily'
+                ? dailyTotal
+                : savingsCycleFilter === 'weekly'
+                ? weeklyTotal
+                : monthlyTotal;
+            const activeCycleLabel =
+              savingsCycleFilter.charAt(0).toUpperCase() + savingsCycleFilter.slice(1);
+
+            return (
             <YStack gap={16}>
+              {/* Daily / Weekly / Monthly Savings Switcher */}
+              <AnimatedSegmentSwitch<'daily' | 'weekly' | 'monthly'>
+                options={[
+                  { id: 'daily', label: 'Daily' },
+                  { id: 'weekly', label: 'Weekly' },
+                  { id: 'monthly', label: 'Monthly' },
+                ]}
+                activeId={savingsCycleFilter}
+                onChange={(cycle) => setSavingsCycleFilter(cycle)}
+                height={38}
+                fontSize={12.5}
+              />
+
               {/* Savings Vault Hero Card */}
               <View style={[styles.analyticsHeroCard, isDark && styles.analyticsHeroCardDark]}>
                 <YStack alignItems="center" gap={4} paddingVertical={12}>
                   <Text color="#10B981" fontSize={11} fontFamily={Fonts.bold} letterSpacing={0.8} textTransform="uppercase">
-                    Total Unspent Savings
+                    {activeCycleLabel} Savings
                   </Text>
                   <Text color={theme.text} fontSize={36} fontFamily={Fonts.extraBold}>
-                    {currencySymbol}{store.unspentSavingsVault.toLocaleString()}
+                    {currencySymbol}{activeCycleTotal.toLocaleString()}
                   </Text>
-                  <Text color={theme.textSecondary} fontSize={12} fontFamily={Fonts.medium} textAlign="center" marginTop={4}>
-                    Money you successfully saved by staying under budget across cycles.
+                  <Text color={theme.textSecondary} fontSize={12} fontFamily={Fonts.medium} textAlign="center" marginTop={2}>
+                    Total Savings Vault: {currencySymbol}{store.unspentSavingsVault.toLocaleString()}
                   </Text>
+
+                  {/* Cycle Breakdown Summary */}
+                  <XStack width="100%" justifyContent="space-between" gap={8} marginTop={12}>
+                    {(
+                      [
+                        { id: 'daily', label: 'Daily', total: dailyTotal },
+                        { id: 'weekly', label: 'Weekly', total: weeklyTotal },
+                        { id: 'monthly', label: 'Monthly', total: monthlyTotal },
+                      ] as const
+                    ).map((item) => {
+                      const isSelected = savingsCycleFilter === item.id;
+                      return (
+                        <TouchableOpacity
+                          key={item.id}
+                          onPress={() => {
+                            safeHaptic('light');
+                            setSavingsCycleFilter(item.id);
+                          }}
+                          activeOpacity={0.8}
+                          style={{
+                            flex: 1,
+                            paddingVertical: 8,
+                            paddingHorizontal: 6,
+                            borderRadius: 12,
+                            alignItems: 'center',
+                            backgroundColor: isSelected
+                              ? 'rgba(16, 185, 129, 0.14)'
+                              : isDark
+                              ? 'rgba(255, 255, 255, 0.04)'
+                              : 'rgba(15, 23, 42, 0.04)',
+                            borderWidth: 1,
+                            borderColor: isSelected ? '#10B981' : 'transparent',
+                          }}
+                        >
+                          <Text
+                            color={isSelected ? '#10B981' : theme.textSecondary}
+                            fontSize={10.5}
+                            fontFamily={Fonts.bold}
+                            textTransform="uppercase"
+                          >
+                            {item.label}
+                          </Text>
+                          <Text
+                            color={theme.text}
+                            fontSize={13}
+                            fontFamily={Fonts.extraBold}
+                            numberOfLines={1}
+                            marginTop={2}
+                          >
+                            {currencySymbol}{item.total.toLocaleString()}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </XStack>
                 </YStack>
               </View>
 
               {/* Transactions / Savings Records */}
               <View style={[styles.categoryCard, { backgroundColor: theme.mode === 'hybrid' || theme.mode === 'light' ? '#FFFFFF' : '#131D31' }]}>
-                <Text color={theme.text} fontSize={16} fontFamily={Fonts.bold} marginBottom={12}>
-                  Savings History
-                </Text>
-                {store.savingsRecords && store.savingsRecords.length > 0 ? (
+                <XStack justifyContent="space-between" alignItems="center" marginBottom={12}>
+                  <Text color={theme.text} fontSize={16} fontFamily={Fonts.bold}>
+                    {activeCycleLabel} Savings History
+                  </Text>
+                  <Text color={theme.textSecondary} fontSize={12} fontFamily={Fonts.medium}>
+                    {filteredSavingsRecords.length} {filteredSavingsRecords.length === 1 ? 'entry' : 'entries'}
+                  </Text>
+                </XStack>
+                {filteredSavingsRecords.length > 0 ? (
                   <YStack>
-                    {store.savingsRecords.map((record, i) => (
+                    {filteredSavingsRecords.map((record, i) => (
                       <XStack
                         key={record.id}
                         justifyContent="space-between"
                         alignItems="center"
                         paddingVertical={12}
-                        borderBottomWidth={i === store.savingsRecords.length - 1 ? 0 : 1}
+                        borderBottomWidth={i === filteredSavingsRecords.length - 1 ? 0 : 1}
                         borderBottomColor={theme.border}
                       >
-                        <XStack alignItems="center" gap={12}>
+                        <XStack alignItems="center" gap={12} flex={1} marginRight={8}>
                           <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(16, 185, 129, 0.1)', alignItems: 'center', justifyContent: 'center' }}>
                             <PhosphorIcon name="PiggyBank" size={20} color="#10B981" weight="duotone" />
                           </View>
-                          <YStack>
-                            <Text color={theme.text} fontSize={14} fontFamily={Fonts.bold}>
-                              {record.cycle.charAt(0).toUpperCase() + record.cycle.slice(1)} Savings
+                          <YStack flex={1}>
+                            <Text color={theme.text} fontSize={14} fontFamily={Fonts.bold} numberOfLines={1}>
+                              {record.note || `${activeCycleLabel} Savings`}
                             </Text>
                             <Text color={theme.textSecondary} fontSize={11} fontFamily={Fonts.medium}>
                               {record.date} • {record.time}
@@ -2094,13 +2194,14 @@ export default function BudgetScreen() {
                       <PhosphorIcon name="Receipt" size={32} color={theme.textSecondary} />
                     </View>
                     <Text color={theme.textSecondary} fontSize={13} fontFamily={Fonts.medium} textAlign="center">
-                      No savings history yet.{'\n'}Unspent money is added here at the end of your cycle!
+                      No {savingsCycleFilter} savings yet.{'\n'}Switch your budget cycle to {activeCycleLabel} and log a Savings entry, or save unspent {savingsCycleFilter} allowance!
                     </Text>
                   </YStack>
                 )}
               </View>
             </YStack>
-          )}
+            );
+          })()}
 
           {/* ========================================================================= */}
           {/* TAB 4: SAVINGS GOALS                                                      */}
@@ -2148,7 +2249,7 @@ export default function BudgetScreen() {
                     return (
                       <View key={g.id} style={[styles.categoryCard, { backgroundColor: theme.mode === 'hybrid' || theme.mode === 'light' ? '#FFFFFF' : '#131D31' }]}>
                         <XStack justifyContent="space-between" alignItems="center">
-                          <XStack alignItems="center" gap={12}>
+                          <XStack alignItems="center" gap={12} flex={1} marginRight={8}>
                             <PhosphorCategoryIcon
                               name={g.category || g.name}
                               size={24}
@@ -2670,17 +2771,25 @@ export default function BudgetScreen() {
         initialAmount={store.totalBudget > 0 ? store.totalBudget : effectiveBudget}
         currencySymbol={currencySymbol}
         onSave={(cycle, amt) => {
-          const categories = store.selectedCategories && store.selectedCategories.length > 0
-            ? store.selectedCategories
-            : ['Food', 'Transportation', 'School', 'Bills', 'Shopping', 'Entertainment'];
+          const defaultBudgetCategories = ['Food', 'Transportation', 'Bills', 'Miscellaneous', 'Entertainment'];
+          const migrated =
+            store.selectedCategories && store.selectedCategories.length > 0
+              ? Array.from(
+                  new Set(
+                    store.selectedCategories
+                      .filter((c) => c !== 'School')
+                      .map((c) => (c === 'Shopping' ? 'Miscellaneous' : c))
+                  )
+                )
+              : [];
+          const categories = migrated.length > 0 ? migrated : defaultBudgetCategories;
 
           const defaultPercentages: Record<string, number> = {
             Food: 0.35,
             Transportation: 0.20,
-            School: 0.15,
-            Bills: 0.15,
-            Shopping: 0.08,
-            Entertainment: 0.07,
+            Bills: 0.20,
+            Miscellaneous: 0.15,
+            Entertainment: 0.10,
           };
 
           const newLimits: Record<string, number> = {};

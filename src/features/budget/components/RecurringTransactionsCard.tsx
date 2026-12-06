@@ -50,9 +50,8 @@ export interface RecurringTransactionsCardProps {
 const EXPENSE_CATEGORIES = [
   'Food',
   'Transportation',
-  'School',
   'Bills',
-  'Shopping',
+  'Miscellaneous',
   'Entertainment',
   'Savings',
 ];

@@ -447,6 +447,21 @@ export function format12HourTime(d: Date = new Date()): string {
   return `${hoursStr}:${minutesStr} ${ampm}`;
 }
 
+const SAVINGS_EXPENSE_CATEGORY = 'savings';
+
+function isSavingsExpenseCategory(category?: string): boolean {
+  return (category || '').trim().toLowerCase() === SAVINGS_EXPENSE_CATEGORY;
+}
+
+function buildSavingsRecordNote(name: string, notes?: string): string {
+  const trimmedName = name.trim();
+  const trimmedNotes = notes?.trim();
+  if (trimmedNotes) {
+    return trimmedName ? `${trimmedName} - ${trimmedNotes}` : trimmedNotes;
+  }
+  return trimmedName || 'Savings Deposit';
+}
+
 export function formatShortDate(d: Date = new Date()): string {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
@@ -1425,13 +1440,15 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
 
     set((state) => {
       const expenseId = generateUUID();
+      const effectiveDate = date || getLocalDateString();
+      const effectiveTime = time || format12HourTime();
       const newExpense: Expense = {
         id: expenseId,
         name,
         category,
         amount,
-        date: date || getLocalDateString(),
-        time: time || format12HourTime(),
+        date: effectiveDate,
+        time: effectiveTime,
         notes,
         type: 'expense',
       };
@@ -1475,8 +1492,28 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         }
       }
 
+      const isSavingsEntry = isSavingsExpenseCategory(category);
+      let nextSavingsRecords = state.savingsRecords || [];
+      let nextUnspentSavingsVault = state.unspentSavingsVault || 0;
+      let nextSavingScore = state.savingScore;
+
+      if (isSavingsEntry) {
+        const savingsRecord: SavingsRecord = {
+          id: expenseId,
+          amount,
+          date: formatShortDate(parseExpenseDate(effectiveDate)),
+          time: effectiveTime,
+          note: buildSavingsRecordNote(name, notes),
+          cycle: state.budgetType || 'monthly',
+          createdAtISO: new Date().toISOString(),
+        };
+        nextSavingsRecords = [savingsRecord, ...nextSavingsRecords];
+        nextUnspentSavingsVault += amount;
+        nextSavingScore = Math.min(100, state.savingScore + 5);
+      }
+
       const cents = amount % 100;
-      const roundUp = cents === 0 ? 0 : 100 - cents;
+      const roundUp = isSavingsEntry || cents === 0 ? 0 : 100 - cents;
       const nextSpareChange = state.spareChangeAccumulated + roundUp;
       const xpUpdate = applyXpGain(state, 10);
 
@@ -1485,6 +1522,9 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         budgetingScore: nextBudgetingScore,
         achievements: updatedAchievements,
         spareChangeAccumulated: nextSpareChange,
+        savingsRecords: nextSavingsRecords,
+        unspentSavingsVault: nextUnspentSavingsVault,
+        savingScore: nextSavingScore,
         ...xpUpdate,
       };
       persistState({ ...state, ...next });
@@ -1511,6 +1551,23 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
               },
               options: { onConflict: 'transaction_id' },
             });
+            if (isSavingsEntry) {
+              await syncQueue.enqueue({
+                table: 'savings_vault_history',
+                action: 'upsert',
+                payload: {
+                  id: expenseId,
+                  user_id: session.user.id,
+                  amount,
+                  cycle: state.budgetType || 'monthly',
+                  note: buildSavingsRecordNote(name, notes),
+                  source: 'logged_expense',
+                  transaction_id: expenseId,
+                  rolled_over_at: new Date().toISOString(),
+                },
+                options: { onConflict: 'id' },
+              });
+            }
           }
         } catch (err) {
           console.warn('[GamificationStore] insert expense sync enqueue error:', err);
@@ -1528,13 +1585,63 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
     }
 
     set((state) => {
+      const prevExpense = state.loggedExpenses.find((exp) => exp.id === id);
       const updatedExpenses = state.loggedExpenses.map((exp) => {
         if (exp.id === id) {
           return { ...exp, ...updated };
         }
         return exp;
       });
-      const next = { loggedExpenses: updatedExpenses };
+
+      let nextSavingsRecords = state.savingsRecords || [];
+      let nextUnspentSavingsVault = state.unspentSavingsVault || 0;
+
+      if (prevExpense && prevExpense.type !== 'income') {
+        const nextExpense = { ...prevExpense, ...updated };
+        const wasSavings = isSavingsExpenseCategory(prevExpense.category);
+        const isNowSavings = isSavingsExpenseCategory(nextExpense.category);
+        const existingRecord = nextSavingsRecords.find((r) => r.id === id);
+
+        if (wasSavings && isNowSavings) {
+          if (existingRecord) {
+            const delta = nextExpense.amount - existingRecord.amount;
+            nextUnspentSavingsVault = Math.max(0, nextUnspentSavingsVault + delta);
+            nextSavingsRecords = nextSavingsRecords.map((r) =>
+              r.id === id
+                ? {
+                    ...r,
+                    amount: nextExpense.amount,
+                    date: updated.date ? formatShortDate(parseExpenseDate(updated.date)) : r.date,
+                    note: buildSavingsRecordNote(nextExpense.name, nextExpense.notes),
+                  }
+                : r
+            );
+          }
+        } else if (wasSavings && !isNowSavings) {
+          if (existingRecord) {
+            nextSavingsRecords = nextSavingsRecords.filter((r) => r.id !== id);
+            nextUnspentSavingsVault = Math.max(0, nextUnspentSavingsVault - existingRecord.amount);
+          }
+        } else if (!wasSavings && isNowSavings) {
+          const newRecord: SavingsRecord = {
+            id,
+            amount: nextExpense.amount,
+            date: formatShortDate(parseExpenseDate(nextExpense.date)),
+            time: nextExpense.time || format12HourTime(),
+            note: buildSavingsRecordNote(nextExpense.name, nextExpense.notes),
+            cycle: state.budgetType || 'monthly',
+            createdAtISO: new Date().toISOString(),
+          };
+          nextSavingsRecords = [newRecord, ...nextSavingsRecords];
+          nextUnspentSavingsVault += nextExpense.amount;
+        }
+      }
+
+      const next = {
+        loggedExpenses: updatedExpenses,
+        savingsRecords: nextSavingsRecords,
+        unspentSavingsVault: nextUnspentSavingsVault,
+      };
       persistState({ ...state, ...next });
 
       (async () => {
@@ -1556,6 +1663,46 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
               payload: updatePayload,
               match: { transaction_id: id, user_id: session.user.id },
             });
+
+            if (prevExpense && prevExpense.type !== 'income') {
+              const nextExpense = { ...prevExpense, ...updated };
+              const wasSavings = isSavingsExpenseCategory(prevExpense.category);
+              const isNowSavings = isSavingsExpenseCategory(nextExpense.category);
+
+              if (wasSavings && isNowSavings) {
+                await syncQueue.enqueue({
+                  table: 'savings_vault_history',
+                  action: 'update',
+                  payload: {
+                    amount: nextExpense.amount,
+                    note: buildSavingsRecordNote(nextExpense.name, nextExpense.notes),
+                  },
+                  match: { id, user_id: session.user.id },
+                });
+              } else if (wasSavings && !isNowSavings) {
+                await syncQueue.enqueue({
+                  table: 'savings_vault_history',
+                  action: 'delete',
+                  match: { id, user_id: session.user.id },
+                });
+              } else if (!wasSavings && isNowSavings) {
+                await syncQueue.enqueue({
+                  table: 'savings_vault_history',
+                  action: 'upsert',
+                  payload: {
+                    id,
+                    user_id: session.user.id,
+                    amount: nextExpense.amount,
+                    cycle: state.budgetType || 'monthly',
+                    note: buildSavingsRecordNote(nextExpense.name, nextExpense.notes),
+                    source: 'logged_expense',
+                    transaction_id: id,
+                    rolled_over_at: new Date().toISOString(),
+                  },
+                  options: { onConflict: 'id' },
+                });
+              }
+            }
           }
         } catch (err) {
           console.warn('[GamificationStore] edit expense sync enqueue error:', err);
@@ -1568,6 +1715,7 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
 
   deleteExpense: (id) => {
     set((state) => {
+      const deletedExpense = state.loggedExpenses.find((e) => e.id === id);
       const updatedExpenses = state.loggedExpenses.filter((e) => e.id !== id);
       const onlyExpenses = updatedExpenses.filter((e) => e.type !== 'income');
       const totalSpent = onlyExpenses.reduce((sum, e) => sum + e.amount, 0);
@@ -1579,9 +1727,21 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         nextBudgetingScore = Math.min(100, state.budgetingScore + 5);
       }
 
+      let nextSavingsRecords = state.savingsRecords || [];
+      let nextUnspentSavingsVault = state.unspentSavingsVault || 0;
+      if (deletedExpense && deletedExpense.type !== 'income' && isSavingsExpenseCategory(deletedExpense.category)) {
+        const linkedRecord = nextSavingsRecords.find((r) => r.id === id);
+        if (linkedRecord) {
+          nextSavingsRecords = nextSavingsRecords.filter((r) => r.id !== id);
+          nextUnspentSavingsVault = Math.max(0, nextUnspentSavingsVault - linkedRecord.amount);
+        }
+      }
+
       const next = {
         loggedExpenses: updatedExpenses,
         budgetingScore: nextBudgetingScore,
+        savingsRecords: nextSavingsRecords,
+        unspentSavingsVault: nextUnspentSavingsVault,
       };
       persistState({ ...state, ...next });
 
@@ -1594,6 +1754,13 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
               action: 'delete',
               match: { transaction_id: id, user_id: session.user.id },
             });
+            if (deletedExpense && deletedExpense.type !== 'income' && isSavingsExpenseCategory(deletedExpense.category)) {
+              await syncQueue.enqueue({
+                table: 'savings_vault_history',
+                action: 'delete',
+                match: { id, user_id: session.user.id },
+              });
+            }
           }
         } catch (err) {
           console.warn('[GamificationStore] delete expense sync enqueue error:', err);
@@ -1812,7 +1979,7 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
     return generated.length;
   },
 
-  resetAllData: (defaultVirtualBalance = 10000) => {
+  resetAllData: (defaultVirtualBalance = 0) => {
     set((state) => {
       const next = {
         ...DEFAULT_GAMIFICATION_DATA,
@@ -2229,6 +2396,21 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
                 transaction_date: getLocalDateString(now),
               },
               options: { onConflict: 'transaction_id' },
+            });
+            await syncQueue.enqueue({
+              table: 'savings_vault_history',
+              action: 'upsert',
+              payload: {
+                id: recordId,
+                user_id: session.user.id,
+                amount,
+                cycle: metrics.cycle,
+                note: defaultNote,
+                source: 'allocation',
+                transaction_id: expenseId,
+                rolled_over_at: now.toISOString(),
+              },
+              options: { onConflict: 'id' },
             });
           }
         } catch (err) {
@@ -3498,6 +3680,25 @@ function buildStateFromSnapshot(
   const effectiveLevel = Math.max(storedLevel, computedLevel);
   const pendingLevelUp = computedLevel > storedLevel ? computedLevel : null;
 
+  const rawSelectedCategories: string[] = Array.isArray(parsed.selectedCategories)
+    ? parsed.selectedCategories
+    : [];
+  const normalizedSelectedCategories = Array.from(
+    new Set(
+      rawSelectedCategories
+        .filter((cat) => cat !== 'School')
+        .map((cat) => (cat === 'Shopping' ? 'Miscellaneous' : cat))
+    )
+  );
+  const rawCategoryLimits: Record<string, number> =
+    parsed.categoryLimits && typeof parsed.categoryLimits === 'object' ? parsed.categoryLimits : {};
+  const normalizedCategoryLimits: Record<string, number> = {};
+  Object.entries(rawCategoryLimits).forEach(([cat, lim]) => {
+    if (cat === 'School') return;
+    const mapped = cat === 'Shopping' ? 'Miscellaneous' : cat;
+    normalizedCategoryLimits[mapped] = (normalizedCategoryLimits[mapped] || 0) + (Number(lim) || 0);
+  });
+
   return {
     xp: xpVal,
     level: effectiveLevel,
@@ -3519,8 +3720,8 @@ function buildStateFromSnapshot(
     isBudgetSetupComplete: parsed.isBudgetSetupComplete ?? false,
     budgetType: parsed.budgetType ?? null,
     totalBudget: parsed.totalBudget ?? 0,
-    selectedCategories: parsed.selectedCategories ?? [],
-    categoryLimits: parsed.categoryLimits ?? {},
+    selectedCategories: normalizedSelectedCategories,
+    categoryLimits: normalizedCategoryLimits,
     loggedExpenses: effectiveExpenses,
     recurringSchedules: Array.isArray(parsed.recurringSchedules) ? parsed.recurringSchedules : [],
     savingsGoals: parsed.savingsGoals ?? [],

@@ -48,7 +48,7 @@ export function AppHeader() {
           style: 'destructive',
           onPress: () => {
             // Reset state properly using store action that persists to storage
-            useGamificationStore.getState().resetAllData(10000);
+            useGamificationStore.getState().resetAllData(0);
             setShowDrawer(false);
             Alert.alert('Data Reset', 'All simulated sandbox data has been reset to defaults.');
           },

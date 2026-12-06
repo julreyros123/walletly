@@ -12,7 +12,7 @@
 export const LOCAL_DB_NAME = 'cbudget.db';
 
 /** Bump this and add a step in MIGRATIONS whenever the local schema changes. */
-export const LOCAL_DB_VERSION = 5;
+export const LOCAL_DB_VERSION = 6;
 
 export type SyncedTable =
   | 'profiles'
@@ -92,7 +92,7 @@ export const TABLE_COLUMNS: Record<SyncedTable, string[]> = {
     'id', 'user_id', 'lesson_id', 'score_percent', 'passed', 'attempted_at',
   ],
   savings_vault_history: [
-    'id', 'user_id', 'amount', 'cycle', 'note', 'rolled_over_at',
+    'id', 'user_id', 'amount', 'cycle', 'note', 'source', 'transaction_id', 'rolled_over_at',
   ],
 };
 
@@ -373,5 +373,34 @@ export const MIGRATIONS: string[] = [
     updated_at TEXT NOT NULL,
     PRIMARY KEY (base_currency, target_currency)
   );
+  `,
+
+  // v5 -> v6: separated Daily/Weekly/Monthly savings history columns & indexes + category migration (Shopping -> Miscellaneous, remove School)
+  `
+  ALTER TABLE savings_vault_history ADD COLUMN source TEXT NOT NULL DEFAULT 'rollover';
+  ALTER TABLE savings_vault_history ADD COLUMN transaction_id TEXT;
+
+  UPDATE savings_vault_history
+  SET cycle = 'monthly'
+  WHERE cycle IS NULL OR cycle NOT IN ('daily', 'weekly', 'monthly');
+
+  CREATE INDEX IF NOT EXISTS idx_savings_vault_history_user_cycle
+    ON savings_vault_history (user_id, cycle, rolled_over_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_savings_vault_history_tx
+    ON savings_vault_history (transaction_id);
+
+  DELETE FROM budgets
+  WHERE category = 'Shopping'
+    AND EXISTS (
+      SELECT 1 FROM budgets b2
+      WHERE b2.user_id = budgets.user_id
+        AND b2.month = budgets.month
+        AND b2.category = 'Miscellaneous'
+    );
+  UPDATE budgets SET category = 'Miscellaneous' WHERE category = 'Shopping';
+  DELETE FROM budgets WHERE category = 'School';
+
+  UPDATE transactions SET category = 'Miscellaneous' WHERE category = 'Shopping';
+  UPDATE recurring_schedules SET category = 'Miscellaneous' WHERE category = 'Shopping';
   `,
 ];

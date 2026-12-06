@@ -149,15 +149,15 @@ export default function ProfileScreen() {
     safeHaptic('medium');
     Alert.alert(
       'Reset Learning Sandbox',
-      'This will revert all your budget metrics, expenses, and virtual simulator balances back to default settings (₱10,000). Proceed?',
+      'This will revert all your budget metrics, expenses, and virtual simulator balances back to ₱0. Proceed?',
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Reset Data',
           style: 'destructive',
           onPress: () => {
-            resetAllData(10000);
-            Alert.alert('Sandbox Reset', 'Your simulated learning metrics have been reset to ₱10,000.');
+            resetAllData(0);
+            Alert.alert('Sandbox Reset', 'Your simulated learning metrics have been reset to ₱0.');
           },
         },
       ]
@@ -320,7 +320,7 @@ export default function ProfileScreen() {
       title: 'Reset Sandbox Data',
       icon: 'ArrowClockwise',
       iconBgColor: '#F59E0B',
-      detail: '₱10,000',
+      detail: '₱0',
       type: 'navigation',
       onPress: handleResetData,
     },

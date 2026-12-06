@@ -594,5 +594,61 @@ describe('gamificationStore and business logic', () => {
       useGamificationStore.getState().dismissLevelUp();
       expect(useGamificationStore.getState().pendingLevelUp).toBeNull();
     });
+
+    test('addExpense with Savings category routes straight to savingsRecords and unspentSavingsVault', () => {
+      useGamificationStore.setState({
+        savingsRecords: [],
+        unspentSavingsVault: 0,
+        loggedExpenses: [],
+      });
+
+      useGamificationStore.getState().addExpense('Emergency stash', 'Savings', 350, '2026-12-06', 'Weekly baon');
+
+      const state = useGamificationStore.getState();
+      expect(state.unspentSavingsVault).toBe(350);
+      expect(state.savingsRecords).toHaveLength(1);
+      expect(state.savingsRecords[0].amount).toBe(350);
+      expect(state.savingsRecords[0].note).toBe('Emergency stash - Weekly baon');
+      expect(state.savingsRecords[0].id).toBe(state.loggedExpenses[0].id);
+    });
+
+    test('addExpense with non-Savings category does not add to savingsRecords or unspentSavingsVault', () => {
+      useGamificationStore.setState({
+        savingsRecords: [],
+        unspentSavingsVault: 0,
+        loggedExpenses: [],
+      });
+
+      useGamificationStore.getState().addExpense('Lunch', 'Food', 150);
+
+      const state = useGamificationStore.getState();
+      expect(state.unspentSavingsVault).toBe(0);
+      expect(state.savingsRecords).toHaveLength(0);
+    });
+
+    test('editExpense and deleteExpense keep linked savingsRecords and unspentSavingsVault in sync', () => {
+      useGamificationStore.setState({
+        savingsRecords: [],
+        unspentSavingsVault: 0,
+        loggedExpenses: [],
+      });
+
+      useGamificationStore.getState().addExpense('Piggy bank', 'Savings', 200);
+      const expenseId = useGamificationStore.getState().loggedExpenses[0].id;
+
+      // Update amount and note
+      useGamificationStore.getState().editExpense(expenseId, { amount: 500, name: 'Big piggy bank' });
+      let state = useGamificationStore.getState();
+      expect(state.unspentSavingsVault).toBe(500);
+      expect(state.savingsRecords).toHaveLength(1);
+      expect(state.savingsRecords[0].amount).toBe(500);
+      expect(state.savingsRecords[0].note).toBe('Big piggy bank');
+
+      // Delete the logged savings expense
+      useGamificationStore.getState().deleteExpense(expenseId);
+      state = useGamificationStore.getState();
+      expect(state.unspentSavingsVault).toBe(0);
+      expect(state.savingsRecords).toHaveLength(0);
+    });
   });
 });
