@@ -306,6 +306,23 @@ describe('gamificationStore and business logic', () => {
       expect(metrics.limit).toBe(0);
       expect(metrics.balance).toBe(750);
     });
+
+    test('getCycleMetrics does not double-count recurring Allowance income on top of budget limit', () => {
+      const today = getLocalDateString();
+      const state = {
+        totalBudget: 1000,
+        budgetType: 'weekly' as const,
+        loggedExpenses: [
+          { id: '1', name: 'Weekly Allowance', category: 'Allowance', amount: 1000, date: today, type: 'income' as const },
+          { id: '2', name: 'Transportation', category: 'Transportation', amount: 100, date: today, type: 'expense' as const },
+        ],
+      };
+
+      const metrics = getCycleMetrics(state, 'PHP');
+      expect(metrics.limit).toBe(1000);
+      expect(metrics.spent).toBe(100);
+      expect(metrics.balance).toBe(900);
+    });
   });
 
   describe('Daily Login decoupled from Streak, skipped days, and XP-only rewards', () => {

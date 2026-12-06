@@ -27,7 +27,6 @@ const Text = (props: any) => <TamaguiText {...props} />;
 const CATEGORY_ICONS: Record<string, PhosphorIconName> = {
   Food: 'ForkKnife',
   Transportation: 'Car',
-  Bills: 'Receipt',
   Miscellaneous: 'SquaresFour',
   Entertainment: 'GameController',
   Savings: 'PiggyBank',
@@ -38,7 +37,6 @@ const CATEGORY_ICONS: Record<string, PhosphorIconName> = {
 const CATEGORY_DISPLAY_NAMES: Record<string, string> = {
   Food: 'Food',
   Transportation: 'Transport',
-  Bills: 'Bills',
   Miscellaneous: 'Miscellaneous',
   Entertainment: 'Fun',
   Savings: 'Savings',
@@ -48,7 +46,6 @@ const CATEGORY_DISPLAY_NAMES: Record<string, string> = {
 const CATEGORY_COLORS: Record<string, string> = {
   Food: '#F59E0B', // Amber
   Transportation: '#3B82F6', // Blue
-  Bills: '#EF4444', // Red
   Miscellaneous: '#EC4899', // Pink
   Entertainment: '#10B981', // Emerald
   Savings: '#06B6D4', // Cyan
@@ -76,6 +73,7 @@ export default function BudgetScreen() {
 
   // Tab State
   const [activeTab, setActiveTab] = useState<'budget' | 'calendar' | 'savings' | 'goals'>('budget');
+  const [budgetsSubTab, setBudgetsSubTab] = useState<'spending' | 'split'>('spending');
   const [savingsCycleFilter, setSavingsCycleFilter] = useState<'daily' | 'weekly' | 'monthly'>(
     (store.budgetType as 'daily' | 'weekly' | 'monthly') || 'monthly'
   );
@@ -366,8 +364,9 @@ export default function BudgetScreen() {
     return groups;
   }, [store.loggedExpenses, activeSelectedDay, activityFilter, transactionSearchQuery]);
 
-  // Filtered categories (live search query + status dropdown)
+  // Filtered categories (live search query + status dropdown against overall allowance)
   const filteredCategories = useMemo(() => {
+    const allowanceCap = store.totalBudget > 0 ? store.totalBudget : 0;
     return store.selectedCategories.filter((cat) => {
       if (categorySearchQuery.trim()) {
         const query = categorySearchQuery.trim().toLowerCase();
@@ -376,14 +375,13 @@ export default function BudgetScreen() {
       const spent = store.loggedExpenses
         .filter((e) => e.type !== 'income' && e.category === cat)
         .reduce((s, e) => s + e.amount, 0);
-      const limit = store.categoryLimits?.[cat] || store.totalBudget / (store.selectedCategories.length || 1);
-      const ratio = limit > 0 ? spent / limit : 0;
-      if (categoryFilter === 'overspent') return spent > limit;
-      if (categoryFilter === 'warning') return spent <= limit && ratio >= 0.8;
-      if (categoryFilter === 'inbudget') return ratio < 0.8;
+      const ratio = allowanceCap > 0 ? spent / allowanceCap : 0;
+      if (categoryFilter === 'overspent') return allowanceCap > 0 && spent > allowanceCap;
+      if (categoryFilter === 'warning') return allowanceCap > 0 && spent <= allowanceCap && ratio >= 0.8;
+      if (categoryFilter === 'inbudget') return allowanceCap === 0 || ratio < 0.8;
       return true;
     });
-  }, [store.selectedCategories, store.loggedExpenses, store.categoryLimits, categoryFilter, categorySearchQuery]);
+  }, [store.selectedCategories, store.loggedExpenses, store.totalBudget, categoryFilter, categorySearchQuery]);
 
   // Handlers
   const handleLogExpense = () => {
@@ -549,10 +547,6 @@ export default function BudgetScreen() {
       mall: 'Miscellaneous', clothes: 'Miscellaneous', shoes: 'Miscellaneous',
       lazada: 'Miscellaneous', shopee: 'Miscellaneous', shirt: 'Miscellaneous',
       pants: 'Miscellaneous', other: 'Miscellaneous',
-
-      // Bills
-      bill: 'Bills', electricity: 'Bills', water: 'Bills',
-      internet: 'Bills', phone: 'Bills', load: 'Bills', rent: 'Bills',
 
       // Entertainment
       movie: 'Entertainment', netflix: 'Entertainment', game: 'Entertainment',
@@ -1380,7 +1374,7 @@ export default function BudgetScreen() {
                 }}
               />
 
-              {/* Automated Recurring Income & Expense Schedules */}
+              {/* Automated Recurring Allowance & Expense Schedules */}
               <RecurringTransactionsCard
                 schedules={store.recurringSchedules || []}
                 currencySymbol={currencySymbol}
@@ -1436,6 +1430,93 @@ export default function BudgetScreen() {
                     </TouchableOpacity>
                   )}
                 </XStack>
+
+                {/* Budgets Sub-Tab Switcher: Spending vs Recommended Split */}
+                <AnimatedSegmentSwitch<'spending' | 'split'>
+                  options={[
+                    { id: 'spending', label: 'Spending' },
+                    { id: 'split', label: 'Recommended Split' },
+                  ]}
+                  activeId={budgetsSubTab}
+                  onChange={(tab) => setBudgetsSubTab(tab)}
+                  height={36}
+                  fontSize={12}
+                />
+
+                {budgetsSubTab === 'split' ? (
+                  <View
+                    style={[
+                      styles.categoryCard,
+                      {
+                        backgroundColor: theme.mode === 'hybrid' || theme.mode === 'light' ? '#FFFFFF' : '#131D31',
+                        gap: 12,
+                      },
+                    ]}
+                  >
+                    <XStack alignItems="center" justifyContent="space-between">
+                      <XStack alignItems="center" gap={6}>
+                        <PhosphorIcon name="Sparkle" size={16} color="#10B981" weight="fill" />
+                        <Text color={theme.text} fontSize={14.5} fontFamily={Fonts.bold}>
+                          Recommended Category Split
+                        </Text>
+                      </XStack>
+                      <Text color="#10B981" fontSize={12} fontFamily={Fonts.bold}>
+                        {currencySymbol}{effectiveBudget.toLocaleString()}
+                      </Text>
+                    </XStack>
+
+                    <Text color={theme.textSecondary} fontSize={11.5} fontFamily={Fonts.medium}>
+                      Suggested guide for your {currentCycle} allowance. No fixed per-category cap — spend flexibly as long as your total fits {currencySymbol}{effectiveBudget.toLocaleString()}.
+                    </Text>
+
+                    <YStack gap={10}>
+                      {[
+                        { category: 'Food', label: 'Food & Drinks', pct: 0.40 },
+                        { category: 'Transportation', label: 'Transportation', pct: 0.25 },
+                        { category: 'Miscellaneous', label: 'Miscellaneous', pct: 0.20 },
+                        { category: 'Entertainment', label: 'Entertainment', pct: 0.15 },
+                      ].map((row) => {
+                        const suggested = Math.round(effectiveBudget * row.pct);
+                        const spent = store.loggedExpenses
+                          .filter((e) => e.type !== 'income' && e.category === row.category)
+                          .reduce((s, e) => s + e.amount, 0);
+                        const catColor = CATEGORY_COLORS[row.category] || '#10B981';
+
+                        return (
+                          <XStack
+                            key={row.category}
+                            alignItems="center"
+                            justifyContent="space-between"
+                            paddingVertical={8}
+                            borderBottomWidth={row.category === 'Entertainment' ? 0 : 1}
+                            borderBottomColor={theme.border}
+                          >
+                            <XStack alignItems="center" gap={10} flex={1}>
+                              <PhosphorCategoryIcon
+                                name={row.category}
+                                size={22}
+                                primaryColor={theme.mode === 'dark' ? '#1E293B' : '#0F172A'}
+                                accentColor={catColor}
+                              />
+                              <YStack flex={1}>
+                                <Text color={theme.text} fontSize={13.5} fontFamily={Fonts.bold}>
+                                  {row.label} ({Math.round(row.pct * 100)}%)
+                                </Text>
+                                <Text color={theme.textSecondary} fontSize={11} fontFamily={Fonts.medium}>
+                                  Spent so far: {currencySymbol}{spent.toLocaleString()}
+                                </Text>
+                              </YStack>
+                            </XStack>
+                            <Text color="#10B981" fontSize={14} fontFamily={Fonts.bold}>
+                              {currencySymbol}{suggested.toLocaleString()}
+                            </Text>
+                          </XStack>
+                        );
+                      })}
+                    </YStack>
+                  </View>
+                ) : (
+                <>
 
                 {/* Unified Pro Fintech Action Bar: Search Bar + Filter Dropdown Toggle */}
                 <XStack gap={8} alignItems="center">
@@ -1681,10 +1762,10 @@ export default function BudgetScreen() {
                     const spent = store.loggedExpenses
                       .filter((e) => e.type !== 'income' && e.category === cat)
                       .reduce((s, e) => s + e.amount, 0);
-                    const limit = store.categoryLimits?.[cat] || store.totalBudget / (store.selectedCategories.length || 1);
-                    const ratio = limit > 0 ? spent / limit : 0;
-                    const isOver = spent > limit;
-                    const isWarn = !isOver && ratio >= 0.8;
+                    const allowanceCap = effectiveBudget > 0 ? effectiveBudget : 0;
+                    const ratio = allowanceCap > 0 ? spent / allowanceCap : 0;
+                    const isOver = allowanceCap > 0 && spent > allowanceCap;
+                    const isWarn = !isOver && allowanceCap > 0 && ratio >= 0.8;
                     const catColor = CATEGORY_COLORS[cat] || '#64748B';
                     const statusColor = isOver ? '#EF4444' : isWarn ? '#F59E0B' : '#10B981';
 
@@ -1708,7 +1789,9 @@ export default function BudgetScreen() {
                                   {cat}
                                 </Text>
                                 <Text color={theme.textSecondary} fontSize={11} fontFamily={Fonts.medium} numberOfLines={1} ellipsizeMode="tail">
-                                  {currencySymbol}{spent.toLocaleString()} / {currencySymbol}{limit.toLocaleString()}
+                                  {allowanceCap > 0
+                                    ? `${currencySymbol}${spent.toLocaleString()} spent • Flexible within ${currencySymbol}${allowanceCap.toLocaleString()}`
+                                    : `${currencySymbol}${spent.toLocaleString()} spent`}
                                 </Text>
                               </YStack>
                             </XStack>
@@ -1721,10 +1804,8 @@ export default function BudgetScreen() {
                               flexShrink={0}
                             >
                               {isOver
-                                ? 'OVERSPENT'
-                                : isWarn
-                                  ? `WARN • ${Math.round(ratio * 100)}%`
-                                  : `${Math.round(ratio * 100)}%`}
+                                ? 'OVER ALLOWANCE'
+                                : `${Math.round(ratio * 100)}%`}
                             </Text>
                           </XStack>
 
@@ -1745,6 +1826,8 @@ export default function BudgetScreen() {
                     );
                   })}
                 </YStack>
+                </>
+                )}
 
                 {/* Primary Main Emerald Log Purchase Button */}
                 <TouchableOpacity
@@ -2706,8 +2789,8 @@ export default function BudgetScreen() {
             if (!selectedCategoryBreakdown) return null;
             const cat = selectedCategoryBreakdown;
             const catColor = CATEGORY_COLORS[cat] || '#64748B';
-            const spentInCat = store.loggedExpenses.filter((e) => e.category === cat).reduce((sum, e) => sum + e.amount, 0);
-            const limitInCat = store.categoryLimits?.[cat] || store.totalBudget / (store.selectedCategories.length || 1);
+            const spentInCat = store.loggedExpenses.filter((e) => e.type !== 'income' && e.category === cat).reduce((sum, e) => sum + e.amount, 0);
+            const allowanceCap = effectiveBudget > 0 ? effectiveBudget : 0;
             const catExpenses = store.loggedExpenses.filter((e) => e.category === cat);
 
             return (
@@ -2726,12 +2809,12 @@ export default function BudgetScreen() {
 
                 <YStack gap={10} marginVertical={12}>
                   <XStack justifyContent="space-between">
-                    <Text color={isDark ? '#94A3B8' : '#64748B'} fontSize={12} fontFamily={Fonts.medium}>Total Limit</Text>
-                    <Text color={isDark ? '#FFFFFF' : '#0F172A'} fontSize={14} fontFamily={Fonts.bold}>{currencySymbol}{limitInCat.toLocaleString()}</Text>
+                    <Text color={isDark ? '#94A3B8' : '#64748B'} fontSize={12} fontFamily={Fonts.medium}>Overall Allowance</Text>
+                    <Text color={isDark ? '#FFFFFF' : '#0F172A'} fontSize={14} fontFamily={Fonts.bold}>{currencySymbol}{allowanceCap.toLocaleString()}</Text>
                   </XStack>
                   <XStack justifyContent="space-between">
-                    <Text color={isDark ? '#94A3B8' : '#64748B'} fontSize={12} fontFamily={Fonts.medium}>Total Spent</Text>
-                    <Text color={spentInCat > limitInCat ? '#EF4444' : '#10B981'} fontSize={14} fontFamily={Fonts.bold}>
+                    <Text color={isDark ? '#94A3B8' : '#64748B'} fontSize={12} fontFamily={Fonts.medium}>Total Spent in {cat}</Text>
+                    <Text color={allowanceCap > 0 && spentInCat > allowanceCap ? '#EF4444' : '#10B981'} fontSize={14} fontFamily={Fonts.bold}>
                       {currencySymbol}{spentInCat.toLocaleString()}
                     </Text>
                   </XStack>
@@ -2769,39 +2852,38 @@ export default function BudgetScreen() {
         onClose={() => setShowEditAllowanceModal(false)}
         currentCycle={(store.budgetType || 'monthly') as any}
         initialAmount={store.totalBudget > 0 ? store.totalBudget : effectiveBudget}
+        initialAutoRepeat={
+          (store.recurringSchedules || []).some(
+            (s) => s.type === 'income' && (s.category || '').trim().toLowerCase() === 'allowance' && s.isActive
+          ) || (store.recurringSchedules || []).every(
+            (s) => !(s.type === 'income' && (s.category || '').trim().toLowerCase() === 'allowance')
+          )
+        }
         currencySymbol={currencySymbol}
-        onSave={(cycle, amt) => {
-          const defaultBudgetCategories = ['Food', 'Transportation', 'Bills', 'Miscellaneous', 'Entertainment'];
+        onSave={(cycle, amt, autoRepeat) => {
+          const defaultBudgetCategories = ['Food', 'Transportation', 'Miscellaneous', 'Entertainment'];
           const migrated =
             store.selectedCategories && store.selectedCategories.length > 0
               ? Array.from(
                   new Set(
                     store.selectedCategories
-                      .filter((c) => c !== 'School')
+                      .filter((c) => c !== 'School' && c !== 'Bills')
                       .map((c) => (c === 'Shopping' ? 'Miscellaneous' : c))
                   )
                 )
               : [];
           const categories = migrated.length > 0 ? migrated : defaultBudgetCategories;
 
-          const defaultPercentages: Record<string, number> = {
-            Food: 0.35,
-            Transportation: 0.20,
-            Bills: 0.20,
-            Miscellaneous: 0.15,
-            Entertainment: 0.10,
-          };
-
           const newLimits: Record<string, number> = {};
           categories.forEach((cat) => {
-            const pct = defaultPercentages[cat] || (1 / categories.length);
-            newLimits[cat] = Math.round(amt * pct);
+            newLimits[cat] = amt;
           });
 
           store.setupBudget(cycle as any, amt, categories, newLimits);
+          store.upsertPrimaryRecurringAllowance(cycle, amt, autoRepeat);
           Alert.alert(
-            'Budget Updated!',
-            `${cycle === 'daily' ? 'Daily baon' : cycle === 'weekly' ? 'Weekly allowance' : 'Monthly budget'} set to ${currencySymbol}${amt.toLocaleString()}.`
+            'Allowance Saved!',
+            `${cycle === 'daily' ? 'Daily baon' : cycle === 'weekly' ? 'Weekly allowance' : 'Monthly budget'} set to ${currencySymbol}${amt.toLocaleString()}${autoRepeat ? ` (auto-repeating ${cycle})` : ''}.`
           );
         }}
       />

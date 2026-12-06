@@ -29,7 +29,6 @@ interface QuickExpenseModalProps {
 const DEFAULT_CATEGORIES = [
   'Food',
   'Transportation',
-  'Bills',
   'Miscellaneous',
   'Entertainment',
   'Savings',
@@ -38,7 +37,6 @@ const DEFAULT_CATEGORIES = [
 const CATEGORY_ICONS: Record<string, any> = {
   Food: 'ForkKnife',
   Transportation: 'Car',
-  Bills: 'Receipt',
   Miscellaneous: 'SquaresFour',
   Entertainment: 'GameController',
   Savings: 'PiggyBank',
@@ -49,7 +47,6 @@ const CATEGORY_ICONS: Record<string, any> = {
 const CATEGORY_COLORS: Record<string, string> = {
   Food: '#F59E0B',
   Transportation: '#3B82F6',
-  Bills: '#EF4444',
   Miscellaneous: '#EC4899',
   Entertainment: '#10B981',
   Savings: '#06B6D4',
@@ -60,7 +57,6 @@ const CATEGORY_COLORS: Record<string, string> = {
 const CATEGORY_DISPLAY_NAMES: Record<string, string> = {
   Food: 'Food',
   Transportation: 'Transport',
-  Bills: 'Bills',
   Miscellaneous: 'Miscellaneous',
   Entertainment: 'Fun',
   Savings: 'Savings',

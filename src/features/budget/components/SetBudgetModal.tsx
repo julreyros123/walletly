@@ -22,8 +22,9 @@ export interface SetBudgetModalProps {
   onClose: () => void;
   currentCycle: BudgetCycleType;
   initialAmount: number;
+  initialAutoRepeat?: boolean;
   currencySymbol: string;
-  onSave: (cycle: BudgetCycleType, amount: number) => void;
+  onSave: (cycle: BudgetCycleType, amount: number, autoRepeat: boolean) => void;
 }
 
 const PRESETS_BY_CURRENCY: Record<string, Record<BudgetCycleType, number[]>> = {
@@ -72,6 +73,7 @@ export function SetBudgetModal({
   onClose,
   currentCycle,
   initialAmount,
+  initialAutoRepeat = true,
   currencySymbol,
   onSave,
 }: SetBudgetModalProps) {
@@ -80,6 +82,8 @@ export function SetBudgetModal({
 
   const [selectedCycle, setSelectedCycle] = useState<BudgetCycleType>(currentCycle);
   const [amountInput, setAmountInput] = useState<string>('');
+  const [autoRepeat, setAutoRepeat] = useState<boolean>(initialAutoRepeat);
+  const [modalTab, setModalTab] = useState<'allowance' | 'split'>('allowance');
 
   const activeCurrencyKey =
     currencySymbol === '$' ? 'USD' : currencySymbol === '€' ? 'EUR' : currencySymbol === '£' ? 'GBP' : 'PHP';
@@ -89,8 +93,10 @@ export function SetBudgetModal({
     if (visible) {
       setSelectedCycle(currentCycle);
       setAmountInput(initialAmount > 0 ? initialAmount.toString() : '');
+      setAutoRepeat(initialAutoRepeat);
+      setModalTab('allowance');
     }
-  }, [visible, currentCycle, initialAmount]);
+  }, [visible, currentCycle, initialAmount, initialAutoRepeat]);
 
   const parsedAmount = useMemo(() => {
     const num = parseFloat(amountInput.replace(/,/g, ''));
@@ -100,11 +106,10 @@ export function SetBudgetModal({
   const categoryBreakdown = useMemo(() => {
     if (parsedAmount <= 0) return null;
     return {
-      food: Math.round(parsedAmount * 0.35),
-      transport: Math.round(parsedAmount * 0.20),
-      bills: Math.round(parsedAmount * 0.20),
-      miscellaneous: Math.round(parsedAmount * 0.15),
-      entertainment: Math.round(parsedAmount * 0.10),
+      food: Math.round(parsedAmount * 0.40),
+      transport: Math.round(parsedAmount * 0.25),
+      miscellaneous: Math.round(parsedAmount * 0.20),
+      entertainment: Math.round(parsedAmount * 0.15),
     };
   }, [parsedAmount]);
 
@@ -124,7 +129,7 @@ export function SetBudgetModal({
       return;
     }
     safeHaptic('success');
-    onSave(selectedCycle, parsedAmount);
+    onSave(selectedCycle, parsedAmount, autoRepeat);
     onClose();
   };
 
@@ -156,7 +161,7 @@ export function SetBudgetModal({
         >
           {/* Top Header */}
           <View style={styles.headerRow}>
-            <View style={styles.headerLeft}>
+            <View style={[styles.headerLeft, { flex: 1, marginRight: 10 }]}>
               <View
                 style={[
                   styles.iconPill,
@@ -165,12 +170,13 @@ export function SetBudgetModal({
               >
                 <PhosphorIcon name="Wallet" size={20} color="#10B981" weight="fill" />
               </View>
-              <View>
+              <View style={{ flex: 1 }}>
                 <Text
                   style={[
                     styles.title,
                     { color: isDark ? '#F1F5F9' : '#0F172A', fontFamily: Fonts.bold },
                   ]}
+                  numberOfLines={1}
                 >
                   {CYCLE_META[selectedCycle].title}
                 </Text>
@@ -179,6 +185,7 @@ export function SetBudgetModal({
                     styles.subtitle,
                     { color: isDark ? '#94A3B8' : '#64748B', fontFamily: Fonts.medium },
                   ]}
+                  numberOfLines={2}
                 >
                   {CYCLE_META[selectedCycle].subtitle}
                 </Text>
@@ -205,11 +212,68 @@ export function SetBudgetModal({
             </TouchableOpacity>
           </View>
 
+          {/* Modal Sub-Tabs: Allowance vs Recommended Split */}
+          <View
+            style={[
+              styles.cycleTrack,
+              {
+                marginHorizontal: 20,
+                marginBottom: 12,
+                backgroundColor: isDark ? '#0F172A' : '#F5F5F5',
+                borderColor: isDark ? '#334155' : '#E5E7EB',
+              },
+            ]}
+          >
+            {(
+              [
+                { id: 'allowance', label: 'Allowance & Repeat' },
+                { id: 'split', label: 'Recommended Split' },
+              ] as const
+            ).map((tab) => {
+              const active = modalTab === tab.id;
+              return (
+                <TouchableOpacity
+                  key={tab.id}
+                  onPress={() => {
+                    safeHaptic('light');
+                    setModalTab(tab.id);
+                  }}
+                  style={[
+                    styles.cycleTab,
+                    active && {
+                      backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
+                      shadowColor: '#000',
+                      shadowOffset: { width: 0, height: 1 },
+                      shadowOpacity: 0.08,
+                      shadowRadius: 3,
+                      elevation: 2,
+                    },
+                  ]}
+                  activeOpacity={0.8}
+                >
+                  <Text
+                    style={[
+                      styles.cycleTabText,
+                      {
+                        color: active ? '#10B981' : isDark ? '#94A3B8' : '#64748B',
+                        fontFamily: active ? Fonts.bold : Fonts.medium,
+                      },
+                    ]}
+                  >
+                    {tab.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
           <ScrollView
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.scrollContent}
             keyboardShouldPersistTaps="handled"
           >
+            {modalTab === 'allowance' ? (
+            <>
             {/* Cycle Selector Chips */}
             <View
               style={[
@@ -379,7 +443,66 @@ export function SetBudgetModal({
               </View>
             </View>
 
-            {/* Smart Category Preview */}
+            {/* Auto-Repeat Allowance Toggle */}
+            <TouchableOpacity
+              onPress={() => {
+                safeHaptic('light');
+                setAutoRepeat((prev) => !prev);
+              }}
+              activeOpacity={0.8}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 10,
+                padding: 12,
+                borderRadius: 14,
+                borderWidth: 1,
+                marginTop: 4,
+                backgroundColor: autoRepeat
+                  ? 'rgba(16, 185, 129, 0.1)'
+                  : isDark
+                  ? 'rgba(15, 23, 42, 0.7)'
+                  : '#F8FAFC',
+                borderColor: autoRepeat
+                  ? '#10B981'
+                  : isDark
+                  ? '#334155'
+                  : '#E2E8F0',
+              }}
+            >
+              <PhosphorIcon
+                name={autoRepeat ? 'CheckCircle' : 'Clock'}
+                size={20}
+                color={autoRepeat ? '#10B981' : isDark ? '#94A3B8' : '#64748B'}
+                weight="fill"
+              />
+              <View style={{ flex: 1 }}>
+                <Text
+                  style={{
+                    color: isDark ? '#F1F5F9' : '#0F172A',
+                    fontSize: 13,
+                    fontFamily: Fonts.bold,
+                  }}
+                >
+                  Auto-Repeat Allowance ({selectedCycle.charAt(0).toUpperCase() + selectedCycle.slice(1)})
+                </Text>
+                <Text
+                  style={{
+                    color: isDark ? '#94A3B8' : '#64748B',
+                    fontSize: 11,
+                    fontFamily: Fonts.medium,
+                    marginTop: 1,
+                  }}
+                >
+                  {autoRepeat
+                    ? `Automatically renews ${parsedAmount > 0 ? `${currencySymbol}${parsedAmount.toLocaleString()}` : 'your allowance'} every ${selectedCycle === 'daily' ? 'day' : selectedCycle === 'weekly' ? 'week' : 'month'}.`
+                    : 'Manual mode — update your allowance whenever you want.'}
+                </Text>
+              </View>
+            </TouchableOpacity>
+            </>
+            ) : (
+            /* Smart Category Preview Tab */
             <View
               style={[
                 styles.previewContainer,
@@ -405,7 +528,7 @@ export function SetBudgetModal({
                 <View style={styles.breakdownList}>
                   <View style={styles.breakdownRow}>
                     <Text style={[styles.breakdownLabel, { color: isDark ? '#94A3B8' : '#64748B', fontFamily: Fonts.medium }]}>
-                      🍔 Food & Drinks (35%)
+                      🍔 Food & Drinks (40%)
                     </Text>
                     <Text style={[styles.breakdownVal, { color: isDark ? '#F1F5F9' : '#0F172A', fontFamily: Fonts.bold }]}>
                       {currencySymbol}{categoryBreakdown.food.toLocaleString()}
@@ -413,7 +536,7 @@ export function SetBudgetModal({
                   </View>
                   <View style={styles.breakdownRow}>
                     <Text style={[styles.breakdownLabel, { color: isDark ? '#94A3B8' : '#64748B', fontFamily: Fonts.medium }]}>
-                      🚌 Commute / Transport (20%)
+                      🚌 Commute / Transport (25%)
                     </Text>
                     <Text style={[styles.breakdownVal, { color: isDark ? '#F1F5F9' : '#0F172A', fontFamily: Fonts.bold }]}>
                       {currencySymbol}{categoryBreakdown.transport.toLocaleString()}
@@ -421,15 +544,7 @@ export function SetBudgetModal({
                   </View>
                   <View style={styles.breakdownRow}>
                     <Text style={[styles.breakdownLabel, { color: isDark ? '#94A3B8' : '#64748B', fontFamily: Fonts.medium }]}>
-                      🧾 Bills & Subscriptions (20%)
-                    </Text>
-                    <Text style={[styles.breakdownVal, { color: isDark ? '#F1F5F9' : '#0F172A', fontFamily: Fonts.bold }]}>
-                      {currencySymbol}{categoryBreakdown.bills.toLocaleString()}
-                    </Text>
-                  </View>
-                  <View style={styles.breakdownRow}>
-                    <Text style={[styles.breakdownLabel, { color: isDark ? '#94A3B8' : '#64748B', fontFamily: Fonts.medium }]}>
-                      📦 Miscellaneous (15%)
+                      📦 Miscellaneous (20%)
                     </Text>
                     <Text style={[styles.breakdownVal, { color: isDark ? '#F1F5F9' : '#0F172A', fontFamily: Fonts.bold }]}>
                       {currencySymbol}{categoryBreakdown.miscellaneous.toLocaleString()}
@@ -437,12 +552,23 @@ export function SetBudgetModal({
                   </View>
                   <View style={styles.breakdownRow}>
                     <Text style={[styles.breakdownLabel, { color: isDark ? '#94A3B8' : '#64748B', fontFamily: Fonts.medium }]}>
-                      🎮 Entertainment (10%)
+                      🎮 Entertainment (15%)
                     </Text>
                     <Text style={[styles.breakdownVal, { color: isDark ? '#F1F5F9' : '#0F172A', fontFamily: Fonts.bold }]}>
                       {currencySymbol}{categoryBreakdown.entertainment.toLocaleString()}
                     </Text>
                   </View>
+                  <Text
+                    style={{
+                      color: isDark ? '#94A3B8' : '#64748B',
+                      fontSize: 11,
+                      fontFamily: Fonts.medium,
+                      marginTop: 8,
+                      lineHeight: 16,
+                    }}
+                  >
+                    Advisory guide only — there are no hard per-category caps as long as your total spending fits your {currencySymbol}{parsedAmount.toLocaleString()} allowance.
+                  </Text>
                 </View>
               ) : (
                 <Text
@@ -451,10 +577,11 @@ export function SetBudgetModal({
                     { color: isDark ? '#64748B' : '#94A3B8', fontFamily: Fonts.medium },
                   ]}
                 >
-                  Type or choose an amount above to preview balanced limits for each category.
+                  Enter an allowance amount in the Allowance tab to preview the recommended split.
                 </Text>
               )}
             </View>
+            )}
           </ScrollView>
 
           {/* Action Buttons */}

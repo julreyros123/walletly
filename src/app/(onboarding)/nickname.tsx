@@ -79,7 +79,7 @@ export default function NicknameScreen() {
         parsedAge,
         true
       );
-      router.replace('/(tabs)' as Href);
+      router.replace('/(onboarding)/funding' as Href);
     } catch (err) {
       Alert.alert('Error', 'Unable to save profile details.');
     } finally {

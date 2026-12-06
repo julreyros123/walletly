@@ -546,7 +546,8 @@ export function getCycleMetrics(
       : "Current Balance";
 
   let expenses = 0;
-  let income = 0;
+  let allowanceIncome = 0;
+  let extraIncome = 0;
 
   for (const item of state.loggedExpenses) {
     const isRelevant =
@@ -558,15 +559,24 @@ export function getCycleMetrics(
 
     if (isRelevant) {
       if (item.type === 'income') {
-        income += item.amount;
+        const isAllowanceCategory = (item.category || '').trim().toLowerCase() === 'allowance';
+        if (isAllowanceCategory) {
+          allowanceIncome += item.amount;
+        } else {
+          extraIncome += item.amount;
+        }
       } else {
         expenses += item.amount;
       }
     }
   }
 
-  const netSpent = Math.max(0, expenses - income);
-  const balance = Math.max(0, limit - expenses + income);
+  // Allowance income (such as Recurring Allowance) represents the cycle's allowance itself
+  // rather than extra bonus income stacked on top of an existing budget limit.
+  const effectiveAllowanceBase = Math.max(limit, allowanceIncome);
+  const income = allowanceIncome + extraIncome;
+  const netSpent = Math.max(0, expenses - extraIncome);
+  const balance = Math.max(0, effectiveAllowanceBase + extraIncome - expenses);
 
   return {
     cycle,
@@ -650,6 +660,11 @@ interface GamificationState {
   addRecurringSchedule: (
     schedule: Omit<RecurringSchedule, 'id' | 'isActive' | 'createdAt'>
   ) => RecurringSchedule;
+  upsertPrimaryRecurringAllowance: (
+    cycle: 'daily' | 'weekly' | 'monthly',
+    amount: number,
+    isActive: boolean
+  ) => void;
   toggleRecurringSchedule: (id: string) => void;
   deleteRecurringSchedule: (id: string) => void;
   processDueRecurringTransactions: (referenceDateISO?: string) => number;
@@ -1876,6 +1891,69 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
     // Immediately materialize if scheduled for today or earlier
     get().processDueRecurringTransactions();
     return newSchedule;
+  },
+
+  upsertPrimaryRecurringAllowance: (cycle, amount, isActive) => {
+    const today = getLocalDateString();
+    const nextDue = advanceRecurringDate(today, cycle);
+    const label =
+      cycle === 'daily'
+        ? 'Daily Baon Allowance'
+        : cycle === 'weekly'
+        ? 'Weekly Allowance'
+        : 'Monthly Allowance';
+
+    set((state) => {
+      const existing = state.recurringSchedules || [];
+      const primaryIdx = existing.findIndex(
+        (s) => s.type === 'income' && (s.category || '').trim().toLowerCase() === 'allowance'
+      );
+
+      if (!isActive || !Number.isFinite(amount) || amount <= 0) {
+        if (primaryIdx === -1) return state;
+        const updated = existing.map((s, idx) => (idx === primaryIdx ? { ...s, isActive: false } : s));
+        const next = { recurringSchedules: updated };
+        persistState({ ...state, ...next });
+        return next;
+      }
+
+      let updated: RecurringSchedule[];
+      if (primaryIdx >= 0) {
+        updated = existing.map((s, idx) =>
+          idx === primaryIdx
+            ? {
+                ...s,
+                name: label,
+                category: 'Allowance',
+                amount,
+                frequency: cycle,
+                nextDueDate: nextDue,
+                isActive: true,
+              }
+            : s
+        );
+      } else {
+        updated = [
+          {
+            id: generateUUID(),
+            name: label,
+            category: 'Allowance',
+            amount,
+            type: 'income',
+            frequency: cycle,
+            nextDueDate: nextDue,
+            isActive: true,
+            notes: `Auto-repeating ${cycle} allowance`,
+            createdAt: new Date().toISOString(),
+          },
+          ...existing,
+        ];
+      }
+
+      const next = { recurringSchedules: updated };
+      persistState({ ...state, ...next });
+      return next;
+    });
   },
 
   toggleRecurringSchedule: (id) => {
@@ -3686,7 +3764,7 @@ function buildStateFromSnapshot(
   const normalizedSelectedCategories = Array.from(
     new Set(
       rawSelectedCategories
-        .filter((cat) => cat !== 'School')
+        .filter((cat) => cat !== 'School' && cat !== 'Bills')
         .map((cat) => (cat === 'Shopping' ? 'Miscellaneous' : cat))
     )
   );
@@ -3694,7 +3772,7 @@ function buildStateFromSnapshot(
     parsed.categoryLimits && typeof parsed.categoryLimits === 'object' ? parsed.categoryLimits : {};
   const normalizedCategoryLimits: Record<string, number> = {};
   Object.entries(rawCategoryLimits).forEach(([cat, lim]) => {
-    if (cat === 'School') return;
+    if (cat === 'School' || cat === 'Bills') return;
     const mapped = cat === 'Shopping' ? 'Miscellaneous' : cat;
     normalizedCategoryLimits[mapped] = (normalizedCategoryLimits[mapped] || 0) + (Number(lim) || 0);
   });
