@@ -14,7 +14,7 @@ import Animated, {
   withTiming,
   runOnJS,
 } from 'react-native-reanimated';
-import * as Haptics from 'expo-haptics';
+import { safeHaptic } from '@/utils/haptics';
 import { PhosphorIcon } from '@/components/ui/PhosphorIcon';
 import type { PhosphorIconName } from '@/components/ui/PhosphorIcon';
 import { useTheme } from '@/hooks/use-theme';
@@ -57,17 +57,13 @@ export function CustomAlertModal({
     if (visible) {
       setInternalVisible(true);
       
-      // Tactile feedback on alert trigger
-      try {
-        if (type === 'success') {
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        } else if (type === 'error' || type === 'delete' || type === 'logout') {
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        } else {
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        }
-      } catch {
-        // Safe fallback if haptics unavailable
+      // Tactile feedback on alert trigger (respects user haptics preference)
+      if (type === 'success') {
+        safeHaptic('success');
+      } else if (type === 'error' || type === 'delete' || type === 'logout') {
+        safeHaptic('medium');
+      } else {
+        safeHaptic('light');
       }
 
       // Smooth spring entrance
@@ -320,11 +316,7 @@ function AlertButtonComponent({
         hasShadow && isDestructive && styles.destructiveShadow,
       ]}
       onPress={() => {
-        try {
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        } catch {
-          // ignore
-        }
+        safeHaptic('light');
         onSelect();
       }}
     >

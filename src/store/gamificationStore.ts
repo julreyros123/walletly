@@ -5,10 +5,12 @@ import { supabase } from '@/utils/supabase';
 import { syncQueue } from '@/utils/syncQueue';
 import {
   applyRemoteRows,
+  clearLocalUserData,
+  deleteLocalAppState,
   getLocalRows,
+  getPendingLocalIds,
   saveLocalAppState,
   loadLocalAppState,
-  getLatestLocalAppState,
   saveLocalRecommendation,
   saveLocalRecurringSchedules,
 } from '@/db/localRepository';
@@ -18,6 +20,7 @@ import { computeInvestmentAllocation, evaluateBudget } from '@/utils/decisionEng
 import { useExchangeRateStore } from './exchangeRateStore';
 
 export const CURRENT_GAMIFICATION_VERSION = 2;
+export const TRADE_SPREAD_PCT = 0.0025;
 const BASE_GAMIFICATION_KEY = 'cbudget_gamification_state';
 export const TRADE_SPREAD_PCT = 0.0025;
 export const SHARE_EPSILON = 1e-6;
@@ -145,9 +148,11 @@ export function generateUUID(): string {
 export function toISODate(dateStr?: string): string {
   if (!dateStr) return getLocalDateString();
   const trimmed = dateStr.trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  // Preserve YYYY-MM-DD and full ISO-8601 timestamps directly
+  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) return trimmed.slice(0, 10);
+  // Only append currentYear when the input does not already contain a 4-digit year
   const currentYear = new Date().getFullYear();
-  const withYear = trimmed.includes(String(currentYear)) ? trimmed : `${trimmed}, ${currentYear}`;
+  const withYear = /\b\d{4}\b/.test(trimmed) ? trimmed : `${trimmed}, ${currentYear}`;
   const parsed = new Date(withYear);
   if (!isNaN(parsed.getTime())) {
     return getLocalDateString(parsed);
@@ -170,14 +175,24 @@ export function getLocalDateString(d: Date = new Date()): string {
  * Safely computes calendar day difference between two date strings (YYYY-MM-DD or ISO strings).
  * Uses Date.UTC to eliminate daylight saving time (DST) shifts and timezone offsets.
  */
-export function getDaysDifference(dateA?: string | null, dateB?: string | null): number {
-  if (!dateA || !dateB) return -1;
+export function getDaysDifference(dateA?: string | null, dateB?: string | null): number | null {
+  if (!dateA || !dateB) return null;
   const cleanA = dateA.slice(0, 10);
   const cleanB = dateB.slice(0, 10);
-  const [y1, m1, d1] = cleanA.split('-').map(Number);
-  const [y2, m2, d2] = cleanB.split('-').map(Number);
-  if (isNaN(y1) || isNaN(m1) || isNaN(d1) || isNaN(y2) || isNaN(m2) || isNaN(d2)) {
-    return -1;
+  const partsA = cleanA.split('-');
+  const partsB = cleanB.split('-');
+  if (partsA.length !== 3 || partsB.length !== 3) return null;
+  const [y1, m1, d1] = partsA.map(Number);
+  const [y2, m2, d2] = partsB.map(Number);
+  if (
+    !Number.isFinite(y1) ||
+    !Number.isFinite(m1) ||
+    !Number.isFinite(d1) ||
+    !Number.isFinite(y2) ||
+    !Number.isFinite(m2) ||
+    !Number.isFinite(d2)
+  ) {
+    return null;
   }
   const utc1 = Date.UTC(y1, m1 - 1, d1);
   const utc2 = Date.UTC(y2, m2 - 1, d2);
@@ -511,10 +526,24 @@ export function isThisWeekDate(dateStr: string): boolean {
 }
 
 export function isThisMonthDate(dateStr: string): boolean {
-  if (isTodayDate(dateStr) || isThisWeekDate(dateStr)) return true;
+  if (isTodayDate(dateStr)) return true;
   const d = parseExpenseDate(dateStr);
   const now = new Date();
   return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+}
+
+/**
+ * Deterministically derives budgeting discipline score (20-95) from current-cycle utilization
+ * so repeated add/delete actions cannot farm score.
+ */
+export function computeBudgetingScore(limit: number, spent: number): number {
+  if (!Number.isFinite(limit) || limit <= 0) return 75;
+  const safeSpent = Number.isFinite(spent) && spent > 0 ? spent : 0;
+  const ratio = safeSpent / limit;
+  if (ratio <= 0.5) return 95;
+  if (ratio <= 0.8) return 90;
+  if (ratio <= 1.0) return 80;
+  return Math.max(20, Math.round(80 - (ratio - 1) * 60));
 }
 
 export interface CycleMetrics {
@@ -626,12 +655,14 @@ interface GamificationState {
   // Simulated Investing Cash Balance
   virtualBalance: number;
   portfolioAllocations: Record<string, number>;
+  portfolioAverageBuyPrices?: Record<string, number>;
   riskProfile: 'Conservative' | 'Moderate' | 'Aggressive' | null;
   spareChangeAccumulated: number;
 
   // Completed Lessons Tracking (prevents duplicate XP exploits)
   completedLessonIds: string[];
   lastDividendClaimDates: Record<string, string>; // ticker -> YYYY-MM-DD
+  lastRolloverCycleKey?: string | null;
   guestSessionDate?: string;
   currency?: string;
   pendingLevelUp: number | null;
@@ -854,8 +885,12 @@ export const ALL_ACHIEVEMENTS: Achievement[] = [
   },
 ];
 
-let pendingPersistState: { state: GamificationState; targetUserId?: string | null } | null = null;
-let persistDebounceTimer: any = null;
+let pendingPersistState: {
+  state: GamificationState;
+  targetUserId?: string | null;
+  forceOverwrite?: boolean;
+} | null = null;
+let persistDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 const PERSIST_DEBOUNCE_MS = 250;
 
 /** Immediately flushes any pending debounced state write to SQLite & storage (call before backgrounding/signout) */
@@ -867,28 +902,36 @@ export async function flushPersistState(): Promise<void> {
   const pending = pendingPersistState;
   pendingPersistState = null;
   if (pending) {
-    await executePersistState(pending.state, pending.targetUserId);
+    await executePersistState(pending.state, pending.targetUserId, pending.forceOverwrite);
   }
 }
 
-async function persistState(state: GamificationState, specificUserId?: string | null) {
-  pendingPersistState = { state, targetUserId: specificUserId };
+async function persistState(
+  state: GamificationState,
+  specificUserId?: string | null,
+  forceOverwrite = false
+) {
+  pendingPersistState = { state, targetUserId: specificUserId, forceOverwrite };
   if (persistDebounceTimer) clearTimeout(persistDebounceTimer);
   persistDebounceTimer = setTimeout(() => {
     flushPersistState().catch((err) => console.warn('[GamificationStore] Debounced persist error:', err));
   }, PERSIST_DEBOUNCE_MS);
 }
 
-async function executePersistState(state: GamificationState, specificUserId?: string | null) {
+async function executePersistState(
+  state: GamificationState,
+  specificUserId?: string | null,
+  forceOverwrite = false
+) {
   try {
-    if (!isHydrationComplete && specificUserId === undefined) {
+    if (!isHydrationComplete && specificUserId === undefined && !forceOverwrite) {
       // Ignore premature persist calls while store is loading from cache
       return;
     }
     const targetUserId = specificUserId !== undefined ? specificUserId : currentActiveUserId;
     const storageKey = getUserStorageKey(targetUserId);
 
-    // Guard against accidentally wiping populated user data with default zeroes
+    // Guard against accidentally wiping populated user data with default zeroes (unless explicitly resetting)
     const isStateBlank =
       !state.isBudgetSetupComplete &&
       (state.completedLessonIds || []).length === 0 &&
@@ -896,7 +939,7 @@ async function executePersistState(state: GamificationState, specificUserId?: st
       (state.virtualBalance || 0) === 0 &&
       (state.xp || 0) <= 45;
 
-    if (isStateBlank) {
+    if (isStateBlank && !forceOverwrite) {
       const existingJson = (await loadLocalAppState(storageKey)) || (await storage.getItem(storageKey));
       if (existingJson) {
         try {
@@ -943,10 +986,12 @@ async function executePersistState(state: GamificationState, specificUserId?: st
       savingsRecords: state.savingsRecords,
       virtualBalance: state.virtualBalance,
       portfolioAllocations: state.portfolioAllocations,
+      portfolioAverageBuyPrices: state.portfolioAverageBuyPrices || {},
       riskProfile: state.riskProfile,
       spareChangeAccumulated: state.spareChangeAccumulated,
       completedLessonIds: state.completedLessonIds,
       lastDividendClaimDates: state.lastDividendClaimDates,
+      lastRolloverCycleKey: state.lastRolloverCycleKey ?? null,
       guestSessionDate: state.guestSessionDate,
       currency: state.currency || 'PHP',
       _savedAt: Date.now(),
@@ -1038,10 +1083,12 @@ export type GamificationDataState = {
   savingsRecords: SavingsRecord[];
   virtualBalance: number;
   portfolioAllocations: Record<string, number>;
+  portfolioAverageBuyPrices?: Record<string, number>;
   riskProfile: 'Conservative' | 'Moderate' | 'Aggressive' | null;
   spareChangeAccumulated: number;
   completedLessonIds: string[];
   lastDividendClaimDates: Record<string, string>;
+  lastRolloverCycleKey?: string | null;
   guestSessionDate?: string;
   currency?: string;
 };
@@ -1073,10 +1120,12 @@ export const DEFAULT_GAMIFICATION_DATA: GamificationDataState = {
   savingsRecords: [],
   virtualBalance: 0,
   portfolioAllocations: {},
+  portfolioAverageBuyPrices: {},
   riskProfile: null,
   spareChangeAccumulated: 0,
   completedLessonIds: [],
   lastDividendClaimDates: {},
+  lastRolloverCycleKey: null,
   guestSessionDate: undefined,
   currency: 'PHP',
   pendingLevelUp: null,
@@ -1128,9 +1177,9 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
 
       const diffDays = getDaysDifference(cleanLastActive, today);
 
-      // Disallow streak advance if clock was altered backwards
-      if (diffDays < 0) {
-        console.warn('[GamificationStore] Date is behind last active date, streak change rejected');
+      // Disallow streak advance if date is invalid or clock was altered backwards
+      if (diffDays === null || diffDays < 0) {
+        console.warn('[GamificationStore] Date is invalid or behind last active date, streak change rejected');
         return state;
       }
 
@@ -1185,21 +1234,50 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
     });
 
     set((state) => {
-      const loginStatus = getDailyLoginStatus(state, today);
-
-      if (loginStatus.isBackwardDate) {
-        console.warn('[GamificationStore] Attempted claim on past date, claim rejected');
+      if (state.lastClaimedRewardDate?.slice(0, 10) === today) {
         return state;
       }
 
-      if (loginStatus.isClaimedToday) {
+      const hasPreviousClaim = Boolean(state.lastClaimedRewardDate);
+      const daysSinceLastClaim = hasPreviousClaim
+        ? getDaysDifference(state.lastClaimedRewardDate, today)
+        : null;
+
+      // Disallow claiming if lastClaimedRewardDate is invalid or current date is before last claimed date (clock rollback)
+      if (hasPreviousClaim && (daysSinceLastClaim === null || daysSinceLastClaim < 0)) {
+        console.warn('[GamificationStore] Attempted claim on past or invalid date, claim rejected');
         return state;
       }
 
-      const dayInCycle = loginStatus.currentDayInCycle;
-      const tier = DAILY_LOGIN_REWARDS[dayInCycle - 1] ?? DAILY_LOGIN_REWARDS[0];
-      const xpReward = tier.xp;
-      const cashReward = 0;
+      const alreadyUpdatedStreakToday = state.lastActiveDate?.slice(0, 10) === today;
+      let dayInCycle = 1;
+      let nextStreak = 1;
+      if (!hasPreviousClaim) {
+        // First ever claim
+        dayInCycle = 1;
+        nextStreak = Math.max(state.streakDays || 1, 1);
+      } else if (daysSinceLastClaim === 1) {
+        // Consecutive check-in! Advance cleanly in the 1..7 cycle without double-incrementing streakDays
+        const prevDay = state.lastClaimedDay || 1;
+        dayInCycle = (prevDay % 7) + 1;
+        nextStreak = alreadyUpdatedStreakToday
+          ? Math.max(state.streakDays || 1, 2)
+          : (state.streakDays || 0) + 1;
+      } else {
+        // Missed one or more days: streak and day in cycle strictly reset back to Day 1!
+        dayInCycle = 1;
+        nextStreak = 1;
+      }
+
+      const xpReward = dayInCycle * 10;
+      const baseCashPhp = dayInCycle === 7 ? 2000 : dayInCycle === 3 ? 500 : 0;
+      const activeCurr = state.currency || 'PHP';
+      const cashReward =
+        baseCashPhp > 0
+          ? activeCurr === 'PHP'
+            ? baseCashPhp
+            : Math.max(1, Math.round(useExchangeRateStore.getState().convert(baseCashPhp, 'PHP', activeCurr)))
+          : 0;
 
       result = { success: true, xp: xpReward, cash: cashReward, day: dayInCycle };
 
@@ -1223,23 +1301,44 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         try {
           const { data: { session } } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
           if (session?.user?.id && session.user.id !== 'guest') {
+            if (rewardTransactionId && cashReward > 0) {
+              await syncQueue.enqueue({
+                table: 'transactions',
+                action: 'upsert',
+                payload: {
+                  transaction_id: rewardTransactionId,
+                  user_id: session.user.id,
+                  owner_id: session.user.id,
+                  type: 'income',
+                  category: 'Rewards',
+                  category_id: 'Rewards',
+                  amount: cashReward,
+                  description: dayInCycle === 7 ? 'Daily Check-In: 7-Day Streak Bonus' : `Daily Check-In Reward (Day ${dayInCycle})`,
+                  transaction_date: toISODate(today),
+                  date: toISODate(today),
+                },
+                options: { onConflict: 'transaction_id' },
+              });
+            }
+
+            // Always log check-in entry for calendar streak heatmap & analytics (Days 1..7)
             await syncQueue.enqueue({
               table: 'daily_checkin_logs',
               action: 'upsert',
               payload: {
                 user_id: session.user.id,
                 checkin_date: toISODate(today),
-                streak_count: state.streakDays || 1,
+                streak_count: nextStreak,
                 day_in_cycle: dayInCycle,
-                xp_reward: xpReward,
-                cash_reward: 0,
+                xp_reward: result.xp,
+                cash_reward: cashReward,
                 claimed_at: new Date().toISOString(),
               },
               options: { onConflict: 'user_id,checkin_date' },
             });
           }
         } catch (err) {
-          console.warn('[GamificationStore] Daily check-in log sync enqueue error:', err);
+          console.warn('[GamificationStore] Daily reward sync enqueue error:', err);
         }
       })();
 
@@ -1299,6 +1398,16 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         amount: convertFn(r.amount),
       }));
 
+      const nextRecurringSchedules = (state.recurringSchedules || []).map((s) => ({
+        ...s,
+        amount: convertFn(s.amount),
+      }));
+
+      const nextAverageBuyPrices: Record<string, number> = {};
+      Object.entries(state.portfolioAverageBuyPrices || {}).forEach(([ticker, avgPrice]) => {
+        nextAverageBuyPrices[ticker] = convertFn(avgPrice);
+      });
+
       const nextUnspent = convertFn(state.unspentSavingsVault);
       const nextBalance = convertFn(state.virtualBalance);
       const nextSpare = convertFn(state.spareChangeAccumulated);
@@ -1307,10 +1416,12 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         totalBudget: nextTotalBudget,
         categoryLimits: nextCategoryLimits,
         loggedExpenses: nextExpenses,
+        recurringSchedules: nextRecurringSchedules,
         savingsGoals: nextGoals,
         savingsRecords: nextRecords,
         unspentSavingsVault: nextUnspent,
         virtualBalance: nextBalance,
+        portfolioAverageBuyPrices: nextAverageBuyPrices,
         spareChangeAccumulated: nextSpare,
         currency: toCurrency,
       };
@@ -1468,28 +1579,33 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         type: 'expense',
       };
       const updatedExpenses = [newExpense, ...state.loggedExpenses];
-      const onlyExpenses = updatedExpenses.filter((e) => e.type !== 'income');
-      const totalSpent = onlyExpenses.reduce((sum, e) => sum + e.amount, 0);
+      const prevCycleMetrics = getCycleMetrics(state, state.currency || 'PHP');
+      const nextCycleMetrics = getCycleMetrics(
+        { ...state, loggedExpenses: updatedExpenses },
+        state.currency || 'PHP'
+      );
+      const nextBudgetingScore = computeBudgetingScore(state.totalBudget, nextCycleMetrics.spent);
 
-      let nextBudgetingScore = state.budgetingScore;
-      const prevSpent = state.loggedExpenses.filter((e) => e.type !== 'income').reduce((sum, e) => sum + e.amount, 0);
-      if (state.totalBudget > 0 && totalSpent > state.totalBudget) {
-        nextBudgetingScore = Math.max(20, state.budgetingScore - 10);
-        if (prevSpent <= state.totalBudget) {
-          try {
-            const { sendPhoneNotificationAsync, NOTIFICATION_CHANNELS } = require('@/utils/notifications');
-            const { usePreferencesStore } = require('@/store/preferencesStore');
-            const curr = usePreferencesStore.getState().currency || 'PHP';
-            const sym = curr === 'PHP' ? '₱' : curr === 'EUR' ? '€' : curr === 'GBP' ? '£' : '$';
-            sendPhoneNotificationAsync({
-              title: '⚠️ Smart Budget Alert: Spending Limit Exceeded',
-              body: `Total expenses reached ${sym}${totalSpent.toFixed(2)}, exceeding your ${sym}${state.totalBudget.toFixed(2)} budget limit.`,
-              channelId: NOTIFICATION_CHANNELS.BUDGET_GUARD,
-            }).catch(() => {});
-          } catch (_) {}
+      if (
+        state.totalBudget > 0 &&
+        nextCycleMetrics.spent > state.totalBudget &&
+        prevCycleMetrics.spent <= state.totalBudget
+      ) {
+        try {
+          const { sendPhoneNotificationAsync, NOTIFICATION_CHANNELS } = require('@/utils/notifications');
+          const { usePreferencesStore } = require('@/store/preferencesStore');
+          const curr = usePreferencesStore.getState().currency || 'PHP';
+          const sym = curr === 'PHP' ? '₱' : curr === 'EUR' ? '€' : curr === 'GBP' ? '£' : '$';
+          sendPhoneNotificationAsync({
+            title: '⚠️ Smart Budget Alert: Spending Limit Exceeded',
+            body: `Cycle expenses reached ${sym}${nextCycleMetrics.spent.toFixed(2)}, exceeding your ${sym}${state.totalBudget.toFixed(2)} ${nextCycleMetrics.cycle} budget limit.`,
+            channelId: NOTIFICATION_CHANNELS.BUDGET_GUARD,
+          }).catch((notifErr: unknown) => {
+            console.warn('[GamificationStore] Budget alert notification failed:', notifErr);
+          });
+        } catch (err) {
+          console.warn('[GamificationStore] Budget alert dispatch failed:', err);
         }
-      } else {
-        nextBudgetingScore = Math.min(100, state.budgetingScore + 5);
       }
 
       let updatedAchievements = [...state.achievements];
@@ -1600,10 +1716,11 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
     }
 
     set((state) => {
-      const prevExpense = state.loggedExpenses.find((exp) => exp.id === id);
+      let mergedExpense: Expense | undefined;
       const updatedExpenses = state.loggedExpenses.map((exp) => {
         if (exp.id === id) {
-          return { ...exp, ...updated };
+          mergedExpense = { ...exp, ...updated };
+          return mergedExpense;
         }
         return exp;
       });
@@ -1666,8 +1783,14 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
             const updatePayload: Record<string, unknown> = {};
             if (updated.category) updatePayload.category = updated.category;
             if (updated.amount !== undefined) updatePayload.amount = updated.amount;
-            if (updated.name || updated.notes) {
-              updatePayload.description = updated.notes ? `${updated.name} - ${updated.notes}` : updated.name;
+            if (updated.name !== undefined || updated.notes !== undefined) {
+              const finalName = mergedExpense?.name ?? updated.name ?? '';
+              const finalNotes = mergedExpense?.notes;
+              updatePayload.description = finalNotes
+                ? finalName
+                  ? `${finalName} - ${finalNotes}`
+                  : finalNotes
+                : finalName;
             }
             if (updated.date) updatePayload.transaction_date = toISODate(updated.date);
             if (updated.type) updatePayload.type = updated.type;
@@ -1732,15 +1855,11 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
     set((state) => {
       const deletedExpense = state.loggedExpenses.find((e) => e.id === id);
       const updatedExpenses = state.loggedExpenses.filter((e) => e.id !== id);
-      const onlyExpenses = updatedExpenses.filter((e) => e.type !== 'income');
-      const totalSpent = onlyExpenses.reduce((sum, e) => sum + e.amount, 0);
-
-      let nextBudgetingScore = state.budgetingScore;
-      if (state.totalBudget > 0 && totalSpent > state.totalBudget) {
-        nextBudgetingScore = Math.max(20, state.budgetingScore - 10);
-      } else {
-        nextBudgetingScore = Math.min(100, state.budgetingScore + 5);
-      }
+      const nextCycleMetrics = getCycleMetrics(
+        { ...state, loggedExpenses: updatedExpenses },
+        state.currency || 'PHP'
+      );
+      const nextBudgetingScore = computeBudgetingScore(state.totalBudget, nextCycleMetrics.spent);
 
       let nextSavingsRecords = state.savingsRecords || [];
       let nextUnspentSavingsVault = state.unspentSavingsVault || 0;
@@ -2057,22 +2176,36 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
     return generated.length;
   },
 
-  resetAllData: (defaultVirtualBalance = 0) => {
+  resetAllData: (defaultVirtualBalance = 10000) => {
+    const uid = currentActiveUserId;
+    const storageKey = getUserStorageKey(uid);
+
     set((state) => {
       const next = {
         ...DEFAULT_GAMIFICATION_DATA,
         virtualBalance: defaultVirtualBalance,
       };
-      persistState({ ...state, ...next });
+      persistState({ ...state, ...next }, uid, true);
       return next;
     });
 
-    if (currentActiveUserId && currentActiveUserId !== 'guest') {
-      const uid = currentActiveUserId;
+    if (uid && uid !== 'guest') {
+      clearLocalUserData(uid).catch((err) =>
+        console.warn('[GamificationStore] Local user SQLite reset warning:', err)
+      );
       Promise.allSettled([
         supabase.from('transactions').delete().eq('user_id', uid),
         supabase.from('budgets').delete().eq('user_id', uid),
         supabase.from('saving_challenges').delete().eq('user_id', uid),
+        supabase.from('user_investments').delete().eq('user_id', uid),
+        supabase.from('user_lessons').delete().eq('user_id', uid),
+        supabase.from('user_achievements').delete().eq('user_id', uid),
+        supabase.from('daily_checkin_logs').delete().eq('user_id', uid),
+        supabase.from('investment_orders').delete().eq('user_id', uid),
+        supabase.from('arcade_scores').delete().eq('user_id', uid),
+        supabase.from('quiz_attempts').delete().eq('user_id', uid),
+        supabase.from('savings_vault_history').delete().eq('user_id', uid),
+        supabase.from('guardian_reports').delete().eq('user_id', uid),
         supabase.from(CLOUD_STATE_TABLE).delete().eq('user_id', uid),
       ]).then((results) => {
         results.forEach((res, i) => {
@@ -2081,6 +2214,15 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
           }
         });
       });
+    } else {
+      clearLocalUserData('guest').catch((err) =>
+        console.warn('[GamificationStore] Local guest SQLite reset warning:', err)
+      );
+      if (defaultVirtualBalance === 0) {
+        deleteLocalAppState(storageKey).catch((err) =>
+          console.warn('[GamificationStore] Guest snapshot delete warning:', err)
+        );
+      }
     }
   },
 
@@ -2147,11 +2289,14 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
       }
 
       const goalName = targetGoal.name || 'Savings Goal';
+      if (targetGoal.targetAmount > 0 && targetGoal.currentSavings >= targetGoal.targetAmount) {
+        return state;
+      }
       const maxNeeded =
         targetGoal.targetAmount > 0
           ? Math.max(0, targetGoal.targetAmount - targetGoal.currentSavings)
           : amount;
-      const actualContributed = Math.min(amount, maxNeeded > 0 ? maxNeeded : amount);
+      const actualContributed = Math.min(amount, maxNeeded);
 
       if (actualContributed <= 0) {
         return state;
@@ -2366,6 +2511,10 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
               payload: {
                 title: updatedGoal.name,
                 target_amount: updatedGoal.targetAmount,
+                icon: updatedGoal.category || 'PiggyBank',
+                end_date: updatedGoal.targetDate && updatedGoal.targetDate.includes('-')
+                  ? toISODate(updatedGoal.targetDate)
+                  : null,
                 updated_at: new Date().toISOString(),
               },
               match: { challenge_id: goalId, user_id: session.user.id },
@@ -2382,8 +2531,30 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
 
   deleteSavingsGoal: (goalId) => {
     set((state) => {
+      const targetGoal = state.savingsGoals.find((g) => g.id === goalId);
       const updatedGoals = state.savingsGoals.filter((g) => g.id !== goalId);
-      const next = { savingsGoals: updatedGoals };
+
+      let updatedExpenses = state.loggedExpenses;
+      let refundTx: Expense | null = null;
+
+      if (targetGoal && targetGoal.currentSavings > 0) {
+        const refundId = generateUUID();
+        const refundAmount = targetGoal.currentSavings;
+        const formattedTime = format12HourTime();
+        refundTx = {
+          id: refundId,
+          name: `Refund: ${targetGoal.name}`,
+          category: 'Savings',
+          amount: refundAmount,
+          date: getLocalDateString(),
+          time: formattedTime,
+          notes: `Returned from deleted savings goal: ${targetGoal.name}`,
+          type: 'income',
+        };
+        updatedExpenses = [refundTx, ...state.loggedExpenses];
+      }
+
+      const next = { savingsGoals: updatedGoals, loggedExpenses: updatedExpenses };
       persistState({ ...state, ...next });
 
       (async () => {
@@ -2395,6 +2566,23 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
               action: 'delete',
               match: { challenge_id: goalId, user_id: session.user.id },
             });
+            if (refundTx) {
+              await syncQueue.enqueue({
+                table: 'transactions',
+                action: 'upsert',
+                payload: {
+                  transaction_id: refundTx.id,
+                  user_id: session.user.id,
+                  owner_id: session.user.id,
+                  type: 'income',
+                  category: 'Savings',
+                  amount: refundTx.amount,
+                  description: refundTx.name,
+                  transaction_date: refundTx.date,
+                },
+                options: { onConflict: 'transaction_id' },
+              });
+            }
           }
         } catch (err) {
           console.warn('[GamificationStore] delete saving_challenge sync enqueue error:', err);
@@ -2769,26 +2957,43 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
     }
 
     let success = false;
-    let executedQty = qty;
-    const effectivePrice =
-      type === 'buy'
-        ? price * (1 + TRADE_SPREAD_PCT) // Buy at slightly higher ask price
+    set((state) => {
+      // Simulated brokerage spread: 0.25% per trade (realistic bid-ask + fee friction)
+      // Real brokerages charge 0.1-0.5% via spreads even on "commission-free" platforms
+      if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(price) || price <= 0) {
+        return state;
+      }
+      const effectivePrice = type === 'buy'
+        ? price * (1 + TRADE_SPREAD_PCT)  // Buy at slightly higher ask price
         : price * (1 - TRADE_SPREAD_PCT); // Sell at slightly lower bid price
 
-    set((state) => {
+      const totalCost = qty * effectivePrice;
+      const FLOAT_DUST_EPSILON = 1e-8;
       const currentOwned = state.portfolioAllocations[ticker] || 0;
+      const currentAvgPrices = state.portfolioAverageBuyPrices || {};
 
       if (type === 'buy') {
-        const totalCost = qty * effectivePrice;
-        if (totalCost > state.virtualBalance + CASH_EPSILON) {
+        if (totalCost > state.virtualBalance + 0.001) {
           return state;
         }
 
         success = true;
-        const actualDeduct = Math.min(totalCost, state.virtualBalance);
+        const nextQty = currentOwned + qty;
         const newAllocations = {
           ...state.portfolioAllocations,
-          [ticker]: currentOwned + qty,
+          [ticker]: nextQty,
+        };
+
+        const prevAvg = currentAvgPrices[ticker] && currentAvgPrices[ticker] > 0
+          ? currentAvgPrices[ticker]
+          : effectivePrice;
+        const weightedAvg =
+          nextQty > 0
+            ? (currentOwned * prevAvg + qty * effectivePrice) / nextQty
+            : effectivePrice;
+        const newAverageBuyPrices = {
+          ...currentAvgPrices,
+          [ticker]: Math.round(weightedAvg * 10000) / 10000,
         };
 
         const nextInvestingScore = Math.min(100, state.investingScore + 10);
@@ -2800,8 +3005,9 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
 
         const xpUpdate = applyXpGain(state, 15);
         const next = {
-          virtualBalance: Math.max(0, state.virtualBalance - actualDeduct),
+          virtualBalance: Math.max(0, state.virtualBalance - totalCost),
           portfolioAllocations: newAllocations,
+          portfolioAverageBuyPrices: newAverageBuyPrices,
           investingScore: nextInvestingScore,
           achievements: updatedAchievements,
           ...xpUpdate,
@@ -2809,28 +3015,30 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         persistState({ ...state, ...next });
         return next;
       } else {
-        if (currentOwned <= 0 || qty > currentOwned + SHARE_EPSILON) {
+        if (qty > currentOwned + FLOAT_DUST_EPSILON) {
           return state;
         }
 
         success = true;
-        const clampedQty = Math.min(qty, currentOwned);
-        const remaining = currentOwned - clampedQty;
-        const isFullExit = remaining <= DUST_THRESHOLD;
-        executedQty = isFullExit ? currentOwned : clampedQty;
-        const proceeds = executedQty * effectivePrice;
-
+        const executedQty = Math.min(qty, currentOwned);
+        const remainingOwned = currentOwned - executedQty;
+        const sellProceeds = executedQty * effectivePrice;
         const newAllocations = { ...state.portfolioAllocations };
-        if (isFullExit) {
+        const newAverageBuyPrices = { ...currentAvgPrices };
+
+        if (remainingOwned <= FLOAT_DUST_EPSILON) {
           delete newAllocations[ticker];
+          delete newAverageBuyPrices[ticker];
         } else {
-          newAllocations[ticker] = remaining;
+          newAllocations[ticker] = remainingOwned;
+          // Preserve cost basis on partial sells
         }
 
         const xpUpdate = applyXpGain(state, 10);
         const next = {
-          virtualBalance: state.virtualBalance + proceeds,
+          virtualBalance: state.virtualBalance + sellProceeds,
           portfolioAllocations: newAllocations,
+          portfolioAverageBuyPrices: newAverageBuyPrices,
           ...xpUpdate,
         };
         persistState({ ...state, ...next });
@@ -2844,7 +3052,8 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
           const { data: { session } } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
           if (session?.user?.id && session.user.id !== 'guest') {
             const currentQty = get().portfolioAllocations[ticker] || 0;
-            if (currentQty > 0) {
+            const trackedAvgPrice = get().portfolioAverageBuyPrices?.[ticker] ?? price;
+            if (currentQty > 1e-8) {
               await syncQueue.enqueue({
                 table: 'user_investments',
                 action: 'upsert',
@@ -2853,7 +3062,7 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
                   ticker,
                   asset_class: ticker === 'BTC' || ticker === 'ETH' || ticker === 'SOL' ? 'crypto' : 'stock',
                   quantity: currentQty,
-                  average_buy_price: price,
+                  average_buy_price: trackedAvgPrice,
                   updated_at: new Date().toISOString(),
                 },
                 options: { onConflict: 'user_id,ticker' },
@@ -2867,7 +3076,8 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
             }
 
             // Record trade in persistent investment_orders ledger
-            const totalAmount = executedQty * effectivePrice;
+            const effectivePrice = type === 'buy' ? price * (1 + TRADE_SPREAD_PCT) : price * (1 - TRADE_SPREAD_PCT);
+            const totalCost = qty * effectivePrice;
             await syncQueue.enqueue({
               table: 'investment_orders',
               action: 'insert',
@@ -2959,7 +3169,7 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
                 user_id: session.user.id,
                 lesson_id: id,
                 score_percent: 100,
-                passed: 1,
+                passed: true,
                 attempted_at: new Date().toISOString(),
               },
             });
@@ -3007,39 +3217,43 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
   checkMidnightGuestReset: () => {
     const state = get();
     const today = getLocalDateString();
-    
-    // Auto-rollover unspent budget to savings
+
+    // Auto-rollover unspent budget to savings (idempotent: at most once per ending cycle)
     const cycle = state.budgetType || 'monthly';
     const d = new Date();
-    const isCycleEnding = 
-      cycle === 'daily' || 
-      (cycle === 'weekly' && d.getDay() === 0) || 
+    const isCycleEnding =
+      cycle === 'daily' ||
+      (cycle === 'weekly' && d.getDay() === 0) ||
       (cycle === 'monthly' && new Date(d.getTime() + 86400000).getDate() === 1);
 
-    if (state.isBudgetSetupComplete && isCycleEnding && state.totalBudget > 0) {
-      // Calculate spent today/this week/this month
-      let spent = 0;
-      for (const item of state.loggedExpenses) {
-        if (item.type === 'expense') {
-          spent += item.amount;
-        }
-      }
-      // Note: we'd need proper date filtering, but this is a simplified rollover logic
-      const unspent = state.totalBudget - spent;
+    const cycleKey =
+      cycle === 'monthly'
+        ? `monthly:${today.slice(0, 7)}`
+        : `${cycle}:${today}`;
+
+    if (
+      state.isBudgetSetupComplete &&
+      isCycleEnding &&
+      state.totalBudget > 0 &&
+      state.lastRolloverCycleKey !== cycleKey
+    ) {
+      const metrics = getCycleMetrics(state, state.currency || 'PHP');
+      const unspent = metrics.balance;
       if (unspent > 0) {
         const now = new Date();
         const rolloverRecord: SavingsRecord = {
-          id: Math.random().toString(),
+          id: generateUUID(),
           amount: unspent,
           date: today,
           time: format12HourTime(now),
           note: `Rollover from unspent ${cycle} budget`,
-          cycle: cycle as 'daily' | 'weekly' | 'monthly',
+          cycle,
           createdAtISO: now.toISOString(),
         };
         const next = {
           unspentSavingsVault: (state.unspentSavingsVault || 0) + unspent,
           savingsRecords: [...(state.savingsRecords || []), rolloverRecord],
+          lastRolloverCycleKey: cycleKey,
         };
         set(next);
         persistState({ ...state, ...next });
@@ -3087,48 +3301,40 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         const isGuestMode = resolvedUserId === null || resolvedUserId === 'guest';
         const todayISO = getLocalDateString();
 
-        // 1. Read from local cache for instant offline load (SQLite local_app_state first, then storage)
+        // 1. Read from local cache for instant offline load (strictly scoped to active user or guest)
         let stored = (await loadLocalAppState(userKey)) || (await storage.getItem(userKey));
         if (!stored && isGuestMode) {
-          // Migration: check legacy un-scoped key only for guest/unauthenticated sessions
-          stored = (await loadLocalAppState(BASE_GAMIFICATION_KEY)) || (await storage.getItem(BASE_GAMIFICATION_KEY));
-
-          // Auto-recovery across APK updates: If guest state is empty, search SQLite for ANY previous progress!
-          if (!stored) {
-            const latest = await getLatestLocalAppState();
-            if (latest && latest.state) {
-              try {
-                const parsedLatest = JSON.parse(latest.state);
-                const hasProgress =
-                  (parsedLatest.completedLessonIds || []).length > 0 ||
-                  Object.keys(parsedLatest.portfolioAllocations || {}).length > 0 ||
-                  (parsedLatest.virtualBalance || 0) > 0 ||
-                  (parsedLatest.xp || 0) > 45 ||
-                  (parsedLatest.streakDays || 1) > 1;
-                if (hasProgress) {
-                  console.log(`[GamificationStore] Auto-recovered saved progress from ${latest.key} across app update!`);
-                  stored = latest.state;
-                  await saveLocalAppState(userKey, stored);
-                  await storage.setItem(userKey, stored);
-                }
-              } catch (err) {
-                console.warn('[GamificationStore] Error parsing latest local state:', err);
-              }
-            }
+          // Migration: check legacy un-scoped key ONLY for guest sessions (never read another user's key)
+          stored =
+            (await loadLocalAppState(BASE_GAMIFICATION_KEY)) ||
+            (await storage.getItem(BASE_GAMIFICATION_KEY));
+          if (stored) {
+            await saveLocalAppState(userKey, stored);
+            await storage.setItem(userKey, stored);
           }
         } else if (!stored && resolvedUserId && resolvedUserId !== 'guest') {
-          // Migration: If newly signed-in user has no local cache yet, inherit guest progress or latest local progress
-          const guestStored = (await loadLocalAppState(`${BASE_GAMIFICATION_KEY}_guest`)) || (await storage.getItem(`${BASE_GAMIFICATION_KEY}_guest`));
+          // Only inherit guest progress if the guest snapshot actually has user activity;
+          // NEVER read another authenticated user's local snapshot.
+          const guestStored =
+            (await loadLocalAppState(`${BASE_GAMIFICATION_KEY}_guest`)) ||
+            (await storage.getItem(`${BASE_GAMIFICATION_KEY}_guest`));
           if (guestStored) {
-            stored = guestStored;
-            await saveLocalAppState(userKey, guestStored);
-            await storage.setItem(userKey, guestStored);
-          } else {
-            const latest = await getLatestLocalAppState();
-            if (latest && latest.state) {
-              stored = latest.state;
-              await saveLocalAppState(userKey, stored);
-              await storage.setItem(userKey, stored);
+            try {
+              const parsedGuest = JSON.parse(guestStored);
+              const guestHasProgress =
+                Boolean(parsedGuest.isBudgetSetupComplete) ||
+                (parsedGuest.loggedExpenses || []).length > 0 ||
+                (parsedGuest.savingsGoals || []).length > 0 ||
+                (parsedGuest.completedLessonIds || []).length > 0 ||
+                Object.keys(parsedGuest.portfolioAllocations || {}).length > 0 ||
+                (parsedGuest.xp || 0) > 45;
+              if (guestHasProgress) {
+                stored = guestStored;
+                await saveLocalAppState(userKey, guestStored);
+                await storage.setItem(userKey, guestStored);
+              }
+            } catch (err) {
+              console.warn('[GamificationStore] Error parsing guest snapshot for migration:', err);
             }
           }
         }
@@ -3289,26 +3495,39 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
           });
           if (investRows.length > 0) {
             const allocations: Record<string, number> = { ...(get().portfolioAllocations || {}) };
+            const avgPrices: Record<string, number> = { ...(get().portfolioAverageBuyPrices || {}) };
             for (const row of investRows) {
               const qty = Number(row.quantity) || 0;
-              if (qty > 0 && row.ticker) {
+              if (qty > 1e-8 && row.ticker) {
                 allocations[row.ticker] = qty;
+                const avg = Number(row.average_buy_price);
+                if (Number.isFinite(avg) && avg > 0) {
+                  avgPrices[row.ticker] = avg;
+                }
               }
             }
             nextUpdates.portfolioAllocations = allocations;
+            nextUpdates.portfolioAverageBuyPrices = avgPrices;
           }
         } else {
           // Offline fallback: load portfolio from local SQLite mirror
           const localInvest = await getLocalRows('user_investments', userId);
           if (localInvest && localInvest.length > 0) {
             const allocations: Record<string, number> = { ...(get().portfolioAllocations || {}) };
+            const avgPrices: Record<string, number> = { ...(get().portfolioAverageBuyPrices || {}) };
             for (const row of localInvest) {
               const qty = Number(row.quantity) || 0;
-              if (qty > 0 && row.ticker) {
-                allocations[String(row.ticker)] = qty;
+              if (qty > 1e-8 && row.ticker) {
+                const key = String(row.ticker);
+                allocations[key] = qty;
+                const avg = Number(row.average_buy_price);
+                if (Number.isFinite(avg) && avg > 0) {
+                  avgPrices[key] = avg;
+                }
               }
             }
             nextUpdates.portfolioAllocations = allocations;
+            nextUpdates.portfolioAverageBuyPrices = avgPrices;
           }
         }
 
@@ -3333,31 +3552,35 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
           }
         }
 
-        // Transactions / Activity history sync (merge remote with offline local items, mirrored in SQLite)
+        // Transactions / Activity history sync (honor remote deletions; preserve only pending local rows)
         if (txRes.status === 'fulfilled' && txRes.value.data) {
           const remoteTxs = txRes.value.data;
+          const pendingTxIds = await getPendingLocalIds('transactions', userId);
           applyRemoteRows('transactions', userId, remoteTxs).catch((e) => {
             console.warn('[GamificationStore] SQLite transactions mirror error:', e);
           });
-          if (remoteTxs.length > 0) {
-            const localById = new Map((get().loggedExpenses || []).map((e) => [e.id, e]));
-            const mappedExpenses: Expense[] = remoteTxs.map((t: any) => {
-              const id = t.transaction_id || t.id;
-              const local = localById.get(id);
-              return {
-                id,
-                name: local?.name || t.description || t.category || t.category_id,
-                category: t.category || t.category_id,
-                amount: Number(t.amount) || 0,
-                date: t.transaction_date || getLocalDateString(),
-                time: local?.time || (t.created_at ? format12HourTime(new Date(t.created_at)) : undefined),
-                notes: local?.notes,
-                type: (t.type === 'income' ? 'income' : 'expense') as 'expense' | 'income',
-              };
-            });
-            const remoteIds = new Set(mappedExpenses.map((e) => e.id));
-            const localOnly = (get().loggedExpenses || []).filter((e) => !remoteIds.has(e.id));
-            nextUpdates.loggedExpenses = [...mappedExpenses, ...localOnly];
+          const localById = new Map((get().loggedExpenses || []).map((e) => [e.id, e]));
+          const mappedExpenses: Expense[] = remoteTxs.map((t: any) => {
+            const id = t.transaction_id || t.id;
+            const local = localById.get(id);
+            return {
+              id,
+              name: local?.name || t.description || t.category || t.category_id,
+              category: t.category || t.category_id,
+              amount: Number(t.amount) || 0,
+              date: t.transaction_date || getLocalDateString(),
+              time: local?.time || (t.created_at ? format12HourTime(new Date(t.created_at)) : undefined),
+              notes: local?.notes,
+              type: (t.type === 'income' ? 'income' : 'expense') as 'expense' | 'income',
+            };
+          });
+          const remoteIds = new Set(mappedExpenses.map((e) => e.id));
+          // Only retain local-only expenses that are still pending sync (prevents resurrecting remote deletions)
+          const pendingLocalOnly = (get().loggedExpenses || []).filter(
+            (e) => !remoteIds.has(e.id) && pendingTxIds.has(e.id)
+          );
+          if (remoteTxs.length > 0 || pendingLocalOnly.length > 0 || !restoredFromSnapshot) {
+            nextUpdates.loggedExpenses = [...mappedExpenses, ...pendingLocalOnly];
           }
         } else {
           // Offline fallback: load from local SQLite mirror
@@ -3375,6 +3598,46 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
           }
         }
 
+        // Helper to filter multi-month budget rows to the active (current or latest) month without duplicates
+        const extractLatestMonthBudget = (rows: any[]) => {
+          const currentMonth = getLocalDateString().slice(0, 7);
+          const months = rows
+            .map((r) => String(r.month || r.period || '').slice(0, 7))
+            .filter((m) => /^\d{4}-\d{2}$/.test(m));
+          const targetMonth = months.includes(currentMonth)
+            ? currentMonth
+            : months.sort().pop() || null;
+
+          const activeRows = targetMonth
+            ? rows.filter((r) => String(r.month || r.period || '').slice(0, 7) === targetMonth)
+            : rows;
+
+          let total = 0;
+          const categoryLimits: Record<string, number> = {};
+          const categorySet = new Set<string>();
+          const categories: string[] = [];
+
+          for (const b of activeRows) {
+            const cat = String(b.category || b.category_id || '__total__');
+            const limit = Number(b.allocated_amount ?? b.limit_amount) || 0;
+            if (cat === '__total__') {
+              total = limit;
+            } else {
+              categoryLimits[cat] = limit;
+              if (!categorySet.has(cat)) {
+                categorySet.add(cat);
+                categories.push(cat);
+              }
+            }
+          }
+
+          if (total === 0 && Object.keys(categoryLimits).length > 0) {
+            total = Object.values(categoryLimits).reduce((a, b) => a + b, 0);
+          }
+
+          return { total, categoryLimits, categories };
+        };
+
         // Budgets / Allocation sync (the full-state backup already carries budget data)
         if (!restoredFromSnapshot && budgetRes.status === 'fulfilled' && budgetRes.value.data) {
           const budgetRows = budgetRes.value.data;
@@ -3382,26 +3645,7 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
             console.warn('[GamificationStore] SQLite budgets mirror error:', e);
           });
           if (budgetRows.length > 0) {
-            let total = 0;
-            const categoryLimits: Record<string, number> = {};
-            const categories: string[] = [];
-
-            for (const b of budgetRows) {
-              // Canonical allocated_amount with legacy fallback, canonical category
-              const cat = b.category || b.category_id || '__total__';
-              const limit = Number(b.allocated_amount ?? b.limit_amount) || 0;
-              if (cat === '__total__') {
-                total = limit;
-              } else {
-                categoryLimits[cat] = limit;
-                categories.push(cat);
-              }
-            }
-
-            if (total === 0 && Object.keys(categoryLimits).length > 0) {
-              total = Object.values(categoryLimits).reduce((a, b) => a + b, 0);
-            }
-
+            const { total, categoryLimits, categories } = extractLatestMonthBudget(budgetRows);
             nextUpdates.isBudgetSetupComplete = true;
             nextUpdates.totalBudget = total;
             nextUpdates.categoryLimits = categoryLimits;
@@ -3412,22 +3656,7 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
           // Offline fallback: read from local SQLite
           const localBudgets = await getLocalRows('budgets', userId);
           if (localBudgets && localBudgets.length > 0) {
-            let total = 0;
-            const categoryLimits: Record<string, number> = {};
-            const categories: string[] = [];
-            for (const b of localBudgets) {
-              const cat = String(b.category || '__total__');
-              const limit = Number(b.allocated_amount) || 0;
-              if (cat === '__total__') {
-                total = limit;
-              } else {
-                categoryLimits[cat] = limit;
-                categories.push(cat);
-              }
-            }
-            if (total === 0 && Object.keys(categoryLimits).length > 0) {
-              total = Object.values(categoryLimits).reduce((a, b) => a + b, 0);
-            }
+            const { total, categoryLimits, categories } = extractLatestMonthBudget(localBudgets);
             nextUpdates.isBudgetSetupComplete = true;
             nextUpdates.totalBudget = total;
             nextUpdates.categoryLimits = categoryLimits;
@@ -3435,29 +3664,32 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
           }
         }
 
-        // Savings Goals sync (saving_challenges in Supabase, merged with local goals)
+        // Savings Goals sync (honor remote deletions; preserve only pending local goals)
         if (goalsRes.status === 'fulfilled' && goalsRes.value.data) {
           const goalsRows = goalsRes.value.data;
+          const pendingGoalIds = await getPendingLocalIds('saving_challenges', userId);
           applyRemoteRows('saving_challenges', userId, goalsRows).catch((e) => {
             console.warn('[GamificationStore] SQLite saving_challenges mirror error:', e);
           });
-          if (goalsRows.length > 0) {
-            const localGoalsById = new Map((get().savingsGoals || []).map((g) => [g.id, g]));
-            const mappedGoals = goalsRows.map((g: any) => {
-              const id = g.challenge_id || g.id;
-              const local = localGoalsById.get(id);
-              return {
-                id,
-                name: local?.name || g.title || 'Savings Goal',
-                targetAmount: Number(g.target_amount) || 0,
-                currentSavings: Number(g.current_amount) || 0,
-                targetDate: local?.targetDate || g.end_date || g.deadline || '120',
-                category: local?.category || g.icon || 'Emergency Fund',
-              };
-            });
-            const remoteGoalIds = new Set(mappedGoals.map((g) => g.id));
-            const localOnlyGoals = (get().savingsGoals || []).filter((g) => !remoteGoalIds.has(g.id));
-            nextUpdates.savingsGoals = [...mappedGoals, ...localOnlyGoals];
+          const localGoalsById = new Map((get().savingsGoals || []).map((g) => [g.id, g]));
+          const mappedGoals = goalsRows.map((g: any) => {
+            const id = g.challenge_id || g.id;
+            const local = localGoalsById.get(id);
+            return {
+              id,
+              name: local?.name || g.title || 'Savings Goal',
+              targetAmount: Number(g.target_amount) || 0,
+              currentSavings: Number(g.current_amount) || 0,
+              targetDate: local?.targetDate || g.end_date || g.deadline || '120',
+              category: local?.category || g.icon || 'Emergency Fund',
+            };
+          });
+          const remoteGoalIds = new Set(mappedGoals.map((g) => g.id));
+          const pendingLocalOnlyGoals = (get().savingsGoals || []).filter(
+            (g) => !remoteGoalIds.has(g.id) && pendingGoalIds.has(g.id)
+          );
+          if (goalsRows.length > 0 || pendingLocalOnlyGoals.length > 0 || !restoredFromSnapshot) {
+            nextUpdates.savingsGoals = [...mappedGoals, ...pendingLocalOnlyGoals];
           }
         } else {
           // Offline fallback: read from local SQLite
@@ -3485,10 +3717,14 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
           persistState(get(), userId);
         }
 
-        // Automatic currency alignment: if user changed currency in preferences previously
-        // but gamification store was stored in another currency, convert all monetary values immediately
+        // Automatic currency alignment: ensure preferences are hydrated before comparing
+        // so USD/EUR/GBP users never suffer a pre-hydration PHP conversion race.
         try {
           const { usePreferencesStore } = require('@/store/preferencesStore');
+          const prefState = usePreferencesStore.getState();
+          if (!prefState.isHydrated && typeof prefState.hydrate === 'function') {
+            await prefState.hydrate();
+          }
           const activeUserCurrency = usePreferencesStore.getState().currency || 'PHP';
           const storedCurrency = get().currency || 'PHP';
           if (storedCurrency !== activeUserCurrency) {
@@ -3592,16 +3828,18 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
             console.warn('[GamificationStore] Saving challenges auto-seed note:', e);
           }
 
-          // 4. User Investments: sync active portfolio allocations
+          // 4. User Investments: sync active portfolio allocations with tracked average buy prices
           try {
             const currentAllocations = get().portfolioAllocations || {};
-            if (Object.keys(currentAllocations).length > 0) {
-              const investRows = Object.entries(currentAllocations).map(([ticker, qty]) => ({
+            const avgPrices = get().portfolioAverageBuyPrices || {};
+            const activeEntries = Object.entries(currentAllocations).filter(([, qty]) => Number(qty) > 1e-8);
+            if (activeEntries.length > 0) {
+              const investRows = activeEntries.map(([ticker, qty]) => ({
                 user_id: userId,
                 ticker,
                 asset_class: ticker === 'BTC' || ticker === 'ETH' || ticker === 'SOL' ? 'crypto' : 'stock',
                 quantity: qty,
-                average_buy_price: 100.0,
+                average_buy_price: avgPrices[ticker] ?? 0,
                 updated_at: new Date().toISOString(),
               }));
               await supabase.from('user_investments').upsert(investRows, { onConflict: 'user_id,ticker' });
@@ -3625,73 +3863,65 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
             console.warn('[GamificationStore] User lessons auto-seed note:', e);
           }
 
-          // 6. User Achievements: sync all unlocked badges
+          // 6. User Achievements: sync only genuinely unlocked badges (never fabricate starter badges)
           try {
             const achievements = get().achievements || [];
-            // Seed any unlocked achievement or grant basic starter badge if user has any progress
-            const unlocked = achievements.filter((a) => a.unlockedAt);
-            const toSync = unlocked.length > 0
-              ? unlocked
-              : (get().completedLessonIds || []).length > 0
-              ? [{ id: 'first_lesson', unlockedAt: new Date().toISOString() }]
-              : [{ id: 'first_budget', unlockedAt: new Date().toISOString() }];
-
-            const achRows = toSync.map((a) => ({
-              user_id: userId,
-              achievement_id: a.id,
-              unlocked_at: a.unlockedAt || new Date().toISOString(),
-            }));
-            await supabase.from('user_achievements').upsert(achRows, { onConflict: 'user_id,achievement_id' });
+            const unlocked = achievements.filter((a) => Boolean(a.unlockedAt));
+            if (unlocked.length > 0) {
+              const achRows = unlocked.map((a) => ({
+                user_id: userId,
+                achievement_id: a.id,
+                unlocked_at: a.unlockedAt || new Date().toISOString(),
+              }));
+              await supabase.from('user_achievements').upsert(achRows, { onConflict: 'user_id,achievement_id' });
+            }
           } catch (e) {
             console.warn('[GamificationStore] User achievements auto-seed note:', e);
           }
 
-          // 7. Daily Check-in Logs: sync check-in record for current cycle
+          // 7. Daily Check-in Logs: sync ONLY if the user actually claimed a reward
           try {
-            const streakCount = get().streakDays || 1;
             const lastClaim = get().lastClaimedRewardDate;
             if (lastClaim) {
-              const dayInCycle = get().lastClaimedDay || 1;
-              const tier = DAILY_LOGIN_REWARDS[dayInCycle - 1] ?? DAILY_LOGIN_REWARDS[0];
-              await supabase.from('daily_checkin_logs').upsert([
-                {
-                  user_id: userId,
-                  checkin_date: toISODate(lastClaim),
-                  streak_count: streakCount,
-                  day_in_cycle: dayInCycle,
-                  xp_reward: tier.xp,
-                  cash_reward: 0,
-                  claimed_at: new Date().toISOString(),
-                },
-              ], { onConflict: 'user_id,checkin_date' });
+              const streakCount = get().streakDays || 1;
+              const dayInCycle = get().lastClaimedDay || ((streakCount - 1) % 7) + 1;
+              const xpReward = dayInCycle * 10;
+              const cashReward = dayInCycle === 7 ? 2000 : dayInCycle === 3 ? 500 : 0;
+              await supabase.from('daily_checkin_logs').upsert(
+                [
+                  {
+                    user_id: userId,
+                    checkin_date: toISODate(lastClaim),
+                    streak_count: streakCount,
+                    day_in_cycle: dayInCycle,
+                    xp_reward: xpReward,
+                    cash_reward: cashReward,
+                    claimed_at: new Date().toISOString(),
+                  },
+                ],
+                { onConflict: 'user_id,checkin_date' }
+              );
             }
           } catch (e) {
             console.warn('[GamificationStore] Daily checkin logs auto-seed note:', e);
           }
 
-          // 8. Savings Vault History: sync unspent baon rollovers
+          // 8. Savings Vault History: idempotent upsert by record UUID (never duplicates on relaunch)
           try {
-            const records = get().savingsRecords || [];
-            const vaultBal = get().unspentSavingsVault || 0;
+            const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+            const records = (get().savingsRecords || []).filter(
+              (r) => r.amount > 0 && typeof r.id === 'string' && uuidRegex.test(r.id)
+            );
             if (records.length > 0) {
               const vaultRows = records.map((r) => ({
+                id: r.id,
                 user_id: userId,
                 amount: r.amount,
                 cycle: r.cycle || 'daily',
                 note: r.note || 'Unspent allowance rollover',
                 rolled_over_at: r.createdAtISO || new Date().toISOString(),
               }));
-              await supabase.from('savings_vault_history').insert(vaultRows);
-            } else if (vaultBal > 0) {
-              await supabase.from('savings_vault_history').insert([
-                {
-                  user_id: userId,
-                  amount: vaultBal,
-                  cycle: get().budgetType || 'daily',
-                  note: 'Baon savings vault reserve',
-                  rolled_over_at: new Date().toISOString(),
-                },
-              ]);
+              await supabase.from('savings_vault_history').upsert(vaultRows, { onConflict: 'id' });
             }
           } catch (e) {
             console.warn('[GamificationStore] Savings vault history auto-seed note:', e);
@@ -3807,10 +4037,15 @@ function buildStateFromSnapshot(
     savingsRecords: parsed.savingsRecords ?? [],
     virtualBalance: parsed.virtualBalance ?? 0,
     portfolioAllocations: parsed.portfolioAllocations ?? {},
+    portfolioAverageBuyPrices:
+      parsed.portfolioAverageBuyPrices && typeof parsed.portfolioAverageBuyPrices === 'object'
+        ? parsed.portfolioAverageBuyPrices
+        : {},
     riskProfile: parsed.riskProfile ?? null,
     spareChangeAccumulated: parsed.spareChangeAccumulated ?? 0,
     completedLessonIds: parsed.completedLessonIds ?? [],
     lastDividendClaimDates: parsed.lastDividendClaimDates ?? {},
+    lastRolloverCycleKey: parsed.lastRolloverCycleKey ?? null,
     guestSessionDate,
     currency: parsed.currency ?? 'PHP',
   };
@@ -3818,6 +4053,7 @@ function buildStateFromSnapshot(
 
 // ── Automatic 12 Midnight Guest Reset Scheduler ──────────────────────
 let midnightTimer: ReturnType<typeof setTimeout> | null = null;
+let gamificationAppStateSub: { remove: () => void } | null = null;
 
 function scheduleMidnightCheck() {
   if (midnightTimer) {
@@ -3832,6 +4068,10 @@ function scheduleMidnightCheck() {
     useGamificationStore.getState().checkMidnightGuestReset();
     scheduleMidnightCheck();
   }, msUntilMidnight);
+  // Allow Node/Jest processes to exit cleanly without keeping the event loop alive
+  if (typeof (midnightTimer as unknown as { unref?: () => void }).unref === 'function') {
+    (midnightTimer as unknown as { unref: () => void }).unref();
+  }
 }
 
 scheduleMidnightCheck();
@@ -3839,7 +4079,7 @@ scheduleMidnightCheck();
 // Listen to foreground resume so if device slept through midnight, guest resets immediately,
 // and any pending offline changes or cloud snapshot sync immediately upon reconnecting / returning to app.
 // On background, push any pending cloud backup so it isn't lost if the app is killed.
-AppState.addEventListener('change', (nextAppState) => {
+gamificationAppStateSub = AppState.addEventListener('change', (nextAppState) => {
   if (nextAppState === 'active') {
     useGamificationStore.getState().checkMidnightGuestReset();
     useGamificationStore.getState().checkAndUpdateStreak();
@@ -3851,4 +4091,16 @@ AppState.addEventListener('change', (nextAppState) => {
     flushCloudSnapshot().catch((err) => console.warn('[GamificationStore] Background snapshot flush error:', err));
   }
 });
+
+/** Disposes module-level timers and AppState listeners (useful for tests & clean teardown). */
+export function disposeGamificationListeners(): void {
+  if (midnightTimer) {
+    clearTimeout(midnightTimer);
+    midnightTimer = null;
+  }
+  if (gamificationAppStateSub) {
+    gamificationAppStateSub.remove();
+    gamificationAppStateSub = null;
+  }
+}
 

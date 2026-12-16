@@ -57,15 +57,13 @@ export async function fetchLiveExchangeRates(force: boolean = false): Promise<Ex
   ];
 
   for (const url of endpoints) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 6000); // 6s timeout
     try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 6000); // 6s timeout
-
       const response = await fetch(url, {
         signal: controller.signal,
         headers: { Accept: 'application/json' },
       });
-      clearTimeout(timeoutId);
 
       if (!response.ok) continue;
 
@@ -117,6 +115,8 @@ export async function fetchLiveExchangeRates(force: boolean = false): Promise<Ex
       }
     } catch (netErr) {
       console.warn(`[CurrencyService] Error fetching from ${url}:`, netErr);
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 

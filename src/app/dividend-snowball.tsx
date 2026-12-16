@@ -48,24 +48,29 @@ export default function DividendSnowballScreen() {
   const mascotHover = useRef(new Animated.Value(0)).current;
   const arenaShake = useRef(new Animated.Value(0)).current;
   const itemIdRef = useRef(1);
-  const timerRef = useRef<any>(null);
-  const spawnerRef = useRef<any>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const spawnerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const floatTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const totalDividendsRef = useRef(0);
   const comboStreakRef = useRef(0);
+  const peakStreakRef = useRef(0);
 
   useEffect(() => {
-    Animated.loop(
+    const hoverLoop = Animated.loop(
       Animated.sequence([
         Animated.timing(mascotHover, { toValue: -6, duration: 800, useNativeDriver: true }),
         Animated.timing(mascotHover, { toValue: 0, duration: 800, useNativeDriver: true }),
       ])
-    ).start();
+    );
+    hoverLoop.start();
 
     return () => {
+      hoverLoop.stop();
       if (timerRef.current) clearInterval(timerRef.current);
       if (spawnerRef.current) clearInterval(spawnerRef.current);
+      if (floatTimeoutRef.current) clearTimeout(floatTimeoutRef.current);
     };
-  }, []);
+  }, [mascotHover]);
 
   const triggerScreenShake = () => {
     Animated.sequence([
@@ -77,6 +82,19 @@ export default function DividendSnowballScreen() {
   };
 
   const startGame = () => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    if (spawnerRef.current) {
+      clearInterval(spawnerRef.current);
+      spawnerRef.current = null;
+    }
+    if (floatTimeoutRef.current) {
+      clearTimeout(floatTimeoutRef.current);
+      floatTimeoutRef.current = null;
+    }
+
     safeHaptic('heavy');
     soundFX.playSwipe();
 
@@ -87,6 +105,7 @@ export default function DividendSnowballScreen() {
     setReinvestCount(0);
     setComboStreak(0);
     comboStreakRef.current = 0;
+    peakStreakRef.current = 0;
     setActiveItems([]);
     setFloatText(null);
     setGameState('playing');
@@ -95,7 +114,10 @@ export default function DividendSnowballScreen() {
     timerRef.current = setInterval(() => {
       setTimeLeft((t) => {
         if (t <= 1) {
-          clearInterval(timerRef.current);
+          if (timerRef.current) {
+            clearInterval(timerRef.current);
+            timerRef.current = null;
+          }
           return 0;
         }
         return t - 1;
@@ -173,6 +195,7 @@ export default function DividendSnowballScreen() {
       setComboStreak((s) => {
         const next = s + 1;
         comboStreakRef.current = next;
+        peakStreakRef.current = Math.max(peakStreakRef.current, next);
         return next;
       });
       setFloatText(isFever ? `🔥 +₱${gain} 2x FEVER!` : `+₱${gain} DRIP!`);
@@ -193,12 +216,24 @@ export default function DividendSnowballScreen() {
       ]).start();
     }
 
-    setTimeout(() => setFloatText(null), 800);
+    if (floatTimeoutRef.current) {
+      clearTimeout(floatTimeoutRef.current);
+    }
+    floatTimeoutRef.current = setTimeout(() => {
+      floatTimeoutRef.current = null;
+      setFloatText(null);
+    }, 800);
   };
 
   const endGame = () => {
-    clearInterval(timerRef.current);
-    clearInterval(spawnerRef.current);
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    if (spawnerRef.current) {
+      clearInterval(spawnerRef.current);
+      spawnerRef.current = null;
+    }
     setActiveItems([]);
     setGameState('summary');
 
@@ -206,11 +241,11 @@ export default function DividendSnowballScreen() {
     safeHaptic('heavy');
 
     const finalDividends = totalDividendsRef.current;
-    const finalStreak = comboStreakRef.current;
+    const peakStreak = peakStreakRef.current;
     const xpEarned = Math.max(30, Math.round(finalDividends * 0.45));
     const cashWon = Math.max(0, finalDividends);
     store.creditGameReward(xpEarned, cashWon);
-    if (finalStreak >= 5) {
+    if (peakStreak >= 5) {
       store.unlockAchievement('streak_champion');
     }
   };
@@ -343,7 +378,7 @@ export default function DividendSnowballScreen() {
                   Compound Your Dividends!
                 </Text>
                 <Text color="#94A3B8" fontSize={12.5} fontFamily={Fonts.medium} textAlign="center" lineHeight={18}>
-                  Tap falling dividend coins to reinvest (**DRIP**). Beware of **Debt Traps 💳**, **Hype Fees 🛍️**, and **Decoy Scams ⚠️**!
+                  Tap falling dividend coins to reinvest (DRIP). Beware of Debt Traps 💳, Hype Fees 🛍️, and Decoy Scams ⚠️!
                 </Text>
               </YStack>
             )}
@@ -508,7 +543,7 @@ export default function DividendSnowballScreen() {
                     Tap Legitimate Dividends
                   </Text>
                   <Text color="#94A3B8" fontSize={12} fontFamily={Fonts.medium} lineHeight={17}>
-                    Stocks pay cash quarterly. Reinvesting (**DRIP**) multiplies your passive payout snowball!
+                    Stocks pay cash quarterly. Reinvesting (DRIP) multiplies your passive payout snowball!
                   </Text>
                 </YStack>
               </XStack>
@@ -522,9 +557,9 @@ export default function DividendSnowballScreen() {
                     Avoid 3 Dangerous Traps!
                   </Text>
                   <Text color="#94A3B8" fontSize={12} fontFamily={Fonts.medium} lineHeight={17}>
-                    • 🛍️ **Hype Drop Fee**: -₱75 penalty{'\n'}
-                    • 💳 **Credit Debt Trap**: -₱100 penalty{'\n'}
-                    • ⚠️ **Fake Dividend Scam**: Decoy bubble that steals -₱60!
+                    • 🛍️ Hype Drop Fee: -₱75 penalty{'\n'}
+                    • 💳 Credit Debt Trap: -₱100 penalty{'\n'}
+                    • ⚠️ Fake Dividend Scam: Decoy bubble that steals -₱60!
                   </Text>
                 </YStack>
               </XStack>

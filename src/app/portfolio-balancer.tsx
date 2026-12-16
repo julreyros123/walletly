@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { StyleSheet, View, ScrollView, TouchableOpacity, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { YStack, XStack, Text as TamaguiText } from 'tamagui';
@@ -96,9 +96,22 @@ export default function PortfolioBalancerScreen() {
 
   const scenario = SCENARIOS[currentRound];
   const totalAlloc = techAlloc + divAlloc + goldAlloc + cashAlloc;
+  const simTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isSimulatingRef = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      if (simTimeoutRef.current) {
+        clearTimeout(simTimeoutRef.current);
+        simTimeoutRef.current = null;
+      }
+      isSimulatingRef.current = false;
+    };
+  }, []);
 
   // Preset Allocation Buttons
   const applyPreset = (tech: number, div: number, gold: number, cash: number) => {
+    if (gameState === 'simulating' || isSimulatingRef.current) return;
     safeHaptic('light');
     setTechAlloc(tech);
     setDivAlloc(div);
@@ -107,22 +120,33 @@ export default function PortfolioBalancerScreen() {
   };
 
   const simulateMarketYear = () => {
+    if (isSimulatingRef.current || gameState === 'simulating') return;
     if (totalAlloc !== 100) {
       safeHaptic('error');
       return;
     }
 
+    isSimulatingRef.current = true;
     safeHaptic('heavy');
     soundFX.playSwipe();
     setGameState('simulating');
 
-    setTimeout(() => {
+    const snapshotTech = techAlloc;
+    const snapshotDiv = divAlloc;
+    const snapshotGold = goldAlloc;
+    const snapshotCash = cashAlloc;
+    const activeScenario = scenario;
+
+    simTimeoutRef.current = setTimeout(() => {
+      simTimeoutRef.current = null;
+      isSimulatingRef.current = false;
+
       // Calculate weighted return
       const ret = (
-        (techAlloc * scenario.returns.tech +
-          divAlloc * scenario.returns.dividends +
-          goldAlloc * scenario.returns.gold +
-          cashAlloc * scenario.returns.cash) /
+        (snapshotTech * activeScenario.returns.tech +
+          snapshotDiv * activeScenario.returns.dividends +
+          snapshotGold * activeScenario.returns.gold +
+          snapshotCash * activeScenario.returns.cash) /
         100
       );
       const calculatedProfit = Math.round((VIRTUAL_PORTFOLIO * ret) / 100);
@@ -161,6 +185,11 @@ export default function PortfolioBalancerScreen() {
   };
 
   const resetAll = () => {
+    if (simTimeoutRef.current) {
+      clearTimeout(simTimeoutRef.current);
+      simTimeoutRef.current = null;
+    }
+    isSimulatingRef.current = false;
     safeHaptic('light');
     setCurrentRound(0);
     setTotalSimulatedProfit(0);
@@ -289,6 +318,7 @@ export default function PortfolioBalancerScreen() {
                     <TouchableOpacity
                       onPress={() => setTechAlloc((v) => Math.max(0, v - 5))}
                       style={styles.adjustBtn}
+                      disabled={gameState === 'simulating'}
                     >
                       <Text color="#FFFFFF" fontSize={16} fontFamily={Fonts.bold}>-</Text>
                     </TouchableOpacity>
@@ -298,6 +328,7 @@ export default function PortfolioBalancerScreen() {
                     <TouchableOpacity
                       onPress={() => setTechAlloc((v) => Math.min(100, v + 5))}
                       style={styles.adjustBtn}
+                      disabled={gameState === 'simulating'}
                     >
                       <Text color="#FFFFFF" fontSize={16} fontFamily={Fonts.bold}>+</Text>
                     </TouchableOpacity>
@@ -321,6 +352,7 @@ export default function PortfolioBalancerScreen() {
                     <TouchableOpacity
                       onPress={() => setDivAlloc((v) => Math.max(0, v - 5))}
                       style={styles.adjustBtn}
+                      disabled={gameState === 'simulating'}
                     >
                       <Text color="#FFFFFF" fontSize={16} fontFamily={Fonts.bold}>-</Text>
                     </TouchableOpacity>
@@ -330,6 +362,7 @@ export default function PortfolioBalancerScreen() {
                     <TouchableOpacity
                       onPress={() => setDivAlloc((v) => Math.min(100, v + 5))}
                       style={styles.adjustBtn}
+                      disabled={gameState === 'simulating'}
                     >
                       <Text color="#FFFFFF" fontSize={16} fontFamily={Fonts.bold}>+</Text>
                     </TouchableOpacity>
@@ -353,6 +386,7 @@ export default function PortfolioBalancerScreen() {
                     <TouchableOpacity
                       onPress={() => setGoldAlloc((v) => Math.max(0, v - 5))}
                       style={styles.adjustBtn}
+                      disabled={gameState === 'simulating'}
                     >
                       <Text color="#FFFFFF" fontSize={16} fontFamily={Fonts.bold}>-</Text>
                     </TouchableOpacity>
@@ -362,6 +396,7 @@ export default function PortfolioBalancerScreen() {
                     <TouchableOpacity
                       onPress={() => setGoldAlloc((v) => Math.min(100, v + 5))}
                       style={styles.adjustBtn}
+                      disabled={gameState === 'simulating'}
                     >
                       <Text color="#FFFFFF" fontSize={16} fontFamily={Fonts.bold}>+</Text>
                     </TouchableOpacity>
@@ -385,6 +420,7 @@ export default function PortfolioBalancerScreen() {
                     <TouchableOpacity
                       onPress={() => setCashAlloc((v) => Math.max(0, v - 5))}
                       style={styles.adjustBtn}
+                      disabled={gameState === 'simulating'}
                     >
                       <Text color="#FFFFFF" fontSize={16} fontFamily={Fonts.bold}>-</Text>
                     </TouchableOpacity>
@@ -394,6 +430,7 @@ export default function PortfolioBalancerScreen() {
                     <TouchableOpacity
                       onPress={() => setCashAlloc((v) => Math.min(100, v + 5))}
                       style={styles.adjustBtn}
+                      disabled={gameState === 'simulating'}
                     >
                       <Text color="#FFFFFF" fontSize={16} fontFamily={Fonts.bold}>+</Text>
                     </TouchableOpacity>

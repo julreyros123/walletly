@@ -31,48 +31,57 @@ export function LevelUpModal() {
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    if (isVisible) {
-      safeHaptic('success');
-      rotateAnim.setValue(0);
-      scaleAnim.setValue(0);
-      fadeAnim.setValue(0);
+    if (!isVisible) return;
 
-      // 1. Continuous rotation of background sunburst
-      Animated.loop(
-        Animated.timing(rotateAnim, {
-          toValue: 1,
-          duration: 12000,
-          easing: Easing.linear,
-          useNativeDriver: true,
-        })
-      ).start();
+    safeHaptic('success');
+    rotateAnim.setValue(0);
+    scaleAnim.setValue(0);
+    fadeAnim.setValue(0);
 
-      // 2. Spring pop-in for the main level badge
-      Animated.sequence([
-        Animated.timing(scaleAnim, {
-          toValue: 1.15,
-          duration: 350,
-          easing: Easing.out(Easing.back(2)),
-          useNativeDriver: true,
-        }),
-        Animated.timing(scaleAnim, {
-          toValue: 1,
-          duration: 180,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-      ]).start();
-
-      // 3. Fade in text and perks
-      Animated.timing(fadeAnim, {
+    // 1. Continuous rotation of background sunburst
+    const rotateLoop = Animated.loop(
+      Animated.timing(rotateAnim, {
         toValue: 1,
-        duration: 400,
-        delay: 150,
-        easing: Easing.out(Easing.cubic),
+        duration: 12000,
+        easing: Easing.linear,
         useNativeDriver: true,
-      }).start();
-    }
-  }, [isVisible]);
+      })
+    );
+    rotateLoop.start();
+
+    // 2. Spring pop-in for the main level badge
+    const scaleSeq = Animated.sequence([
+      Animated.timing(scaleAnim, {
+        toValue: 1.15,
+        duration: 350,
+        easing: Easing.out(Easing.back(2)),
+        useNativeDriver: true,
+      }),
+      Animated.timing(scaleAnim, {
+        toValue: 1,
+        duration: 180,
+        easing: Easing.inOut(Easing.sin),
+        useNativeDriver: true,
+      }),
+    ]);
+    scaleSeq.start();
+
+    // 3. Fade in text and perks
+    const fadeSeq = Animated.timing(fadeAnim, {
+      toValue: 1,
+      duration: 400,
+      delay: 150,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
+    fadeSeq.start();
+
+    return () => {
+      rotateLoop.stop();
+      scaleSeq.stop();
+      fadeSeq.stop();
+    };
+  }, [isVisible, rotateAnim, scaleAnim, fadeAnim]);
 
   if (!isVisible) return null;
 

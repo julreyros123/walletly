@@ -151,18 +151,28 @@ export function RiskAssessmentModal({
     }
   };
 
-  const handleFinish = () => {
-    store.setRiskProfile(calculatedProfile);
-    store.addXP(25);
-    toast.success('🎯 Profile Assigned!', `Risk Profile set to ${calculatedProfile} (+25 XP)`);
-    onComplete(calculatedProfile);
+  const handleReset = () => {
+    setCurrentStep(0);
+    setAnswers([]);
+  };
+
+  const handleDismiss = () => {
     handleReset();
     onClose();
   };
 
-  const handleReset = () => {
-    setCurrentStep(0);
-    setAnswers([]);
+  const handleFinish = () => {
+    const isFirstAssessment = !store.riskProfile;
+    store.setRiskProfile(calculatedProfile);
+    if (isFirstAssessment) {
+      store.addXP(25);
+      toast.success('🎯 Profile Assigned!', `Risk Profile set to ${calculatedProfile} (+25 XP)`);
+    } else {
+      toast.success('🎯 Profile Updated!', `Risk Profile updated to ${calculatedProfile}`);
+    }
+    onComplete(calculatedProfile);
+    handleReset();
+    onClose();
   };
 
   const theme = useTheme();
@@ -174,10 +184,10 @@ export function RiskAssessmentModal({
       visible={visible}
       transparent={true}
       animationType="slide"
-      onRequestClose={onClose}
+      onRequestClose={handleDismiss}
     >
       <View style={styles.overlay}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={handleDismiss} />
         <View
           style={[
             styles.sheetContainer,
@@ -207,7 +217,7 @@ export function RiskAssessmentModal({
                   : `Question ${currentStep + 1} of ${QUESTIONS.length}`}
               </Text>
             </View>
-            <InteractivePressable onPress={onClose}>
+            <InteractivePressable onPress={handleDismiss}>
               <PhosphorIcon
                 name="XCircle"
                 size={22}

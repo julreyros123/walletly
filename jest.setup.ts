@@ -140,6 +140,8 @@ jest.mock('expo-sqlite', () => ({
       cb({
         execAsync: jest.fn().mockResolvedValue(undefined),
         runAsync: jest.fn().mockResolvedValue({ changes: 1, lastInsertRowId: 1 }),
+        getFirstAsync: jest.fn().mockResolvedValue(null),
+        getAllAsync: jest.fn().mockResolvedValue([]),
       })
     ),
   })),

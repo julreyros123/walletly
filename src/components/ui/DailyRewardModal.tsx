@@ -41,47 +41,56 @@ function CheckedInCelebrationModal({
   const contentFade = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    if (visible) {
-      rotateSunburst.setValue(0);
-      checkScale.setValue(0);
-      contentFade.setValue(0);
+    if (!visible) return;
 
-      // 1. Continuous spinning shining rays in background
-      Animated.loop(
-        Animated.timing(rotateSunburst, {
-          toValue: 1,
-          duration: 10000,
-          easing: Easing.linear,
-          useNativeDriver: true,
-        })
-      ).start();
+    rotateSunburst.setValue(0);
+    checkScale.setValue(0);
+    contentFade.setValue(0);
 
-      // 2. Punchy spring scale-in for the center Checkmark badge
-      Animated.sequence([
-        Animated.timing(checkScale, {
-          toValue: 1.25,
-          duration: 320,
-          easing: Easing.out(Easing.back(2.2)),
-          useNativeDriver: true,
-        }),
-        Animated.timing(checkScale, {
-          toValue: 1,
-          duration: 180,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-      ]).start();
-
-      // 3. Fade in text and rewards
-      Animated.timing(contentFade, {
+    // 1. Continuous spinning shining rays in background
+    const sunburstLoop = Animated.loop(
+      Animated.timing(rotateSunburst, {
         toValue: 1,
-        duration: 400,
-        delay: 200,
-        easing: Easing.out(Easing.cubic),
+        duration: 10000,
+        easing: Easing.linear,
         useNativeDriver: true,
-      }).start();
-    }
-  }, [visible]);
+      })
+    );
+    sunburstLoop.start();
+
+    // 2. Punchy spring scale-in for the center Checkmark badge
+    const checkSeq = Animated.sequence([
+      Animated.timing(checkScale, {
+        toValue: 1.25,
+        duration: 320,
+        easing: Easing.out(Easing.back(2.2)),
+        useNativeDriver: true,
+      }),
+      Animated.timing(checkScale, {
+        toValue: 1,
+        duration: 180,
+        easing: Easing.inOut(Easing.sin),
+        useNativeDriver: true,
+      }),
+    ]);
+    checkSeq.start();
+
+    // 3. Fade in text and rewards
+    const fadeSeq = Animated.timing(contentFade, {
+      toValue: 1,
+      duration: 400,
+      delay: 200,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
+    fadeSeq.start();
+
+    return () => {
+      sunburstLoop.stop();
+      checkSeq.stop();
+      fadeSeq.stop();
+    };
+  }, [visible, rotateSunburst, checkScale, contentFade]);
 
   const spinInterpolation = rotateSunburst.interpolate({
     inputRange: [0, 1],
@@ -218,7 +227,13 @@ export function DailyRewardModal({ visible, onClose }: DailyRewardModalProps) {
   const dailyLoginClaimedDays = useGamificationStore((s) => s.dailyLoginClaimedDays);
   const claimDailyReward = useGamificationStore((s) => s.claimDailyReward);
   const debugSimulateNextDay = useGamificationStore((s) => s.debugSimulateNextDay);
-  const [claimedReward, setClaimedReward] = useState<{ xp: number; day: number } | null>(null);
+  const { symbol: currencySymbol, currency: currencyCode } = useCurrency();
+  const scaleCashReward = (phpAmount: number) => {
+    if (!phpAmount || phpAmount <= 0) return 0;
+    if (currencyCode === 'PHP') return phpAmount;
+    return Math.max(1, Math.round(useExchangeRateStore.getState().convert(phpAmount, 'PHP', currencyCode)));
+  };
+  const [claimedReward, setClaimedReward] = useState<{ xp: number; cash: number; day: number } | null>(null);
   const [showCelebration, setShowCelebration] = useState(false);
 
   // Sync server time in background when modal is opened
@@ -417,11 +432,8 @@ export function DailyRewardModal({ visible, onClose }: DailyRewardModalProps) {
                                   DAY 7 • WEEKLY BONUS XP
                                 </Text>
                               </View>
-                              <Text color={theme.text} fontSize={13} fontFamily={Fonts.bold}>
-                                +{item.xp} XP{' '}
-                                <Text color={amberColor} fontSize={11.5} fontFamily={Fonts.semiBold}>
-                                  {item.title}
-                                </Text>
+                              <Text color={theme.text} fontSize={12.5} fontFamily={Fonts.bold}>
+                                +70 XP & <Text color={cashColor}>+{currencySymbol}{scaleCashReward(2000).toLocaleString()} Cash</Text>
                               </Text>
                             </YStack>
                           </XStack>
@@ -523,6 +535,11 @@ export function DailyRewardModal({ visible, onClose }: DailyRewardModalProps) {
                           >
                             +{item.xp} XP
                           </Text>
+                          {item.cash > 0 && (
+                            <Text color={cashColor} fontSize={9.5} fontFamily={Fonts.bold}>
+                              +{currencySymbol}{scaleCashReward(item.cash).toLocaleString()}
+                            </Text>
+                          )}
                         </YStack>
                       </View>
                     );

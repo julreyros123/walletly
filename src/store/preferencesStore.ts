@@ -43,6 +43,7 @@ const DEFAULT_PREFERENCES: UserPreferences = {
 let isPreferencesHydrated = false;
 
 interface PreferencesState extends UserPreferences {
+  isHydrated: boolean;
   setSoundEffectsEnabled: (enabled: boolean) => Promise<void>;
   setHapticsEnabled: (enabled: boolean) => Promise<void>;
   setNotificationsEnabled: (enabled: boolean) => Promise<void>;
@@ -58,6 +59,7 @@ interface PreferencesState extends UserPreferences {
 
 export const usePreferencesStore = create<PreferencesState>((set, get) => ({
   ...DEFAULT_PREFERENCES,
+  isHydrated: false,
 
   setSoundEffectsEnabled: async (enabled: boolean) => {
     set({ soundEffectsEnabled: enabled });
@@ -180,10 +182,11 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
         set({ currency: 'PHP', currencyMigratedToPhp: true });
       }
       isPreferencesHydrated = true;
+      set({ isHydrated: true });
       syncScheduledNotificationsAsync(get()).catch(() => {});
     } catch (e) {
       console.error('Failed to hydrate preferences store:', e);
-      set({ currency: 'PHP' });
+      set({ currency: 'PHP', isHydrated: true });
       isPreferencesHydrated = true;
     }
   },

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Alert, StyleSheet } from 'react-native';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -37,15 +37,24 @@ export default function ResetPasswordScreen() {
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [sessionReady, setSessionReady] = useState(false);
+  const handledRef = useRef(false);
 
   useEffect(() => {
+    if (handledRef.current) return;
+    let isMounted = true;
+
     async function establishSession() {
       try {
         const url = incomingUrl || (await Linking.getInitialURL());
+        let didExchange = false;
 
         if (params.code) {
+          handledRef.current = true;
+          didExchange = true;
           await supabase.auth.exchangeCodeForSession(params.code);
         } else if (params.access_token && params.refresh_token) {
+          handledRef.current = true;
+          didExchange = true;
           await supabase.auth.setSession({
             access_token: params.access_token,
             refresh_token: params.refresh_token,
@@ -55,29 +64,42 @@ export default function ResetPasswordScreen() {
           if (url.includes('#')) {
             const fragment = url.split('#')[1];
             extractedParams = Object.fromEntries(new URLSearchParams(fragment));
-          } else if (url.includes('?')) {
-            const query = url.split('?')[1];
+          }
+          if (!extractedParams.code && !extractedParams.access_token && url.includes('?')) {
+            const query = url.split('?')[1].split('#')[0];
             extractedParams = Object.fromEntries(new URLSearchParams(query));
           }
 
           if (extractedParams.code) {
+            handledRef.current = true;
+            didExchange = true;
             await supabase.auth.exchangeCodeForSession(extractedParams.code);
           } else if (extractedParams.access_token && extractedParams.refresh_token) {
+            handledRef.current = true;
+            didExchange = true;
             await supabase.auth.setSession({
               access_token: extractedParams.access_token,
               refresh_token: extractedParams.refresh_token,
             });
           }
         }
+        if (didExchange && __DEV__) {
+          console.log('[ResetPassword] Recovery session established.');
+        }
       } catch (err) {
         console.warn('[ResetPassword] Session recovery error:', err);
       } finally {
-        setSessionReady(true);
+        if (isMounted) {
+          setSessionReady(true);
+        }
       }
     }
 
     establishSession();
-  }, [params, incomingUrl]);
+    return () => {
+      isMounted = false;
+    };
+  }, [params.code, params.access_token, params.refresh_token, incomingUrl]);
 
   const {
     control,

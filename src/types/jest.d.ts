@@ -1,3 +1,3 @@
 /// <reference types="jest" />
 
-declare var global: typeof globalThis & Record<string, unknown>;
+declare const global: typeof globalThis & Record<string, unknown>;

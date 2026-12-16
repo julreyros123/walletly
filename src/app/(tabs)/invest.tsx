@@ -771,7 +771,7 @@ export default function InvestScreen() {
                         fontSize={11} 
                         style={{ fontFamily: Fonts.bold }}
                       >
-                        {isDeltaPositive ? '+' : ''}{currencySymbol}{Math.abs(displayDelta).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({isDeltaPositive ? '+' : ''}{displayDeltaPct.toFixed(2)}%)
+                        {isDeltaPositive ? '+' : '-'}{currencySymbol}{Math.abs(displayDelta).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({isDeltaPositive ? '+' : ''}{displayDeltaPct.toFixed(2)}%)
                       </Text>
                     </View>
 

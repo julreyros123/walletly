@@ -81,10 +81,9 @@ export async function fetchLiveQuote(realSymbol: string): Promise<FinnhubQuote |
     return cached.data;
   }
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 6000); // 6s timeout
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 6000); // 6s timeout
-
     const proxyUrl = process.env.EXPO_PUBLIC_MARKET_PROXY_URL;
     const url = proxyUrl
       ? `${proxyUrl}?symbol=${encodeURIComponent(realSymbol)}`
@@ -96,8 +95,6 @@ export async function fetchLiveQuote(realSymbol: string): Promise<FinnhubQuote |
         Accept: 'application/json',
       },
     });
-
-    clearTimeout(timeoutId);
 
     if (!response.ok) {
       // 429 = Rate limited or invalid key; gracefully fail to fallback
@@ -119,6 +116,8 @@ export async function fetchLiveQuote(realSymbol: string): Promise<FinnhubQuote |
   } catch {
     // Offline or network timeout - fallback to offline simulation
     return null;
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
@@ -179,11 +178,11 @@ export async function getAssetReplayHistory(
   const apiKey = getFinnhubApiKey();
 
   if (preferNetwork && apiKey) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 6000);
     try {
       const nowSec = Math.floor(Date.now() / 1000);
       const fromSec = nowSec - 25 * 24 * 60 * 60;
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 6000);
       const url = `https://finnhub.io/api/v1/stock/candle?symbol=${encodeURIComponent(
         realSymbol
       )}&resolution=D&from=${fromSec}&to=${nowSec}&token=${encodeURIComponent(apiKey)}`;
@@ -192,7 +191,6 @@ export async function getAssetReplayHistory(
         signal: controller.signal,
         headers: { Accept: 'application/json' },
       });
-      clearTimeout(timeoutId);
 
       if (response.ok) {
         const candle = (await response.json()) as {
@@ -231,6 +229,8 @@ export async function getAssetReplayHistory(
       }
     } catch (err) {
       console.warn(`[FinnhubApi] Multi-day history fallback for ${alias}:`, err);
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 

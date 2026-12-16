@@ -152,22 +152,20 @@ export const storage = {
         console.warn(`[Storage] SecureStore chunked read failed for sensitive key ${key}:`, e);
       }
 
-      // 2. Secondary fallback from AsyncStorage if Keystore was invalidated or reset on APK update
+      // 2. One-time legacy migration from AsyncStorage if older build mirrored sensitive keys there;
+      // migrate into hardware-backed SecureStore and scrub the plaintext AsyncStorage copy.
       if (asyncStorage) {
         try {
           const fallbackVal = await asyncStorage.getItem(key);
           if (fallbackVal !== null && fallbackVal !== undefined) {
-            // Re-sync back to SecureStore in background
-            setSecureStoreChunked(key, fallbackVal).catch(() => {});
+            setSecureStoreChunked(key, fallbackVal)
+              .then(() => asyncStorage.removeItem(key))
+              .catch((err) => console.warn(`[Storage] Failed to migrate sensitive key ${key}:`, err));
             return fallbackVal;
           }
         } catch (e) {
-          console.warn(`[Storage] AsyncStorage fallback check failed for ${key}:`, e);
+          console.warn(`[Storage] AsyncStorage migration check failed for ${key}:`, e);
         }
-      }
-
-      if (memoryCache.has(key)) {
-        return memoryCache.get(key) || null;
       }
 
       return null;
@@ -207,26 +205,17 @@ export const storage = {
       return;
     }
 
-    memoryCache.set(key, value);
-
     if (isSensitiveKey(key)) {
-      // 1. Hardware Keystore / SecureStore write
+      // Store sensitive credentials ONLY in hardware-backed SecureStore (never plaintext AsyncStorage or memoryCache)
       try {
         await setSecureStoreChunked(key, value);
       } catch (e) {
         console.warn('[Storage] setSecureStoreChunked failed for sensitive key:', e);
       }
-      // 2. Also write a durable secondary copy to AsyncStorage.
-      // This strictly prevents session and identity loss if Android Keystore resets during APK upgrades.
-      if (asyncStorage) {
-        try {
-          await asyncStorage.setItem(key, value);
-        } catch (e) {
-          console.warn(`[Storage] AsyncStorage backup failed for sensitive key ${key}:`, e);
-        }
-      }
       return;
     }
+
+    memoryCache.set(key, value);
 
     let asyncStorageSuccess = false;
     if (asyncStorage) {
@@ -248,6 +237,8 @@ export const storage = {
   },
 
   deleteItem: async (key: string): Promise<void> => {
+    memoryCache.delete(key);
+
     if (Platform.OS === 'web') {
       try {
         if (typeof window !== 'undefined') {
@@ -263,15 +254,15 @@ export const storage = {
       try {
         await deleteSecureStoreChunked(key);
         if (asyncStorage) {
-          await asyncStorage.removeItem(key).catch(() => {});
+          await asyncStorage.removeItem(key).catch((err: unknown) => {
+            console.warn(`[Storage] AsyncStorage backup remove failed for ${key}:`, err);
+          });
         }
       } catch (e) {
         console.warn('[Storage] deleteSecureStoreChunked failed for sensitive key:', e);
       }
       return;
     }
-
-    memoryCache.delete(key);
 
     if (asyncStorage) {
       try {

@@ -25,7 +25,16 @@ interface MarketState {
 }
 
 let driftTimerId: ReturnType<typeof setInterval> | null = null;
+let directionClearTimerId: ReturnType<typeof setTimeout> | null = null;
 let activeListenersCount = 0;
+
+/** Updates a sparkline point proportionally to price movement so unitless sparklines stay on scale. */
+function nextScaledSparkPoint(sparkline: number[], prevPrice: number, nextPrice: number): number {
+  const prevPoint = sparkline.length > 0 ? sparkline[sparkline.length - 1] : 10;
+  if (!Number.isFinite(prevPrice) || prevPrice <= 0) return prevPoint;
+  const ratio = nextPrice / prevPrice;
+  return Number((prevPoint * ratio).toFixed(2));
+}
 
 export const useMarketStore = create<MarketState>((set, get) => ({
   assets: { ...ASSET_DATA },
@@ -46,7 +55,17 @@ export const useMarketStore = create<MarketState>((set, get) => ({
         if (parsed.assets && typeof parsed.lastSyncTimestamp === 'number') {
           // Calculate elapsed time for offline drift
           const elapsedMs = Date.now() - parsed.lastSyncTimestamp;
-          const updatedAssets = { ...parsed.assets };
+          // Merge with ASSET_DATA so newly added assets (e.g. LITE) are always visible to existing cached users
+          const updatedAssets: Record<string, AssetDetails> = { ...ASSET_DATA };
+          Object.keys(parsed.assets).forEach((ticker) => {
+            const cachedAsset = parsed.assets[ticker];
+            if (cachedAsset && typeof cachedAsset === 'object') {
+              updatedAssets[ticker] = {
+                ...(ASSET_DATA[ticker] || {}),
+                ...cachedAsset,
+              };
+            }
+          });
 
           // If time passed while offline (e.g. > 10 min), apply subtle natural drift
           if (elapsedMs > 10 * 60 * 1000) {
@@ -113,15 +132,17 @@ export const useMarketStore = create<MarketState>((set, get) => ({
           const basePrice = ASSET_DATA[alias]?.price ?? current.price;
           const nextPrice = Math.max(1, Number((basePrice * (1 + realChangePercent / 100)).toFixed(2)));
 
+          const nextSparkPoint = nextScaledSparkPoint(current.sparkline, current.price, nextPrice);
           currentAssets[alias] = {
             ...current,
             price: nextPrice,
             change: realChangePercent,
-            high52: Math.max(current.high52, quote.h || current.high52),
-            low52: Math.min(current.low52, quote.l || current.low52),
+            // Keep high52/low52 strictly in educational PHP price scale (never mix raw USD quote.h/quote.l)
+            high52: Math.max(current.high52, nextPrice),
+            low52: Math.min(current.low52, nextPrice),
             sparkline: [
               ...current.sparkline.slice(1),
-              nextPrice,
+              nextSparkPoint,
             ],
             history1D: [
               ...current.history1D.slice(1),
@@ -174,7 +195,7 @@ export const useMarketStore = create<MarketState>((set, get) => ({
       }
 
       const sparkline = [...asset.sparkline];
-      sparkline[sparkline.length - 1] = nextPrice;
+      sparkline[sparkline.length - 1] = nextScaledSparkPoint(asset.sparkline, asset.price, nextPrice);
 
       const history1D = [...asset.history1D];
       history1D[history1D.length - 1] = nextPrice;
@@ -193,8 +214,12 @@ export const useMarketStore = create<MarketState>((set, get) => ({
       tickDirections: newDirections,
     });
 
-    // Clear flashing direction after 1.2 seconds
-    setTimeout(() => {
+    // Clear flashing direction after 1.2 seconds (tracked to prevent overlapping/leaked timers)
+    if (directionClearTimerId) {
+      clearTimeout(directionClearTimerId);
+    }
+    directionClearTimerId = setTimeout(() => {
+      directionClearTimerId = null;
       set({ tickDirections: {} });
     }, 1200);
   },
@@ -211,9 +236,15 @@ export const useMarketStore = create<MarketState>((set, get) => ({
 
     return () => {
       activeListenersCount = Math.max(0, activeListenersCount - 1);
-      if (activeListenersCount === 0 && driftTimerId) {
-        clearInterval(driftTimerId);
-        driftTimerId = null;
+      if (activeListenersCount === 0) {
+        if (driftTimerId) {
+          clearInterval(driftTimerId);
+          driftTimerId = null;
+        }
+        if (directionClearTimerId) {
+          clearTimeout(directionClearTimerId);
+          directionClearTimerId = null;
+        }
       }
     };
   },

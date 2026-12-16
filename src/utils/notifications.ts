@@ -230,7 +230,9 @@ export async function sendPhoneNotificationAsync({
     // Ensure channels exist
     await initNotificationChannelsAsync();
 
-    let trigger: any = null;
+    // On Android, passing { channelId } preserves the requested channel (e.g. 'budget-guard')
+    // for immediate notifications instead of falling back to the default channel.
+    let trigger: any = Platform.OS === 'android' ? { channelId } : null;
     if (delaySeconds > 0) {
       trigger = {
         type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,

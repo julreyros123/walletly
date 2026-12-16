@@ -26,6 +26,7 @@ import { LegalTabId } from '@/constants/legalPolicies';
 import { AvatarPickerModal } from '@/components/ui/AvatarPickerModal';
 import { safeHaptic } from '@/utils/haptics';
 import { Fonts } from '@/constants/theme';
+import { useExchangeRateStore } from '@/store/exchangeRateStore';
 
 interface SettingsRowItem {
   id: string;
@@ -147,17 +148,25 @@ export default function ProfileScreen() {
 
   const handleResetData = () => {
     safeHaptic('medium');
+    const activeCurrency = usePreferencesStore.getState().currency || 'PHP';
+    const sym = activeCurrency === 'PHP' ? '₱' : activeCurrency === 'EUR' ? '€' : activeCurrency === 'GBP' ? '£' : '$';
+    const defaultResetAmount =
+      activeCurrency === 'PHP'
+        ? 10000
+        : Math.max(10, Math.round(useExchangeRateStore.getState().convert(10000, 'PHP', activeCurrency)));
+    const formattedDefault = `${sym}${defaultResetAmount.toLocaleString()}`;
+
     Alert.alert(
       'Reset Learning Sandbox',
-      'This will revert all your budget metrics, expenses, and virtual simulator balances back to ₱0. Proceed?',
+      `This will revert all your budget metrics, expenses, and virtual simulator balances back to default settings (${formattedDefault}). Proceed?`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Reset Data',
           style: 'destructive',
           onPress: () => {
-            resetAllData(0);
-            Alert.alert('Sandbox Reset', 'Your simulated learning metrics have been reset to ₱0.');
+            resetAllData(defaultResetAmount);
+            Alert.alert('Sandbox Reset', `Your simulated learning metrics have been reset to ${formattedDefault}.`);
           },
         },
       ]

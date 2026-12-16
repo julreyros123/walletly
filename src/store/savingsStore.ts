@@ -2,6 +2,7 @@
  * Savings Domain Store
  * Clean Architecture Facade mapping to the unified Gamification & Savings state.
  */
+import { useShallow } from 'zustand/react/shallow';
 import {
   useGamificationStore,
   SavingsGoal,
@@ -28,24 +29,27 @@ export interface SavingsStoreState {
 
 /**
  * Hook to access the Savings Domain state and actions.
+ * Uses Zustand's useShallow to prevent unstable snapshot references under React 19.
  */
 export function useSavingsStore(): SavingsStoreState;
 export function useSavingsStore<T>(selector: (state: SavingsStoreState) => T): T;
 export function useSavingsStore<T>(selector?: (state: SavingsStoreState) => T): T | SavingsStoreState {
-  return useGamificationStore((state) => {
-    const savingsState: SavingsStoreState = {
-      savingsGoals: state.savingsGoals,
-      unspentSavingsVault: state.unspentSavingsVault,
-      savingsRecords: state.savingsRecords,
-      addSavingsGoal: state.addSavingsGoal,
-      updateSavingsGoal: state.updateSavingsGoal,
-      contributeToSavingsGoal: state.contributeToSavingsGoal,
-      withdrawSavingsGoal: state.withdrawSavingsGoal,
-      deleteSavingsGoal: state.deleteSavingsGoal,
-      allocateUnspentSavings: state.allocateUnspentSavings,
-      withdrawUnspentSavings: state.withdrawUnspentSavings,
-    };
+  return useGamificationStore(
+    useShallow((state) => {
+      const savingsState: SavingsStoreState = {
+        savingsGoals: state.savingsGoals,
+        unspentSavingsVault: state.unspentSavingsVault,
+        savingsRecords: state.savingsRecords,
+        addSavingsGoal: state.addSavingsGoal,
+        updateSavingsGoal: state.updateSavingsGoal,
+        contributeToSavingsGoal: state.contributeToSavingsGoal,
+        withdrawSavingsGoal: state.withdrawSavingsGoal,
+        deleteSavingsGoal: state.deleteSavingsGoal,
+        allocateUnspentSavings: state.allocateUnspentSavings,
+        withdrawUnspentSavings: state.withdrawUnspentSavings,
+      };
 
-    return selector ? selector(savingsState) : savingsState;
-  });
+      return selector ? selector(savingsState) : savingsState;
+    })
+  );
 }

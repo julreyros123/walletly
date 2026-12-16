@@ -82,6 +82,7 @@ export function RecurringTransactionsCard({
   const [category, setCategory] = useState('Allowance');
   const [frequency, setFrequency] = useState<'daily' | 'weekly' | 'monthly'>('weekly');
   const [startImmediately, setStartImmediately] = useState(true);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const cardBg = isDark ? '#131D31' : '#FFFFFF';
   const cardBorder = isDark ? 'rgba(255, 255, 255, 0.08)' : '#E2E8F0';
@@ -95,15 +96,23 @@ export function RecurringTransactionsCard({
     setAmountStr('');
     setFrequency('weekly');
     setStartImmediately(true);
+    setFormError(null);
     setShowModal(true);
   };
 
   const handleSave = () => {
     const parsedAmount = parseMaskedNumber(amountStr);
-    if (!name.trim() || parsedAmount <= 0) {
+    if (!name.trim()) {
       safeHaptic('error');
+      setFormError('Please enter a name for this recurring schedule.');
       return;
     }
+    if (parsedAmount <= 0) {
+      safeHaptic('error');
+      setFormError('Please enter a valid amount greater than 0.');
+      return;
+    }
+    setFormError(null);
     safeHaptic('success');
     const due = startImmediately ? todayISO : nextCycleISO(frequency);
     onAddSchedule({
@@ -304,7 +313,10 @@ export function RecurringTransactionsCard({
                 }
                 placeholderTextColor={theme.textSecondary}
                 value={name}
-                onChangeText={setName}
+                onChangeText={(txt) => {
+                  setName(txt);
+                  if (formError) setFormError(null);
+                }}
                 style={[
                   styles.textInput,
                   { backgroundColor: subBg, borderColor: cardBorder, color: theme.text },
@@ -316,7 +328,10 @@ export function RecurringTransactionsCard({
                 placeholderTextColor={theme.textSecondary}
                 keyboardType="numeric"
                 value={amountStr}
-                onChangeText={(txt) => setAmountStr(formatNumberMask(txt))}
+                onChangeText={(txt) => {
+                  setAmountStr(formatNumberMask(txt));
+                  if (formError) setFormError(null);
+                }}
                 style={[
                   styles.textInput,
                   { backgroundColor: subBg, borderColor: cardBorder, color: theme.text },
@@ -397,9 +412,17 @@ export function RecurringTransactionsCard({
                   weight="fill"
                 />
                 <Text style={[styles.timingText, { color: theme.text }]}>
-                  Log first entry today ({todayISO}) and auto-repeat {frequency}
+                  {startImmediately
+                    ? `Log first entry today (${todayISO}) and auto-repeat ${frequency}`
+                    : `Start on next cycle (${nextCycleISO(frequency)}) and auto-repeat ${frequency}`}
                 </Text>
               </TouchableOpacity>
+
+              {formError && (
+                <Text style={{ color: '#EF4444', fontSize: 12, fontFamily: Fonts.semiBold }}>
+                  {formError}
+                </Text>
+              )}
 
               <TouchableOpacity
                 onPress={handleSave}

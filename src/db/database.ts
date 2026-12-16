@@ -1,7 +1,30 @@
 import type * as SQLiteTypes from 'expo-sqlite';
+import { Platform } from 'react-native';
 import { LOCAL_DB_NAME, LOCAL_DB_VERSION, MIGRATIONS } from './schema';
 
 type SQLiteDatabase = SQLiteTypes.SQLiteDatabase;
+
+/**
+ * Runs a SQLite transaction safely across native and web platforms.
+ * Always passes the active transaction connection (`txn` on native exclusive transactions,
+ * or `db` on web/fallback) so callers never query the outer handle inside an exclusive transaction.
+ */
+export async function runInTransaction(
+  db: SQLiteDatabase,
+  fn: (conn: SQLiteDatabase) => Promise<void>
+): Promise<void> {
+  if (Platform.OS !== 'web' && typeof db.withExclusiveTransactionAsync === 'function') {
+    await db.withExclusiveTransactionAsync(async (txn) => {
+      await fn(txn);
+    });
+  } else if (typeof db.withTransactionAsync === 'function') {
+    await db.withTransactionAsync(async () => {
+      await fn(db);
+    });
+  } else {
+    await fn(db);
+  }
+}
 
 let dbPromise: Promise<SQLiteDatabase | null> | null = null;
 
@@ -28,15 +51,9 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
   while (version < LOCAL_DB_VERSION) {
     const step = MIGRATIONS[version];
     if (!step) throw new Error(`[LocalDB] Missing migration for version ${version}`);
-    if (typeof db.withExclusiveTransactionAsync === 'function') {
-      await db.withExclusiveTransactionAsync(async (txn) => {
-        await txn.execAsync(step);
-      });
-    } else {
-      await db.withTransactionAsync(async () => {
-        await db.execAsync(step);
-      });
-    }
+    await runInTransaction(db, async (txn) => {
+      await txn.execAsync(step);
+    });
     version += 1;
     // PRAGMA cannot be parameterized; version is a trusted integer.
     await db.execAsync(`PRAGMA user_version = ${version}`);
@@ -48,7 +65,9 @@ async function open(): Promise<SQLiteDatabase | null> {
   if (!SQLite) return null;
   try {
     const db = await SQLite.openDatabaseAsync(LOCAL_DB_NAME);
-    await db.execAsync('PRAGMA journal_mode = WAL;');
+    if (Platform.OS !== 'web') {
+      await db.execAsync('PRAGMA journal_mode = WAL;');
+    }
     await migrate(db);
     return db;
   } catch (e) {

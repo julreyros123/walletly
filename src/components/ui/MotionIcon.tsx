@@ -45,9 +45,11 @@ export function MotionIcon({
   useEffect(() => {
     if (!autoPlay) return;
 
+    let sequence: Animated.CompositeAnimation | null = null;
+
     if (name === 'bell') {
       // 🔔 Ringing chime swing animation
-      const bellSequence = Animated.sequence([
+      sequence = Animated.sequence([
         Animated.timing(rotateAnim, { toValue: 1, duration: 80, easing: Easing.linear, useNativeDriver: true }),
         Animated.timing(rotateAnim, { toValue: -1, duration: 160, easing: Easing.linear, useNativeDriver: true }),
         Animated.timing(rotateAnim, { toValue: 0.7, duration: 120, easing: Easing.linear, useNativeDriver: true }),
@@ -55,81 +57,53 @@ export function MotionIcon({
         Animated.timing(rotateAnim, { toValue: 0, duration: 80, easing: Easing.linear, useNativeDriver: true }),
         Animated.delay(2000),
       ]);
-
-      if (loop) {
-        Animated.loop(bellSequence).start();
-      } else {
-        bellSequence.start();
-      }
     } else if (name === 'flame') {
       // 🔥 Multi-tier flickering flame animation
-      const flameSequence = Animated.sequence([
+      sequence = Animated.sequence([
         Animated.timing(scaleAnim, { toValue: 1.15, duration: 250, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
         Animated.timing(scaleAnim, { toValue: 0.92, duration: 220, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
         Animated.timing(scaleAnim, { toValue: 1.08, duration: 200, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
         Animated.timing(scaleAnim, { toValue: 1, duration: 240, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
       ]);
-
-      if (loop) {
-        Animated.loop(flameSequence).start();
-      } else {
-        flameSequence.start();
-      }
     } else if (name === 'plus') {
       // ➕ Smooth 90-degree rotate & pulse
-      const plusSequence = Animated.sequence([
+      sequence = Animated.sequence([
         Animated.timing(rotateAnim, { toValue: 1, duration: 350, easing: Easing.out(Easing.back(1.5)), useNativeDriver: true }),
         Animated.delay(1800),
         Animated.timing(rotateAnim, { toValue: 0, duration: 350, easing: Easing.out(Easing.back(1.5)), useNativeDriver: true }),
         Animated.delay(1800),
       ]);
-
-      if (loop) {
-        Animated.loop(plusSequence).start();
-      } else {
-        plusSequence.start();
-      }
     } else if (name === 'savings') {
       // 💵 3D Coin-flip & bounce
-      const coinSequence = Animated.sequence([
+      sequence = Animated.sequence([
         Animated.timing(scaleAnim, { toValue: 0.15, duration: 220, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }),
         Animated.timing(scaleAnim, { toValue: 1, duration: 220, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }),
         Animated.delay(2200),
       ]);
-
-      if (loop) {
-        Animated.loop(coinSequence).start();
-      } else {
-        coinSequence.start();
-      }
     } else if (name === 'gift') {
       // 🎁 Bouncing elastic gift box
-      const giftSequence = Animated.sequence([
+      sequence = Animated.sequence([
         Animated.timing(bounceAnim, { toValue: -4, duration: 160, easing: Easing.out(Easing.quad), useNativeDriver: true }),
         Animated.timing(bounceAnim, { toValue: 0, duration: 220, easing: Easing.bounce, useNativeDriver: true }),
         Animated.delay(1800),
       ]);
-
-      if (loop) {
-        Animated.loop(giftSequence).start();
-      } else {
-        giftSequence.start();
-      }
     } else if (name === 'book') {
       // 📖 Gentle breathing pulse
-      const bookSequence = Animated.sequence([
+      sequence = Animated.sequence([
         Animated.timing(scaleAnim, { toValue: 1.14, duration: 280, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         Animated.timing(scaleAnim, { toValue: 1, duration: 280, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         Animated.delay(1800),
       ]);
-
-      if (loop) {
-        Animated.loop(bookSequence).start();
-      } else {
-        bookSequence.start();
-      }
     }
-  }, [name, autoPlay, loop]);
+
+    if (!sequence) return;
+    const activeAnim = loop ? Animated.loop(sequence) : sequence;
+    activeAnim.start();
+
+    return () => {
+      activeAnim.stop();
+    };
+  }, [name, autoPlay, loop, rotateAnim, scaleAnim, bounceAnim]);
 
   // Interpolations
   const bellRotation = rotateAnim.interpolate({

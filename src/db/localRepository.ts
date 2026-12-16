@@ -1,4 +1,4 @@
-import { getLocalDb, type LocalDb } from './database';
+import { getLocalDb, runInTransaction, type LocalDb } from './database';
 import {
   BOOLEAN_COLUMNS,
   TABLE_COLUMNS,
@@ -137,16 +137,13 @@ export async function applyLocalMutation(
   try {
     if (action === 'insert' || action === 'upsert') {
       const rows = Array.isArray(payload) ? payload : [payload];
-      const runBatch = async () => {
+      await runInTransaction(db, async (txn) => {
         for (const r of rows) {
-          if (r && typeof r === 'object') await upsertLocal(db, table, pickColumns(table, r as Row), 'pending');
+          if (r && typeof r === 'object') {
+            await upsertLocal(txn, table, pickColumns(table, r as Row), 'pending');
+          }
         }
-      };
-      if (typeof db.withExclusiveTransactionAsync === 'function') {
-        await db.withExclusiveTransactionAsync(runBatch);
-      } else {
-        await db.withTransactionAsync(runBatch);
-      }
+      });
     } else if (action === 'update' && match && payload && typeof payload === 'object') {
       const where = whereFromMatch(table, match);
       const data = pickColumns(table, payload as Row);
@@ -212,7 +209,7 @@ export async function applyRemoteRows(table: SyncedTable, userId: string, remote
   const natural = NATURAL_KEYS[table];
 
   try {
-    await db.withExclusiveTransactionAsync(async () => {
+    await runInTransaction(db, async (txn) => {
       const remotePks = new Set<string>();
 
       for (const raw of remoteRows) {
@@ -221,7 +218,7 @@ export async function applyRemoteRows(table: SyncedTable, userId: string, remote
         if (typeof pk !== 'string') continue;
         remotePks.add(pk);
 
-        const local = await db.getFirstAsync<{ sync_status: string }>(
+        const local = await txn.getFirstAsync<{ sync_status: string }>(
           `SELECT sync_status FROM ${table} WHERE ${pkCol} = ?`,
           [pk]
         );
@@ -230,24 +227,24 @@ export async function applyRemoteRows(table: SyncedTable, userId: string, remote
         if (natural && natural.every((c) => data[c] !== undefined)) {
           // A row created offline gets a local id; Supabase assigns its own. Reconcile on the natural key.
           const where = natural.map((c) => `${c} = ?`).join(' AND ');
-          const clash = await db.getFirstAsync<{ pk: string; sync_status: string }>(
+          const clash = await txn.getFirstAsync<{ pk: string; sync_status: string }>(
             `SELECT ${pkCol} AS pk, sync_status FROM ${table} WHERE ${where} AND ${pkCol} != ?`,
             [...natural.map((c) => toSql(data[c])), pk]
           );
           if (clash?.sync_status === 'pending') continue;
-          if (clash) await db.runAsync(`DELETE FROM ${table} WHERE ${pkCol} = ?`, [clash.pk]);
+          if (clash) await txn.runAsync(`DELETE FROM ${table} WHERE ${pkCol} = ?`, [clash.pk]);
         }
 
-        await upsertLocal(db, table, data, 'synced');
+        await upsertLocal(txn, table, data, 'synced');
       }
 
-      const localSynced = await db.getAllAsync<{ pk: string }>(
+      const localSynced = await txn.getAllAsync<{ pk: string }>(
         `SELECT ${pkCol} AS pk FROM ${table} WHERE ${ownerCol} = ? AND sync_status = 'synced'`,
         [userId]
       );
       for (const { pk } of localSynced) {
         if (!remotePks.has(pk)) {
-          await db.runAsync(`DELETE FROM ${table} WHERE ${pkCol} = ?`, [pk]);
+          await txn.runAsync(`DELETE FROM ${table} WHERE ${pkCol} = ?`, [pk]);
         }
       }
     });
@@ -277,16 +274,37 @@ export async function getLocalRows(table: SyncedTable, userId?: string | null): 
   }
 }
 
+/** Returns primary keys of local rows that still have unpushed pending changes. */
+export async function getPendingLocalIds(table: SyncedTable, userId: string): Promise<Set<string>> {
+  const db = await getLocalDb();
+  if (!db) return new Set();
+  const pkCol = TABLE_PRIMARY_KEYS[table][0];
+  const ownerCol = table === 'profiles' ? 'id' : 'user_id';
+  try {
+    const rows = await db.getAllAsync<{ pk: string }>(
+      `SELECT ${pkCol} AS pk FROM ${table} WHERE ${ownerCol} = ? AND sync_status = 'pending'`,
+      [userId]
+    );
+    return new Set((rows || []).map((r) => String(r.pk)));
+  } catch (e) {
+    console.warn(`[LocalRepo] getPendingLocalIds failed for ${table}:`, e);
+    return new Set();
+  }
+}
+
 /** Removes every local row belonging to a user (account deletion / full reset). */
 export async function clearLocalUserData(userId: string): Promise<void> {
   const db = await getLocalDb();
   if (!db) return;
   try {
-    await db.withExclusiveTransactionAsync(async () => {
+    await runInTransaction(db, async (txn) => {
       for (const table of Object.keys(TABLE_COLUMNS) as SyncedTable[]) {
         const ownerCol = table === 'profiles' ? 'id' : 'user_id';
-        await db.runAsync(`DELETE FROM ${table} WHERE ${ownerCol} = ?`, [userId]);
+        await txn.runAsync(`DELETE FROM ${table} WHERE ${ownerCol} = ?`, [userId]);
       }
+      // Also clear v5 local-only user-scoped tables
+      await txn.runAsync('DELETE FROM recommendations WHERE user_id = ?', [userId]);
+      await txn.runAsync('DELETE FROM recurring_schedules WHERE user_id = ?', [userId]);
     });
   } catch (e) {
     console.warn('[LocalRepo] clearLocalUserData failed:', e);
@@ -327,8 +345,9 @@ export async function loadLocalAppState(storageKey: string): Promise<string | nu
 }
 
 /**
- * Returns the latest gamification state snapshot stored in SQLite across any user or guest key.
- * Used for auto-recovery across APK updates where user identity may have rotated or cleared.
+ * Returns the latest legacy/guest gamification state snapshot stored in SQLite.
+ * Strictly scoped to guest/unscoped keys so authenticated user snapshots can never
+ * leak across accounts.
  */
 export async function getLatestLocalAppState(): Promise<{ key: string; state: string } | null> {
   const db = await getLocalDb();
@@ -336,7 +355,7 @@ export async function getLatestLocalAppState(): Promise<{ key: string; state: st
   try {
     const row = await db.getFirstAsync<{ storage_key: string; state: string }>(
       `SELECT storage_key, state FROM local_app_state 
-       WHERE storage_key LIKE 'cbudget_gamification_state%' 
+       WHERE storage_key IN ('cbudget_gamification_state', 'cbudget_gamification_state_guest') 
        ORDER BY saved_at DESC LIMIT 1`
     );
     if (row && row.state) {

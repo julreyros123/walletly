@@ -31,20 +31,28 @@ export function GameSceneIllustration({
   const rocketFly = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    Animated.loop(
+    const hoverLoop = Animated.loop(
       Animated.sequence([
         Animated.timing(animValue, { toValue: -4, duration: 1200, useNativeDriver: true }),
         Animated.timing(animValue, { toValue: 0, duration: 1200, useNativeDriver: true }),
       ])
-    ).start();
+    );
 
-    Animated.loop(
+    const rocketLoop = Animated.loop(
       Animated.sequence([
         Animated.timing(rocketFly, { toValue: -6, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
         Animated.timing(rocketFly, { toValue: 4, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
       ])
-    ).start();
-  }, []);
+    );
+
+    hoverLoop.start();
+    rocketLoop.start();
+
+    return () => {
+      hoverLoop.stop();
+      rocketLoop.stop();
+    };
+  }, [animValue, rocketFly]);
 
   return (
     <View style={[styles.container, { width, height }]}>
