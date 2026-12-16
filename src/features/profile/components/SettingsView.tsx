@@ -45,7 +45,7 @@ const DEFAULT_AVATAR_EMOJI = '💼';
 const DEFAULT_ACCENT_HEX = '#10B981';
 const AMBER_HEX = '#F59E0B';
 const DANGER_HEX = '#EF4444';
-const FALLBACK_APP_VERSION = '1.0.22';
+const FALLBACK_APP_VERSION = '1.0.23';
 
 interface SettingsRowItem {
   id: string;
