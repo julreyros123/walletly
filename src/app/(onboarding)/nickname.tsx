@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StyleSheet, Platform, View, Alert, TouchableOpacity, Text } from 'react-native';
+import { StyleSheet, Platform, View, Alert, TouchableOpacity, Text, ScrollView, KeyboardAvoidingView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { YStack, XStack } from 'tamagui';
 import { useRouter, Href } from 'expo-router';
@@ -94,14 +94,22 @@ export default function NicknameScreen() {
       <View style={styles.glowTop} pointerEvents="none" />
 
       <SafeAreaView style={styles.safeArea}>
-        <YStack
-          flex={1}
-          paddingHorizontal={Spacing[24]}
-          justifyContent="center"
-          maxWidth={460}
-          alignSelf="center"
-          width="100%"
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={{ flex: 1 }}
         >
+          <ScrollView
+            contentContainerStyle={styles.scrollContent}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
+            <YStack
+              flex={1}
+              justifyContent="center"
+              maxWidth={460}
+              alignSelf="center"
+              width="100%"
+            >
           <Animated.View entering={FadeInDown.delay(100).duration(600)}>
             <YStack gap={10} alignItems="center" marginBottom={24}>
               <View style={styles.stepPill}>
@@ -170,7 +178,7 @@ export default function NicknameScreen() {
                   )}
 
                   {/* Quick Select Age Pills */}
-                  <XStack gap={8} alignItems="center" marginTop={4}>
+                  <XStack gap={8} alignItems="center" flexWrap="wrap" marginTop={4}>
                     <Text style={{ color: 'rgba(255, 255, 255, 0.45)', fontSize: 11, fontFamily: Fonts.medium }}>
                       Quick select:
                     </Text>
@@ -219,7 +227,9 @@ export default function NicknameScreen() {
               </YStack>
             </View>
           </Animated.View>
-        </YStack>
+            </YStack>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </YStack>
   );
@@ -227,6 +237,12 @@ export default function NicknameScreen() {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
+  scrollContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingHorizontal: Spacing[24],
+    paddingVertical: Spacing[24],
+  },
   stepPill: {
     paddingHorizontal: 12,
     paddingVertical: 4,

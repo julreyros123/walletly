@@ -51,12 +51,14 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
   while (version < LOCAL_DB_VERSION) {
     const step = MIGRATIONS[version];
     if (!step) throw new Error(`[LocalDB] Missing migration for version ${version}`);
+    const nextVersion = version + 1;
+    // Apply DDL and bump PRAGMA user_version inside the SAME transaction so a crash
+    // can never leave a non-idempotent ALTER TABLE half-applied at the old version.
     await runInTransaction(db, async (txn) => {
       await txn.execAsync(step);
+      await txn.execAsync(`PRAGMA user_version = ${nextVersion}`);
     });
-    version += 1;
-    // PRAGMA cannot be parameterized; version is a trusted integer.
-    await db.execAsync(`PRAGMA user_version = ${version}`);
+    version = nextVersion;
   }
 }
 
@@ -66,13 +68,15 @@ async function open(): Promise<SQLiteDatabase | null> {
   try {
     const db = await SQLite.openDatabaseAsync(LOCAL_DB_NAME);
     if (Platform.OS !== 'web') {
-      await db.execAsync('PRAGMA journal_mode = WAL;');
+      await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
     }
     await migrate(db);
     return db;
   } catch (e) {
-    // Fall back to storage-based behaviour rather than crashing the app.
+    // Fall back to storage-based behaviour rather than crashing the app,
+    // and clear cached promise so a subsequent call can recover from a transient lock.
     console.error('[LocalDB] Failed to open/migrate SQLite database:', e);
+    dbPromise = null;
     return null;
   }
 }

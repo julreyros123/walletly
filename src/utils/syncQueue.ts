@@ -1,7 +1,7 @@
 import { AppState, Platform } from 'react-native';
 import { supabase, isSupabaseConfigured } from '@/utils/supabase';
 import { storage } from '@/utils/storage';
-import { applyLocalMutation, markSynced } from '@/db/localRepository';
+import { applyLocalMutation, markSynced, outboxClear } from '@/db/localRepository';
 
 export interface SyncQueueItem {
   id: string;
@@ -21,6 +21,7 @@ let isProcessing = false;
 let activeProcessPromise: Promise<void> | null = null;
 let memoryQueue: SyncQueueItem[] = [];
 let queueLoaded = false;
+let loadQueuePromise: Promise<SyncQueueItem[]> | null = null;
 const listeners = new Set<(count: number) => void>();
 let heartbeatTimer: any = null;
 
@@ -58,20 +59,33 @@ function notifyListeners() {
 
 async function loadQueue(): Promise<SyncQueueItem[]> {
   if (queueLoaded) return memoryQueue;
-  try {
-    const stored = await storage.getItem(SYNC_QUEUE_KEY);
-    if (stored) {
-      memoryQueue = JSON.parse(stored);
-      if (memoryQueue.length > 0) {
-        scheduleHeartbeat();
+  if (loadQueuePromise) return loadQueuePromise;
+
+  loadQueuePromise = (async () => {
+    try {
+      const stored = await storage.getItem(SYNC_QUEUE_KEY);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) {
+          // Merge with any items enqueued while load was in flight
+          const existingIds = new Set(memoryQueue.map((i) => i.id));
+          const merged = [...parsed.filter((i: SyncQueueItem) => !existingIds.has(i.id)), ...memoryQueue];
+          memoryQueue = merged;
+          if (memoryQueue.length > 0) {
+            scheduleHeartbeat();
+          }
+        }
       }
+    } catch (err) {
+      console.warn('[SyncQueue] Failed to load offline queue from storage:', err);
+    } finally {
+      queueLoaded = true;
+      loadQueuePromise = null;
     }
-  } catch (err) {
-    console.warn('[SyncQueue] Failed to load offline queue from storage:', err);
-    memoryQueue = [];
-  }
-  queueLoaded = true;
-  return memoryQueue;
+    return memoryQueue;
+  })();
+
+  return loadQueuePromise;
 }
 
 async function persistQueue(): Promise<void> {
@@ -96,8 +110,12 @@ export const syncQueue = {
 
   clear: async (): Promise<void> => {
     memoryQueue = [];
+    queueLoaded = true;
     stopHeartbeatIfEmpty();
     await persistQueue();
+    await outboxClear().catch((err) => {
+      console.warn('[SyncQueue] Failed clearing SQLite pending markers:', err);
+    });
   },
 
   enqueue: async (
@@ -200,6 +218,29 @@ export const syncQueue = {
               }
 
               console.warn(`[SyncQueue] Operation failed for ${item.table}.${item.action}:`, error.message);
+              const errMsg = (error.message || '').toLowerCase();
+              const isTransientNetworkError =
+                errMsg.includes('network') ||
+                errMsg.includes('failed to fetch') ||
+                errMsg.includes('fetch') ||
+                errMsg.includes('load failed') ||
+                errMsg.includes('timeout') ||
+                errMsg.includes('offline') ||
+                errMsg.includes('connection') ||
+                errMsg.includes('abort') ||
+                errMsg.includes('econn') ||
+                errMsg.includes('502') ||
+                errMsg.includes('503') ||
+                errMsg.includes('504') ||
+                errMsg.includes('too many requests') ||
+                errMsg.includes('rate limit');
+
+              if (isTransientNetworkError) {
+                // Offline / transient transport error: preserve item without burning retries and pause batch
+                console.warn('[SyncQueue] Transient network failure, preserving queue until online.');
+                break;
+              }
+
               const isSchemaMismatch =
                 error.code === '42703' ||
                 error.code === 'PGRST204' ||
@@ -225,13 +266,8 @@ export const syncQueue = {
               completedItems.push(item);
             }
           } catch (execErr) {
-            console.warn('[SyncQueue] Network/execution error during sync, preserving in queue:', execErr);
-            retriedItems.set(item.id, {
-              ...item,
-              retryCount: item.retryCount + 1,
-            });
-            // Stop queue iteration on network drop so we don't spam failed requests.
-            // Unprocessed items remain in memoryQueue because we only remove completed ids.
+            console.warn('[SyncQueue] Network/execution error during sync, preserving in queue without burning retries:', execErr);
+            // Stop queue iteration on network drop without incrementing retryCount so offline periods never delete data.
             break;
           }
         }

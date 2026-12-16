@@ -7,4 +7,11 @@ export function getLocalDb(): Promise<null> {
   return Promise.resolve(null);
 }
 
+export async function runInTransaction(
+  _db: never,
+  fn: (conn: never) => Promise<void>
+): Promise<void> {
+  await fn(_db);
+}
+
 export type LocalDb = never;

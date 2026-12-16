@@ -333,11 +333,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
     }
 
-    // Clear local auth session credentials (keeps user's gamification data intact on disk)
+    // Clear local auth session credentials and any remaining queued mutations so they never leak to the next account
     await storage.deleteItem(AUTH_TOKEN_KEY);
     await storage.deleteItem(USER_KEY);
     await deleteLocalAppState(AUTH_TOKEN_KEY);
     await deleteLocalAppState(USER_KEY);
+    await syncQueue.clear();
 
     // Also sign out of Native Google Sign-In so future sign-in prompts for account selection
     const googleModule = getGoogleSigninModule();
@@ -384,6 +385,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
     if (currentUser && currentUser.id !== 'guest') {
       const userStorageKey = getUserStorageKey(currentUser.id);
+      // Reset in-memory gamification state while still scoped to currentUser.id BEFORE signOut
+      useGamificationStore.getState().resetAllData(0);
       await storage.deleteItem(userStorageKey);
       await deleteLocalAppState(userStorageKey);
       await clearLocalUserData(currentUser.id);
@@ -392,7 +395,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const { error } = await supabase.rpc('delete_user');
       if (error) {
         console.warn('[Auth] delete_user RPC call failed, falling back to direct profile delete:', error);
-        // Fallback: delete profiles directly and sign out
+        // Fallback: delete profiles and app state directly and sign out
         await supabase.from('profiles').delete().eq('id', currentUser.id);
         await supabase.from('user_app_state').delete().eq('user_id', currentUser.id);
         await supabase.auth.signOut();
@@ -401,13 +404,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
     } else {
       const guestKey = getUserStorageKey('guest');
+      useGamificationStore.getState().resetAllData(0);
       await storage.deleteItem(guestKey);
       await deleteLocalAppState(guestKey);
       await clearLocalUserData('guest');
     }
 
-    useGamificationStore.getState().resetAllData(0);
-    await flushPersistState();
     setActiveGamificationUser('guest');
     set({ token: null, user: null, isAuthenticated: false });
     await useGamificationStore.getState().hydrate('guest');
@@ -565,10 +567,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
               } else {
                 const profileAny = profile as Record<string, unknown>;
                 const resolvedAge = profileAny.age ? Number(profileAny.age) : initialUser.age;
-                const resolvedOnboarded =
-                  profileAny.is_onboarded !== undefined
-                    ? Boolean(profileAny.is_onboarded)
-                    : Boolean(initialUser.isOnboarded || (profile.name && profile.name !== 'User' && resolvedAge));
+                const resolvedOnboarded = Boolean(
+                  initialUser.isOnboarded ||
+                    profileAny.is_onboarded === true ||
+                    (profileAny.is_onboarded === undefined &&
+                      profile.name &&
+                      profile.name !== 'User' &&
+                      resolvedAge)
+                );
 
                 const updatedUser: User = {
                   ...initialUser,
@@ -576,15 +582,24 @@ export const useAuthStore = create<AuthState>((set, get) => ({
                   avatarColor: profile.avatar_color || initialUser.avatarColor,
                   avatarEmoji: profile.avatar_emoji || initialUser.avatarEmoji,
                   avatarUrl: (profileAny.avatar_url as string) || initialUser.avatarUrl,
+                  phone: (profileAny.phone as string) || initialUser.phone,
+                  city: (profileAny.city as string) || initialUser.city,
+                  schoolGrade: (profileAny.school_grade as string) || initialUser.schoolGrade,
                   age: resolvedAge,
                   isOnboarded: resolvedOnboarded,
                 };
 
                 await storage.setItem(USER_KEY, JSON.stringify(updatedUser));
-    await saveLocalAppState(USER_KEY, JSON.stringify(updatedUser));
                 await saveLocalAppState(USER_KEY, JSON.stringify(updatedUser));
                 set((state) => ({
-                  user: state.user ? updatedUser : state.user,
+                  user:
+                    state.user && state.user.id === session.user.id
+                      ? {
+                          ...updatedUser,
+                          // Never downgrade an in-flight local onboarding completion
+                          isOnboarded: Boolean(state.user.isOnboarded || updatedUser.isOnboarded),
+                        }
+                      : state.user,
                 }));
               }
             } catch (err) {

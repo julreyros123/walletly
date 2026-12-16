@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Alert, StyleSheet } from 'react-native';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -13,7 +13,7 @@ import { FormInput } from '@/components/ui/FormInput';
 import { FormButton } from '@/components/ui/FormButton';
 import { useTheme } from '@/hooks/use-theme';
 import { PhosphorIcon } from '@/components/ui/PhosphorIcon';
-import { Fonts } from '@/constants/theme';
+import { Colors, Fonts } from '@/constants/theme';
 
 const resetPasswordSchema = z
   .object({
@@ -29,7 +29,9 @@ type ResetPasswordFormData = z.infer<typeof resetPasswordSchema>;
 
 export default function ResetPasswordScreen() {
   const router = useRouter();
-  const theme = useTheme();
+  const appTheme = useTheme();
+  // AuthLayout always renders on a dark navy canvas; use dark palette so Light Mode stays legible.
+  const theme = useMemo(() => ({ ...Colors.dark, primary: appTheme.primary }), [appTheme.primary]);
   const params = useLocalSearchParams<{ code?: string; access_token?: string; refresh_token?: string }>();
   const incomingUrl = Linking.useURL();
   const updatePassword = useAuthStore((state) => state.updatePassword);

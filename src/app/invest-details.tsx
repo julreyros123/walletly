@@ -25,6 +25,7 @@ import {
   getValuationLabel,
 } from '@/constants/assets';
 import { useMarketStore } from '@/store/marketStore';
+import { useExchangeRateStore } from '@/store/exchangeRateStore';
 import { InteractiveChart } from '@/features/invest/components/InteractiveChart';
 import { Fonts } from '@/constants/theme';
 import { safeHaptic } from '@/utils/haptics';
@@ -49,13 +50,31 @@ export default function InvestDetailsScreen() {
 
   const store = useGamificationStore();
   const market = useMarketStore();
+  const exchangeData = useExchangeRateStore((state) => state.data);
   const params = useLocalSearchParams<{ ticker?: string }>();
-  const { symbol: currencySymbol } = useCurrency();
+  const { currency: currencyCode, symbol: currencySymbol } = useCurrency();
 
-  const asset =
+  const rawAsset =
     market.assets[params.ticker || 'NOVA'] ||
     assetData[params.ticker || 'NOVA'] ||
     assetData.NOVA;
+
+  // Convert PHP-anchored market quote & histories into the active display currency so
+  // trading executes on the exact same currency scale as store.virtualBalance.
+  const asset = useMemo(() => {
+    if (currencyCode === 'PHP') return rawAsset;
+    const rateStore = useExchangeRateStore.getState();
+    const scale = (phpVal: number) => rateStore.convertExact(phpVal, 'PHP', currencyCode);
+    return {
+      ...rawAsset,
+      price: scale(rawAsset.price),
+      high52: scale(rawAsset.high52),
+      low52: scale(rawAsset.low52),
+      history1D: rawAsset.history1D.map(scale),
+      history1W: rawAsset.history1W.map(scale),
+      history1M: rawAsset.history1M.map(scale),
+    };
+  }, [rawAsset, currencyCode, exchangeData]);
 
   const thesis = ASSET_THESIS[asset.ticker] || {
     businessModel: asset.description,
@@ -338,9 +357,10 @@ export default function InvestDetailsScreen() {
           sellQty = Math.min(rawQty, ownedUnits);
         }
       } else {
-        if (inputVal >= ownedUnits - 1e-3 && inputVal <= ownedUnits + 1e-3) {
+        const shareSnapTol = Math.min(1e-3, ownedUnits * 0.01);
+        if (inputVal >= ownedUnits - shareSnapTol && inputVal <= ownedUnits + Math.max(shareSnapTol, 1e-4)) {
           sellQty = ownedUnits;
-        } else if (inputVal > ownedUnits + 1e-3) {
+        } else if (inputVal > ownedUnits + Math.max(shareSnapTol, 1e-4)) {
           Alert.alert(
             'Insufficient Units',
             `You only own ${ownedUnits.toFixed(4)} units of ${asset.ticker}.`
@@ -1017,24 +1037,24 @@ export default function InvestDetailsScreen() {
                 </XStack>
                 <XStack gap={6} alignItems="center" flexWrap="wrap">
                   <Text color={textColor} fontSize={15} fontFamily={Fonts.bold}>
-                    {getLivePE(asset.price, asset.eps)}
+                    {getLivePE(rawAsset.price, rawAsset.eps)}
                   </Text>
                   <View
                     paddingHorizontal={6}
                     paddingVertical={2}
                     borderRadius={4}
                     style={{
-                      backgroundColor: `${getValuationLabel(getLivePE(asset.price, asset.eps)).color}20`,
-                      borderColor: `${getValuationLabel(getLivePE(asset.price, asset.eps)).color}40`,
+                      backgroundColor: `${getValuationLabel(getLivePE(rawAsset.price, rawAsset.eps)).color}20`,
+                      borderColor: `${getValuationLabel(getLivePE(rawAsset.price, rawAsset.eps)).color}40`,
                       borderWidth: 1,
                     }}
                   >
                     <Text
-                      style={{ color: getValuationLabel(getLivePE(asset.price, asset.eps)).color }}
+                      style={{ color: getValuationLabel(getLivePE(rawAsset.price, rawAsset.eps)).color }}
                       fontSize={9.5}
                       fontFamily={Fonts.bold}
                     >
-                      {getValuationLabel(getLivePE(asset.price, asset.eps)).label}
+                      {getValuationLabel(getLivePE(rawAsset.price, rawAsset.eps)).label}
                     </Text>
                   </View>
                 </XStack>
@@ -1327,7 +1347,9 @@ export default function InvestDetailsScreen() {
                     {
                       backgroundColor:
                         typedUnits <= 0
-                          ? 'rgba(255, 255, 255, 0.08)'
+                          ? isDark
+                            ? 'rgba(255, 255, 255, 0.08)'
+                            : '#E2E8F0'
                           : allocationType === 'buy'
                           ? '#10B981'
                           : '#EF4444',
@@ -1335,7 +1357,13 @@ export default function InvestDetailsScreen() {
                   ]}
                 >
                   <Text
-                    color={typedUnits <= 0 ? 'rgba(255, 255, 255, 0.3)' : '#FFFFFF'}
+                    color={
+                      typedUnits <= 0
+                        ? isDark
+                          ? 'rgba(255, 255, 255, 0.35)'
+                          : '#64748B'
+                        : '#FFFFFF'
+                    }
                     fontSize={14}
                     fontFamily={Fonts.bold}
                   >

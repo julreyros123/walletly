@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { YStack, Text, XStack, View } from 'tamagui';
@@ -9,7 +9,7 @@ import { AuthLayout } from '@/components/ui/AuthLayout';
 import { FormInput } from '@/components/ui/FormInput';
 import { FormButton } from '@/components/ui/FormButton';
 import { useTheme } from '@/hooks/use-theme';
-import { Fonts } from '@/constants/theme';
+import { Colors, Fonts } from '@/constants/theme';
 import { Alert, StyleSheet, Pressable, ActivityIndicator } from 'react-native';
 import { GoogleIcon, FacebookIcon } from '@/components/ui/SocialIcons';
 import Animated, { useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
@@ -63,7 +63,9 @@ function SocialIconButton({
 
 export default function LoginScreen() {
   const router = useRouter();
-  const theme = useTheme();
+  const appTheme = useTheme();
+  // AuthLayout always renders on a dark navy canvas; use dark palette so Light Mode never renders dark text on dark navy.
+  const theme = useMemo(() => ({ ...Colors.dark, primary: appTheme.primary }), [appTheme.primary]);
   const login = useAuthStore((state) => state.login);
   const loginWithGoogle = useAuthStore((state) => state.loginWithGoogle);
   const loginWithFacebook = useAuthStore((state) => state.loginWithFacebook);

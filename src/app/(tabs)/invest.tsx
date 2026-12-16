@@ -245,7 +245,23 @@ export default function InvestScreen() {
   const [showDepositModal, setShowDepositModal] = useState(false);
 
   const market = useMarketStore();
-  const assets = market.assetsList;
+  // Convert PHP-anchored educational market prices into the active display currency so
+  // holdings value and Explore quotes stay 1:1 with converted virtualBalance (prevents 63x FX exploit).
+  const assets = useMemo(() => {
+    const rateStore = useExchangeRateStore.getState();
+    const scaleFromPhp = (phpVal: number) =>
+      currencyCode === 'PHP' ? phpVal : rateStore.convertExact(phpVal, 'PHP', currencyCode);
+    return market.assetsList.map((a) =>
+      currencyCode === 'PHP'
+        ? a
+        : {
+            ...a,
+            price: scaleFromPhp(a.price),
+            high52: scaleFromPhp(a.high52),
+            low52: scaleFromPhp(a.low52),
+          }
+    );
+  }, [market.assetsList, currencyCode, exchangeData]);
 
   useEffect(() => {
     market.initMarket();

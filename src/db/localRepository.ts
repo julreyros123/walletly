@@ -434,16 +434,24 @@ export async function outboxList(): Promise<OutboxRow[] | null> {
 export async function outboxRemove(id: number): Promise<void> {
   const db = await getLocalDb();
   if (!db) return;
-  await db.runAsync('DELETE FROM sync_outbox WHERE id = ?', [id]);
+  try {
+    await db.runAsync('DELETE FROM sync_outbox WHERE id = ?', [id]);
+  } catch (e) {
+    console.warn('[LocalRepo] outboxRemove failed:', e);
+  }
 }
 
 export async function outboxRecordFailure(id: number, error: string): Promise<void> {
   const db = await getLocalDb();
   if (!db) return;
-  await db.runAsync(
-    'UPDATE sync_outbox SET retry_count = retry_count + 1, last_error = ? WHERE id = ?',
-    [error, id]
-  );
+  try {
+    await db.runAsync(
+      'UPDATE sync_outbox SET retry_count = retry_count + 1, last_error = ? WHERE id = ?',
+      [error, id]
+    );
+  } catch (e) {
+    console.warn('[LocalRepo] outboxRecordFailure failed:', e);
+  }
 }
 
 export async function outboxCount(): Promise<number | null> {
@@ -462,11 +470,13 @@ export async function outboxClear(): Promise<void> {
   const db = await getLocalDb();
   if (!db) return;
   try {
-    await db.runAsync('DELETE FROM sync_outbox');
-    // Rows that were pending will never be pushed now; mark them synced so pulls can overwrite them.
-    for (const table of Object.keys(TABLE_COLUMNS) as SyncedTable[]) {
-      await db.runAsync(`UPDATE ${table} SET sync_status = 'synced' WHERE sync_status = 'pending'`);
-    }
+    await runInTransaction(db, async (txn) => {
+      await txn.runAsync('DELETE FROM sync_outbox');
+      // Rows that were pending will never be pushed now; mark them synced so pulls can overwrite them.
+      for (const table of Object.keys(TABLE_COLUMNS) as SyncedTable[]) {
+        await txn.runAsync(`UPDATE ${table} SET sync_status = 'synced' WHERE sync_status = 'pending'`);
+      }
+    });
   } catch (e) {
     console.warn('[LocalRepo] outboxClear failed:', e);
   }
@@ -573,14 +583,16 @@ export async function saveMarketPriceHistory(
   if (!db) return false;
   try {
     const nowISO = new Date().toISOString();
-    await db.runAsync('DELETE FROM market_price_history WHERE ticker = ?', [ticker]);
-    for (const pt of points) {
-      await db.runAsync(
-        `INSERT INTO market_price_history (id, ticker, day_index, trade_date, close_price, pct_change, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [`${ticker}_${pt.dayIndex}`, ticker, pt.dayIndex, pt.tradeDate, pt.closePrice, pt.pctChange, nowISO]
-      );
-    }
+    await runInTransaction(db, async (txn) => {
+      await txn.runAsync('DELETE FROM market_price_history WHERE ticker = ?', [ticker]);
+      for (const pt of points) {
+        await txn.runAsync(
+          `INSERT INTO market_price_history (id, ticker, day_index, trade_date, close_price, pct_change, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [`${ticker}_${pt.dayIndex}`, ticker, pt.dayIndex, pt.tradeDate, pt.closePrice, pt.pctChange, nowISO]
+        );
+      }
+    });
     return true;
   } catch (e) {
     console.warn('[LocalRepo] saveMarketPriceHistory failed:', e);
@@ -660,28 +672,31 @@ export async function saveLocalRecurringSchedules(
   const db = await getLocalDb();
   if (!db) return false;
   try {
-    await db.runAsync('DELETE FROM recurring_schedules WHERE user_id = ?', [userId]);
-    for (const s of schedules) {
-      await db.runAsync(
-        `INSERT INTO recurring_schedules (
-           id, user_id, name, category, amount, type, frequency, next_due_date, is_active, notes, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          s.id,
-          userId,
-          s.name,
-          s.category,
-          s.amount,
-          s.type,
-          s.frequency,
-          s.next_due_date,
-          s.is_active ? 1 : 0,
-          s.notes || null,
-          s.created_at,
-          s.updated_at,
-        ]
-      );
-    }
+    const validSchedules = schedules.filter((s) => Number.isFinite(s.amount) && s.amount > 0);
+    await runInTransaction(db, async (txn) => {
+      await txn.runAsync('DELETE FROM recurring_schedules WHERE user_id = ?', [userId]);
+      for (const s of validSchedules) {
+        await txn.runAsync(
+          `INSERT INTO recurring_schedules (
+             id, user_id, name, category, amount, type, frequency, next_due_date, is_active, notes, created_at, updated_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            s.id,
+            userId,
+            s.name,
+            s.category,
+            s.amount,
+            s.type,
+            s.frequency,
+            s.next_due_date,
+            s.is_active ? 1 : 0,
+            s.notes || null,
+            s.created_at,
+            s.updated_at,
+          ]
+        );
+      }
+    });
     return true;
   } catch (e) {
     console.warn('[LocalRepo] saveLocalRecurringSchedules failed:', e);

@@ -91,7 +91,10 @@ export default function AuthCallbackScreen() {
             }
           }
 
-          if (!isOnboarded && userId && userId !== 'guest') {
+          if (!userId) {
+            // Failed / cancelled / expired OAuth exchange: never let an unauthenticated user into the app
+            router.replace('/(auth)/login' as Href);
+          } else if (!isOnboarded && userId !== 'guest') {
             router.replace('/(onboarding)' as Href);
           } else {
             router.replace('/(tabs)' as Href);

@@ -150,6 +150,7 @@ export function AllocateUnspentModal({ visible, onClose, onSuccess }: AllocateUn
 
             {/* Amount Input */}
             <FormInput
+              variant="default"
               label={`Amount to Save (${currencySymbol})`}
               placeholder="e.g. 40"
               keyboardType="numeric"
@@ -159,6 +160,7 @@ export function AllocateUnspentModal({ visible, onClose, onSuccess }: AllocateUn
 
             {/* Optional Note */}
             <FormInput
+              variant="default"
               label="Note (Optional)"
               placeholder={`e.g. ${cycleMetrics.cycleName} surplus`}
               value={noteInput}

@@ -45,7 +45,7 @@ const DEFAULT_AVATAR_EMOJI = '💼';
 const DEFAULT_ACCENT_HEX = '#10B981';
 const AMBER_HEX = '#F59E0B';
 const DANGER_HEX = '#EF4444';
-const FALLBACK_APP_VERSION = '1.0.23';
+const FALLBACK_APP_VERSION = '1.0.24';
 
 interface SettingsRowItem {
   id: string;
@@ -238,7 +238,7 @@ export function SettingsView({ showBackButton = false }: SettingsViewProps) {
     safeHaptic('medium');
     Alert.alert(
       'Reset Account Data',
-      'This will erase your budget setup, logged expenses, recurring allowance schedules, savings goals & vault, Invest Lab holdings & simulator cash, XP, streak, and badges back to zero.\n\nYour login account and profile details will remain intact.',
+      'This will erase your budget setup, logged expenses, recurring allowance schedules, savings goals & vault, Invest Lab holdings & simulator cash back to zero, and reset your XP, streak, and badges to a fresh start.\n\nYour login account and profile details will remain intact.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -756,7 +756,7 @@ export function SettingsView({ showBackButton = false }: SettingsViewProps) {
             <View style={styles.badgePillItem}>
               <Text style={[styles.badgePillLabel, { color: theme.textSecondary }]}>STREAK</Text>
               <Text style={[styles.badgePillValue, { color: '#F59E0B' }]}>
-                {streakDays || 1}d
+                {streakDays ?? 0}d
               </Text>
             </View>
             <View

@@ -27,7 +27,10 @@ const SENSITIVE_STORAGE_KEYS = new Set<string>([
 ]);
 
 function isSensitiveKey(key: string): boolean {
-  return SENSITIVE_STORAGE_KEYS.has(key);
+  if (SENSITIVE_STORAGE_KEYS.has(key)) return true;
+  // Also route Supabase auth session keys (sb-<ref>-auth-token) through hardware-encrypted SecureStore
+  if (key.startsWith('sb-') && key.endsWith('-auth-token')) return true;
+  return false;
 }
 
 // SecureStore max limit is 2048 bytes on Android; chunk at 1500 chars for safety
@@ -67,11 +70,21 @@ async function setSecureStoreChunked(rawKey: string, value: string): Promise<voi
   // Value exceeds CHUNK_SIZE: split into chunks
   const numChunks = Math.ceil(value.length / CHUNK_SIZE);
   try {
+    const prevCountStr = await SecureStore.getItemAsync(`${key}${CHUNK_COUNT_SUFFIX}`).catch(() => null);
+    const prevCount = prevCountStr ? parseInt(prevCountStr, 10) : 0;
+
     for (let i = 0; i < numChunks; i++) {
       const chunk = value.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
       await SecureStore.setItemAsync(`${key}${CHUNK_PREFIX}${i}`, chunk);
     }
     await SecureStore.setItemAsync(`${key}${CHUNK_COUNT_SUFFIX}`, String(numChunks));
+
+    // Clean up trailing orphan chunks if the value shrank
+    if (!isNaN(prevCount) && prevCount > numChunks) {
+      for (let i = numChunks; i < prevCount; i++) {
+        await SecureStore.deleteItemAsync(`${key}${CHUNK_PREFIX}${i}`).catch(() => {});
+      }
+    }
     // Remove old single key to avoid stale small value reading
     await SecureStore.deleteItemAsync(key).catch(() => {});
   } catch (e) {
@@ -90,9 +103,12 @@ async function getSecureStoreChunked(rawKey: string): Promise<string | null> {
         let assembled = '';
         for (let i = 0; i < count; i++) {
           const chunk = await SecureStore.getItemAsync(`${key}${CHUNK_PREFIX}${i}`);
-          if (chunk !== null && chunk !== undefined) {
-            assembled += chunk;
+          if (chunk === null || chunk === undefined) {
+            // Never return a silently truncated/corrupted value if a chunk is missing
+            console.warn(`[Storage] Missing SecureStore chunk ${i}/${count} for ${key}`);
+            return null;
           }
+          assembled += chunk;
         }
         if (assembled.length > 0) return assembled;
       }
