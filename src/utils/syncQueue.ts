@@ -18,6 +18,7 @@ const SYNC_QUEUE_KEY = 'cbudget_offline_sync_queue';
 const MAX_RETRIES = 5;
 
 let isProcessing = false;
+let activeProcessPromise: Promise<void> | null = null;
 let memoryQueue: SyncQueueItem[] = [];
 let queueLoaded = false;
 const listeners = new Set<(count: number) => void>();
@@ -127,131 +128,165 @@ export const syncQueue = {
   },
 
   process: async (): Promise<void> => {
-    if (isProcessing) return;
+    // If a batch is already in-flight (e.g. during logout flush), await its completion
+    // instead of returning early while writes are still pending.
+    if (isProcessing && activeProcessPromise) {
+      return activeProcessPromise;
+    }
     if (!isSupabaseConfigured) return;
 
     // Claim the lock before any await so concurrent callers can't run in parallel
     isProcessing = true;
 
-    try {
-      await loadQueue();
-      if (memoryQueue.length === 0) return;
+    const runProcess = async () => {
+      try {
+        await loadQueue();
+        if (memoryQueue.length === 0) return;
 
-      const {
-        data: { session },
-      } = await supabase.auth.getSession().catch((err) => {
-        console.warn('[SyncQueue] Failed to read session:', err);
-        return { data: { session: null } };
-      });
+        const {
+          data: { session },
+        } = await supabase.auth.getSession().catch((err) => {
+          console.warn('[SyncQueue] Failed to read session:', err);
+          return { data: { session: null } };
+        });
 
-      // Do not sync guest sessions to Supabase
-      if (!session?.user?.id || session.user.id === 'guest') {
-        console.log('[SyncQueue] No authenticated Supabase session found (user is guest or logged out). Pausing sync.');
-        return;
-      }
+        // Do not sync guest sessions to Supabase
+        if (!session?.user?.id || session.user.id === 'guest') {
+          console.log('[SyncQueue] No authenticated Supabase session found (user is guest or logged out). Pausing sync.');
+          return;
+        }
 
-      console.log(`[SyncQueue] Processing ${memoryQueue.length} queued item(s) for user ${session.user.id}...`);
+        console.log(`[SyncQueue] Processing ${memoryQueue.length} queued item(s) for user ${session.user.id}...`);
 
-      // Work on a snapshot; items enqueued during processing stay in memoryQueue untouched
-      const snapshot = [...memoryQueue];
-      const completedIds = new Set<string>();
-      const retriedItems = new Map<string, SyncQueueItem>();
+        // Work on a snapshot; items enqueued during processing stay in memoryQueue untouched
+        const snapshot = [...memoryQueue];
+        const completedIds = new Set<string>();
+        const completedItems: SyncQueueItem[] = [];
+        const retriedItems = new Map<string, SyncQueueItem>();
 
-      for (const item of snapshot) {
-        try {
-          let error = null;
+        for (const item of snapshot) {
+          try {
+            let error = null;
 
-          if (item.action === 'insert') {
-            const res = await supabase.from(item.table).insert(item.payload);
-            error = res.error;
-          } else if (item.action === 'upsert') {
-            const res = await supabase.from(item.table).upsert(item.payload, item.options);
-            error = res.error;
-          } else if (item.action === 'update' && item.match) {
-            let query = supabase.from(item.table).update(item.payload);
-            Object.entries(item.match).forEach(([k, v]) => {
-              query = query.eq(k, v);
-            });
-            const res = await query;
-            error = res.error;
-          } else if (item.action === 'delete' && item.match) {
-            let query = supabase.from(item.table).delete();
-            Object.entries(item.match).forEach(([k, v]) => {
-              query = query.eq(k, v);
-            });
-            const res = await query;
-            error = res.error;
-          }
-
-          if (error) {
-            // Idempotent duplicate check: if row already exists in database (e.g. from an earlier attempt before timeout), mark complete
-            if (error.code === '23505') {
-              console.log(`[SyncQueue] Record in ${item.table} already exists (idempotent 23505), marking completed.`);
-              completedIds.add(item.id);
-              continue;
-            }
-
-            console.warn(`[SyncQueue] Operation failed for ${item.table}.${item.action}:`, error.message);
-            const isSchemaMismatch =
-              error.code === '42703' ||
-              error.code === 'PGRST204' ||
-              error.code === 'PGRST205' ||
-              error.message?.includes('does not exist') ||
-              error.message?.includes('schema cache');
-
-            if (!isSchemaMismatch && item.retryCount < MAX_RETRIES) {
-              retriedItems.set(item.id, {
-                ...item,
-                retryCount: item.retryCount + 1,
+            if (item.action === 'insert') {
+              const res = await supabase.from(item.table).insert(item.payload);
+              error = res.error;
+            } else if (item.action === 'upsert') {
+              const res = await supabase.from(item.table).upsert(item.payload, item.options);
+              error = res.error;
+            } else if (item.action === 'update' && item.match) {
+              let query = supabase.from(item.table).update(item.payload);
+              Object.entries(item.match).forEach(([k, v]) => {
+                query = query.eq(k, v);
               });
-            } else {
-              if (isSchemaMismatch) {
-                console.warn(`[SyncQueue] Dropping un-retryable schema mismatch item for ${item.table}.${item.action}`);
-              } else {
-                console.error(`[SyncQueue] Item exceeded max retries (${MAX_RETRIES}), dropping:`, item);
-              }
-              completedIds.add(item.id);
+              const res = await query;
+              error = res.error;
+            } else if (item.action === 'delete' && item.match) {
+              let query = supabase.from(item.table).delete();
+              Object.entries(item.match).forEach(([k, v]) => {
+                query = query.eq(k, v);
+              });
+              const res = await query;
+              error = res.error;
             }
-          } else {
-            completedIds.add(item.id);
-            markSynced(item.table, item.payload, item.match, 0).catch((err) => {
+
+            if (error) {
+              // Idempotent duplicate check: if row already exists in database, mark complete AND mark local mirror synced
+              if (error.code === '23505') {
+                console.log(`[SyncQueue] Record in ${item.table} already exists (idempotent 23505), marking completed.`);
+                completedIds.add(item.id);
+                completedItems.push(item);
+                continue;
+              }
+
+              console.warn(`[SyncQueue] Operation failed for ${item.table}.${item.action}:`, error.message);
+              const isSchemaMismatch =
+                error.code === '42703' ||
+                error.code === 'PGRST204' ||
+                error.code === 'PGRST205' ||
+                error.message?.includes('does not exist') ||
+                error.message?.includes('schema cache');
+
+              if (!isSchemaMismatch && item.retryCount < MAX_RETRIES) {
+                retriedItems.set(item.id, {
+                  ...item,
+                  retryCount: item.retryCount + 1,
+                });
+              } else {
+                if (isSchemaMismatch) {
+                  console.warn(`[SyncQueue] Dropping un-retryable schema mismatch item for ${item.table}.${item.action}`);
+                } else {
+                  console.error(`[SyncQueue] Item exceeded max retries (${MAX_RETRIES}), dropping:`, item);
+                }
+                completedIds.add(item.id);
+              }
+            } else {
+              completedIds.add(item.id);
+              completedItems.push(item);
+            }
+          } catch (execErr) {
+            console.warn('[SyncQueue] Network/execution error during sync, preserving in queue:', execErr);
+            retriedItems.set(item.id, {
+              ...item,
+              retryCount: item.retryCount + 1,
+            });
+            // Stop queue iteration on network drop so we don't spam failed requests.
+            // Unprocessed items remain in memoryQueue because we only remove completed ids.
+            break;
+          }
+        }
+
+        // Reconcile against the live queue so items enqueued mid-sync are never lost
+        memoryQueue = memoryQueue
+          .filter((q) => !completedIds.has(q.id))
+          .map((q) => retriedItems.get(q.id) ?? q);
+        await persistQueue();
+        stopHeartbeatIfEmpty();
+
+        // Mark completed items synced in SQLite only if no newer pending item in memoryQueue targets the same table
+        for (const doneItem of completedItems) {
+          const stillPendingInMemory = memoryQueue.some((q) => q.table === doneItem.table);
+          if (!stillPendingInMemory) {
+            markSynced(doneItem.table, doneItem.payload, doneItem.match, 0).catch((err) => {
               console.warn('[SyncQueue] markSynced error:', err);
             });
           }
-        } catch (execErr) {
-          console.warn('[SyncQueue] Network/execution error during sync, preserving in queue:', execErr);
-          retriedItems.set(item.id, {
-            ...item,
-            retryCount: item.retryCount + 1,
-          });
-          // Stop queue iteration on network drop so we don't spam failed requests.
-          // Unprocessed items remain in memoryQueue because we only remove completed ids.
-          break;
         }
+      } finally {
+        isProcessing = false;
+        activeProcessPromise = null;
       }
+    };
 
-      // Reconcile against the live queue so items enqueued mid-sync are never lost
-      memoryQueue = memoryQueue
-        .filter((q) => !completedIds.has(q.id))
-        .map((q) => retriedItems.get(q.id) ?? q);
-      await persistQueue();
-      stopHeartbeatIfEmpty();
-    } finally {
-      isProcessing = false;
-    }
+    activeProcessPromise = runProcess();
+    return activeProcessPromise;
   },
 };
 
 // Auto-sync trigger on returning to app (e.g. after toggling Wi-Fi in Android status bar / settings)
-AppState.addEventListener('change', (nextState) => {
+const syncQueueAppStateSub = AppState.addEventListener('change', (nextState) => {
   if (nextState === 'active') {
-    syncQueue.process().catch(() => {});
+    syncQueue.process().catch((err) => console.warn('[SyncQueue] Active resume sync error:', err));
   }
 });
 
 // Auto-sync trigger for Web platforms
+const handleWebOnline = () => {
+  syncQueue.process().catch((err) => console.warn('[SyncQueue] Web online sync error:', err));
+};
+
 if (Platform.OS === 'web' && typeof window !== 'undefined') {
-  window.addEventListener('online', () => {
-    syncQueue.process().catch(() => {});
-  });
+  window.addEventListener('online', handleWebOnline);
+}
+
+/** Disposes module-level AppState/online listeners and heartbeat timers. */
+export function disposeSyncQueueListeners(): void {
+  if (heartbeatTimer) {
+    clearInterval(heartbeatTimer);
+    heartbeatTimer = null;
+  }
+  syncQueueAppStateSub?.remove?.();
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    window.removeEventListener('online', handleWebOnline);
+  }
 }

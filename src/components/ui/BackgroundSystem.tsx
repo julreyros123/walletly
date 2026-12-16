@@ -6,6 +6,7 @@ import Animated, {
   withRepeat,
   withSequence,
   withTiming,
+  cancelAnimation,
   Easing,
 } from 'react-native-reanimated';
 import { useTheme } from '@/hooks/use-theme';
@@ -41,7 +42,12 @@ export function BackgroundSystem({ mode = 'auth', height = 180 }: BackgroundSyst
       -1,
       true
     );
-  }, [mode]);
+
+    return () => {
+      cancelAnimation(bannerY1);
+      cancelAnimation(bannerY2);
+    };
+  }, [mode, bannerY1, bannerY2]);
 
   // Tabs Mode Styles
   const tabStyleCircle = useAnimatedStyle(() => ({

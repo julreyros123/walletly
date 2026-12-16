@@ -14,7 +14,7 @@ import { YStack, XStack, Text as TamaguiText, View } from 'tamagui';
 const Text = (props: any) => <TamaguiText {...props} />;
 import { setStatusBarStyle } from 'expo-status-bar';
 import { PhosphorIcon } from '@/components/ui/PhosphorIcon';
-import { useGamificationStore } from '@/store/gamificationStore';
+import { useGamificationStore, TRADE_SPREAD_PCT, getLocalDateString } from '@/store/gamificationStore';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCurrency, formatNumberMask, parseMaskedNumber } from '@/utils/currency';
 import {
@@ -69,7 +69,10 @@ export default function InvestDetailsScreen() {
   };
 
   useEffect(() => {
-    setStatusBarStyle('light');
+    setStatusBarStyle(isDark ? 'light' : 'dark');
+  }, [isDark]);
+
+  useEffect(() => {
     market.initMarket();
     const stopDrift = market.startLiveDrift();
     return () => stopDrift();
@@ -84,6 +87,9 @@ export default function InvestDetailsScreen() {
   const [thesisViewMode, setThesisViewMode] = useState<'thesis' | 'simple'>('thesis');
   const [showJargonModal, setShowJargonModal] = useState(false);
   const [dividendsClaimed, setDividendsClaimed] = useState<Record<string, boolean>>({});
+  const isDividendClaimedToday =
+    store.lastDividendClaimDates?.[asset.ticker] === getLocalDateString() ||
+    Boolean(dividendsClaimed[asset.ticker]);
 
   const ownedUnits = store.portfolioAllocations[asset.ticker] || 0;
   const assetTotalValue = ownedUnits * asset.price;
@@ -110,32 +116,41 @@ export default function InvestDetailsScreen() {
       ? typedUnits * asset.price
       : numericInput;
 
-  // Percentage preset calculations for quick allocations
+  // Percentage preset calculations for quick allocations (accounts for buy spread & floors to avoid rounding failures)
   const handleQuickPercent = (pct: number) => {
     safeHaptic('light');
+    if (!Number.isFinite(asset.price) || asset.price <= 0) {
+      return;
+    }
     if (allocationType === 'buy') {
-      const maxCash = store.virtualBalance;
-      const targetCash = maxCash * pct;
+      const maxBuyableCash = store.virtualBalance / (1 + TRADE_SPREAD_PCT);
+      const targetCash = Math.floor(maxBuyableCash * pct * 100) / 100;
       if (tradeMode === 'pesos') {
         setUnitsAmount(formatNumberMask(targetCash.toFixed(2)));
       } else {
-        const targetUnits = asset.price > 0 ? targetCash / asset.price : 0;
+        const targetUnits = Math.floor((targetCash / asset.price) * 10000) / 10000;
         setUnitsAmount(targetUnits.toFixed(4));
       }
     } else {
       const maxUnits = ownedUnits;
-      const targetUnits = maxUnits * pct;
+      const targetUnits = pct >= 1 ? maxUnits : maxUnits * pct;
       if (tradeMode === 'pesos') {
-        const targetCash = targetUnits * asset.price;
+        const targetCash = Math.floor(targetUnits * asset.price * 100) / 100;
         setUnitsAmount(formatNumberMask(targetCash.toFixed(2)));
       } else {
-        setUnitsAmount(targetUnits.toFixed(4));
+        const flooredUnits = pct >= 1 ? maxUnits : Math.floor(targetUnits * 10000) / 10000;
+        setUnitsAmount(flooredUnits.toFixed(4));
       }
     }
   };
 
   const handleExecuteAllocation = () => {
     safeHaptic('medium');
+    if (!Number.isFinite(asset.price) || asset.price <= 0) {
+      Alert.alert('Price Unavailable', 'Market price is currently unavailable. Please try again.');
+      return;
+    }
+
     const inputVal = parseMaskedNumber(unitsAmount);
     if (isNaN(inputVal) || inputVal <= 0) {
       Alert.alert('Invalid Amount', 'Please enter a valid amount.');
@@ -143,28 +158,33 @@ export default function InvestDetailsScreen() {
     }
 
     const qty = tradeMode === 'shares' ? inputVal : inputVal / asset.price;
-    const totalCost = qty * asset.price;
+    const baseCost = qty * asset.price;
 
     if (allocationType === 'buy') {
-      if (totalCost > store.virtualBalance) {
+      const effectiveCost = baseCost * (1 + TRADE_SPREAD_PCT);
+      if (effectiveCost > store.virtualBalance + 0.001) {
         Alert.alert(
           'Insufficient Cash',
-          `You need ${currencySymbol}${totalCost.toLocaleString(undefined, { minimumFractionDigits: 2 })} but only have ${currencySymbol}${store.virtualBalance.toLocaleString(undefined, { minimumFractionDigits: 2 })} in simulation cash.`
+          `Including the 0.25% spread, this order requires ${currencySymbol}${effectiveCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} but you only have ${currencySymbol}${store.virtualBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} in simulation cash.`
         );
         return;
       }
 
       const success = store.tradeAssetSim(asset.ticker, 'buy', qty, asset.price);
-      if (success) {
-        safeHaptic('success');
-        store.addXP(25);
-        Alert.alert(
-          'Order Executed!',
-          `Successfully purchased ${qty.toFixed(4)} units of ${asset.ticker} for ${currencySymbol}${totalCost.toLocaleString(undefined, { minimumFractionDigits: 2 })}. (+25 XP)`
-        );
+      if (!success) {
+        safeHaptic('error');
+        Alert.alert('Order Failed', 'Unable to execute buy order. Please check your buying power and try again.');
+        return;
       }
+
+      safeHaptic('success');
+      store.addXP(25);
+      Alert.alert(
+        'Order Executed!',
+        `Successfully purchased ${qty.toFixed(4)} units of ${asset.ticker} for ${currencySymbol}${effectiveCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. (+25 XP)`
+      );
     } else {
-      if (qty > ownedUnits) {
+      if (qty > ownedUnits + 1e-6) {
         Alert.alert(
           'Insufficient Units',
           `You only own ${ownedUnits.toFixed(4)} units of ${asset.ticker}.`
@@ -172,15 +192,21 @@ export default function InvestDetailsScreen() {
         return;
       }
 
-      const success = store.tradeAssetSim(asset.ticker, 'sell', qty, asset.price);
-      if (success) {
-        safeHaptic('success');
-        store.addXP(25);
-        Alert.alert(
-          'Order Executed!',
-          `Successfully sold ${qty.toFixed(4)} units of ${asset.ticker} for ${currencySymbol}${totalCost.toLocaleString(undefined, { minimumFractionDigits: 2 })}. (+25 XP)`
-        );
+      const sellQty = Math.min(qty, ownedUnits);
+      const effectiveProceeds = sellQty * asset.price * (1 - TRADE_SPREAD_PCT);
+      const success = store.tradeAssetSim(asset.ticker, 'sell', sellQty, asset.price);
+      if (!success) {
+        safeHaptic('error');
+        Alert.alert('Order Failed', 'Unable to execute sell order. Please check your share balance and try again.');
+        return;
       }
+
+      safeHaptic('success');
+      store.addXP(25);
+      Alert.alert(
+        'Order Executed!',
+        `Successfully sold ${sellQty.toFixed(4)} units of ${asset.ticker} for ${currencySymbol}${effectiveProceeds.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. (+25 XP)`
+      );
     }
 
     setUnitsAmount('');
@@ -541,17 +567,17 @@ export default function InvestDetailsScreen() {
                       EST. 3.5% ANNUAL DIVIDEND YIELD
                     </Text>
                     <Text color={isDark ? 'rgba(255, 255, 255, 0.6)' : '#065F46'} fontSize={10.5} fontFamily={Fonts.medium}>
-                      {dividendsClaimed[asset.ticker]
+                      {isDividendClaimedToday
                         ? 'Daily dividends collected for today'
                         : 'Daily dividend distribution ready to claim'}
                     </Text>
                   </YStack>
                   <TouchableOpacity
                     onPress={handleClaimDividends}
-                    disabled={dividendsClaimed[asset.ticker]}
+                    disabled={isDividendClaimedToday}
                     activeOpacity={0.8}
                     style={{
-                      backgroundColor: dividendsClaimed[asset.ticker]
+                      backgroundColor: isDividendClaimedToday
                         ? (isDark ? 'rgba(255, 255, 255, 0.06)' : '#E2E8F0')
                         : '#10B981',
                       paddingHorizontal: 14,
@@ -560,11 +586,11 @@ export default function InvestDetailsScreen() {
                     }}
                   >
                     <Text
-                      color={dividendsClaimed[asset.ticker] ? textMuted : '#FFFFFF'}
+                      color={isDividendClaimedToday ? textMuted : '#FFFFFF'}
                       fontSize={11}
                       fontFamily={Fonts.bold}
                     >
-                      {dividendsClaimed[asset.ticker] ? 'CLAIMED' : 'CLAIM'}
+                      {isDividendClaimedToday ? 'CLAIMED' : 'CLAIM'}
                     </Text>
                   </TouchableOpacity>
                 </XStack>

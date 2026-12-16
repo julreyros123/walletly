@@ -1,6 +1,6 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, View, Animated, Easing } from 'react-native';
-import Svg, { Circle, Rect, Path, G } from 'react-native-svg';
+import Svg, { Circle, Rect, Path } from 'react-native-svg';
 
 const PARTICLES_COUNT = 24;
 
@@ -18,37 +18,41 @@ interface Particle {
 
 const COLORS = ['#10B981', '#34D399', '#FBBF24', '#F59E0B', '#38BDF8', '#EC4899', '#A855F7'];
 
-export function CelebrationFX() {
-  const animValue = useRef(new Animated.Value(0)).current;
+// Deterministic burst particles computed once at module scope (pure under React Compiler)
+const BURST_PARTICLES: Particle[] = Array.from({ length: PARTICLES_COUNT }).map((_, i) => {
+  const jitter = (((i * 37) % 100) / 100) * 0.4 - 0.2;
+  const angle = (i / PARTICLES_COUNT) * Math.PI * 2 + jitter;
+  const distance = 80 + (((i * 53) % 100) / 100) * 90;
+  const size = 5 + (((i * 29) % 100) / 100) * 6;
+  const rotSpeed = (((i * 71) % 100) / 100 - 0.5) * 360;
+  return {
+    id: i,
+    x: Math.cos(angle) * distance,
+    y: Math.sin(angle) * distance - 20,
+    size,
+    color: COLORS[i % COLORS.length],
+    shape: i % 3 === 0 ? 'star' : i % 2 === 0 ? 'rect' : 'circle',
+    speedX: Math.cos(angle) * distance,
+    speedY: Math.sin(angle) * distance,
+    rotSpeed,
+  };
+});
 
-  // Generate deterministic particles for celebration burst
-  const particles = useRef<Particle[]>(
-    Array.from({ length: PARTICLES_COUNT }).map((_, i) => {
-      const angle = (i / PARTICLES_COUNT) * Math.PI * 2 + (Math.random() * 0.4 - 0.2);
-      const distance = 80 + Math.random() * 90;
-      return {
-        id: i,
-        x: Math.cos(angle) * distance,
-        y: Math.sin(angle) * distance - 20,
-        size: 5 + Math.random() * 6,
-        color: COLORS[i % COLORS.length],
-        shape: i % 3 === 0 ? 'star' : i % 2 === 0 ? 'rect' : 'circle',
-        speedX: Math.cos(angle) * distance,
-        speedY: Math.sin(angle) * distance,
-        rotSpeed: (Math.random() - 0.5) * 360,
-      };
-    })
-  ).current;
+export function CelebrationFX() {
+  const [animValue] = useState(() => new Animated.Value(0));
+  const particles = BURST_PARTICLES;
 
   useEffect(() => {
     animValue.setValue(0);
-    Animated.timing(animValue, {
+    const burst = Animated.timing(animValue, {
       toValue: 1,
       duration: 1200,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
-    }).start();
-  }, []);
+    });
+    burst.start();
+    return () => burst.stop();
+  }, [animValue]);
 
   const opacity = animValue.interpolate({
     inputRange: [0, 0.7, 1],

@@ -62,14 +62,14 @@ describe('gamificationStore and business logic', () => {
   });
 
   describe('getDaysDifference', () => {
-    test('getDaysDifference with missing date arguments returns -1', () => {
-      expect(getDaysDifference(null, '2026-04-10')).toBe(-1);
-      expect(getDaysDifference('2026-04-10', null)).toBe(-1);
-      expect(getDaysDifference(undefined, undefined)).toBe(-1);
+    test('getDaysDifference with missing date arguments returns null', () => {
+      expect(getDaysDifference(null, '2026-04-10')).toBeNull();
+      expect(getDaysDifference('2026-04-10', null)).toBeNull();
+      expect(getDaysDifference(undefined, undefined)).toBeNull();
     });
 
-    test('getDaysDifference with invalid date format returns -1', () => {
-      expect(getDaysDifference('invalid', '2026-04-10')).toBe(-1);
+    test('getDaysDifference with invalid date format returns null', () => {
+      expect(getDaysDifference('invalid', '2026-04-10')).toBeNull();
     });
 
     test('getDaysDifference same dates returns 0', () => {

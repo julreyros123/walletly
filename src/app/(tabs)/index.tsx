@@ -7,7 +7,13 @@ import { Image } from 'expo-image';
 import { PhosphorIcon } from '@/components/ui/PhosphorIcon';
 
 import { useAuthStore } from '@/store/authStore';
-import { useGamificationStore, getLocalDateString, getCycleMetrics, getLevelProgress } from '@/store/gamificationStore';
+import {
+  useGamificationStore,
+  getLocalDateString,
+  getCycleMetrics,
+  getLevelProgress,
+  isThisMonthDate,
+} from '@/store/gamificationStore';
 import { useTheme } from '@/hooks/use-theme';
 import { Fonts } from '@/constants/theme';
 import { toast } from '@/store/toastStore';
@@ -158,7 +164,7 @@ export default function DashboardScreen() {
   const totalSpent = useMemo(
     () =>
       store.loggedExpenses
-        .filter((item) => item.type !== 'income')
+        .filter((item) => item.type !== 'income' && isThisMonthDate(item.date))
         .reduce((sum, item) => sum + item.amount, 0),
     [store.loggedExpenses]
   );
@@ -364,7 +370,7 @@ export default function DashboardScreen() {
             onPressViewGoals={() =>
               router.push({
                 pathname: '/(tabs)/budget',
-                params: { tab: 'savings', t: Date.now().toString() },
+                params: { tab: 'goals', t: Date.now().toString() },
               } as any)
             }
             onPressInvestArena={() => router.push('/(tabs)/invest' as Href)}

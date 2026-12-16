@@ -37,10 +37,10 @@ function SocialIconButton({
       <Pressable
         disabled={loading}
         onPressIn={() => {
-          if (!loading) scale.value = withSpring(0.92, { damping: 15, stiffness: 300 });
+          if (!loading) scale.set(withSpring(0.92, { damping: 15, stiffness: 300 }));
         }}
         onPressOut={() => {
-          if (!loading) scale.value = withSpring(1, { damping: 15, stiffness: 300 });
+          if (!loading) scale.set(withSpring(1, { damping: 15, stiffness: 300 }));
         }}
         onPress={onPress}
         style={({ pressed }) => [
@@ -214,7 +214,7 @@ export default function LoginScreen() {
           height={48}
           borderRadius={999}
           loading={loading}
-          onPress={handleSubmit(onSubmit)}
+          onPress={() => handleSubmit(onSubmit)()}
           marginTop={8}
           accessibilityLabel="Sign In"
           accessibilityRole="button"
@@ -263,7 +263,7 @@ export default function LoginScreen() {
             fontFamily={Fonts.regular as any}
             letterSpacing={-0.1}
           >
-            Don't have an account?
+            Don&apos;t have an account?
           </Text>
           <Link href={'/(auth)/register' as Href} asChild>
             <Text

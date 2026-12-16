@@ -24,11 +24,17 @@ export async function initTimeService(): Promise<void> {
   try {
     const storedHwm = (await loadLocalAppState(HIGH_WATER_MARK_KEY)) || (await storage.getItem(HIGH_WATER_MARK_KEY));
     if (storedHwm) {
-      lastKnownHighWaterMark = Number(storedHwm) || 0;
+      const parsedHwm = Number(storedHwm);
+      if (Number.isFinite(parsedHwm) && parsedHwm > 0) {
+        lastKnownHighWaterMark = parsedHwm;
+      }
     }
     const storedOffset = (await loadLocalAppState(SERVER_OFFSET_KEY)) || (await storage.getItem(SERVER_OFFSET_KEY));
     if (storedOffset !== null) {
-      cachedServerOffset = Number(storedOffset);
+      const parsedOffset = Number(storedOffset);
+      if (Number.isFinite(parsedOffset)) {
+        cachedServerOffset = parsedOffset;
+      }
     }
   } catch (e) {
     console.warn('[TimeService] Init warning:', e);
@@ -41,20 +47,20 @@ export async function initTimeService(): Promise<void> {
  * Runs in background without blocking UI.
  */
 export async function syncServerTime(): Promise<number | null> {
-  const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://gvridjyyjcvdniwqyjnu.supabase.co';
+  const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  if (!supabaseUrl) return null;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4000);
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 4000);
     const res = await fetch(supabaseUrl, {
       method: 'HEAD',
       signal: controller.signal,
     });
-    clearTimeout(timeout);
 
     const dateHeader = res.headers.get('date');
     if (dateHeader) {
       const serverEpoch = new Date(dateHeader).getTime();
-      if (!isNaN(serverEpoch) && serverEpoch > 0) {
+      if (Number.isFinite(serverEpoch) && serverEpoch > 0) {
         const localNow = Date.now();
         const offset = serverEpoch - localNow;
         cachedServerOffset = offset;
@@ -66,6 +72,8 @@ export async function syncServerTime(): Promise<number | null> {
     }
   } catch {
     // Offline or network error: quiet fallback to local/cached offset
+  } finally {
+    clearTimeout(timeout);
   }
   return null;
 }
@@ -87,7 +95,8 @@ export async function updateHighWaterMark(timestamp: number): Promise<void> {
  */
 export function getTrustedTime(): TimeCheckResult {
   const localNow = Date.now();
-  const effectiveOffset = cachedServerOffset ?? 0;
+  const effectiveOffset =
+    cachedServerOffset !== null && Number.isFinite(cachedServerOffset) ? cachedServerOffset : 0;
   const trustedTimestamp = localNow + effectiveOffset;
   const d = new Date(trustedTimestamp);
 
@@ -97,8 +106,9 @@ export function getTrustedTime(): TimeCheckResult {
   const todayISO = `${year}-${month}-${day}`;
 
   // 1. Detect backward time manipulation (user rolled clock back)
-  // Allow a 60-second window for standard NTP auto-adjustments
-  if (lastKnownHighWaterMark > 0 && localNow < lastKnownHighWaterMark - 60000) {
+  // Compare trustedTimestamp (not raw localNow) against lastKnownHighWaterMark so users
+  // whose device clock runs slightly slow relative to server time aren't permanently locked out.
+  if (lastKnownHighWaterMark > 0 && trustedTimestamp < lastKnownHighWaterMark - 60000) {
     return {
       isValid: false,
       todayISO,
@@ -109,7 +119,7 @@ export function getTrustedTime(): TimeCheckResult {
   }
 
   // 2. Detect forward time manipulation (if server time offset is known, device clock is ahead by > 15 mins)
-  if (cachedServerOffset !== null && cachedServerOffset < -15 * 60 * 1000) {
+  if (cachedServerOffset !== null && Number.isFinite(cachedServerOffset) && cachedServerOffset < -15 * 60 * 1000) {
     // Device clock is artificially ahead of server by more than 15 minutes
     const serverDate = new Date(localNow + cachedServerOffset);
     const sYear = serverDate.getFullYear();

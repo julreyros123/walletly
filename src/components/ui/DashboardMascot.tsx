@@ -27,6 +27,7 @@ export function DashboardMascot({ onPress, size = 114 }: DashboardMascotProps) {
   const mascotBounce = useRef(new Animated.Value(0)).current; // Pop up jump
   const bubbleOpacity = useRef(new Animated.Value(0)).current;
   const bubbleScale = useRef(new Animated.Value(0.8)).current;
+  const bubbleTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Wave function
   const triggerWave = () => {
@@ -63,6 +64,10 @@ export function DashboardMascot({ onPress, size = 114 }: DashboardMascotProps) {
       clearTimeout(initialTimer);
       clearInterval(blinkInterval);
       if (blinkTimeout) clearTimeout(blinkTimeout);
+      if (bubbleTimeoutRef.current) {
+        clearTimeout(bubbleTimeoutRef.current);
+        bubbleTimeoutRef.current = null;
+      }
     };
   }, []);
 
@@ -85,8 +90,12 @@ export function DashboardMascot({ onPress, size = 114 }: DashboardMascotProps) {
       Animated.timing(bubbleOpacity, { toValue: 1, duration: 180, useNativeDriver: true }),
     ]).start();
 
-    // Auto-dismiss bubble after 3.2s
-    setTimeout(() => {
+    // Auto-dismiss bubble after 3.2s (clear prior timer so rapid taps don't dismiss early or leak)
+    if (bubbleTimeoutRef.current) {
+      clearTimeout(bubbleTimeoutRef.current);
+    }
+    bubbleTimeoutRef.current = setTimeout(() => {
+      bubbleTimeoutRef.current = null;
       Animated.parallel([
         Animated.timing(bubbleScale, { toValue: 0.8, duration: 200, useNativeDriver: true }),
         Animated.timing(bubbleOpacity, { toValue: 0, duration: 200, useNativeDriver: true }),

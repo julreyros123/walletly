@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { StyleSheet, View, Text as RNText, Animated, PanResponder, Dimensions, TouchableOpacity } from 'react-native';
 import { YStack, XStack, Text as TamaguiText } from 'tamagui';
 import { StockHeadline } from '@/constants/gameHeadlines';
@@ -19,31 +19,49 @@ interface HeadlineCardProps {
 
 export function HeadlineCard({ headline, onSwipe, isCurrent }: HeadlineCardProps) {
   const pan = useRef(new Animated.ValueXY()).current;
+  const isSwipingRef = useRef(false);
+  const isCurrentRef = useRef(isCurrent);
+  const onSwipeRef = useRef(onSwipe);
+
+  useEffect(() => {
+    isCurrentRef.current = isCurrent;
+  }, [isCurrent]);
+
+  useEffect(() => {
+    onSwipeRef.current = onSwipe;
+  }, [onSwipe]);
+
+  useEffect(() => {
+    isSwipingRef.current = false;
+    pan.setValue({ x: 0, y: 0 });
+  }, [headline.id, pan]);
 
   const panResponder = useRef(
     PanResponder.create({
-      onStartShouldSetPanResponder: () => isCurrent,
-      onMoveShouldSetPanResponder: () => isCurrent,
+      onStartShouldSetPanResponder: () => isCurrentRef.current && !isSwipingRef.current,
+      onMoveShouldSetPanResponder: () => isCurrentRef.current && !isSwipingRef.current,
       onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], { useNativeDriver: false }),
       onPanResponderRelease: (_, gestureState) => {
-        if (!isCurrent) return;
+        if (!isCurrentRef.current || isSwipingRef.current) return;
 
         if (gestureState.dx > SWIPE_THRESHOLD) {
           // Swiped Right -> BUY
+          isSwipingRef.current = true;
           soundFX.playSwipe();
           Animated.timing(pan, {
             toValue: { x: SCREEN_WIDTH + 100, y: gestureState.dy },
             duration: 250,
             useNativeDriver: false,
-          }).start(() => onSwipe('BUY'));
+          }).start(() => onSwipeRef.current('BUY'));
         } else if (gestureState.dx < -SWIPE_THRESHOLD) {
           // Swiped Left -> SELL
+          isSwipingRef.current = true;
           soundFX.playSwipe();
           Animated.timing(pan, {
             toValue: { x: -SCREEN_WIDTH - 100, y: gestureState.dy },
             duration: 250,
             useNativeDriver: false,
-          }).start(() => onSwipe('SELL'));
+          }).start(() => onSwipeRef.current('SELL'));
         } else {
           // Reset card to center
           Animated.spring(pan, {

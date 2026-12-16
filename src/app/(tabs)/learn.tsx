@@ -113,8 +113,9 @@ export default function LearnScreen() {
     setLastQuizPassed(passed);
 
     if (passed) {
+      const isRetake = completedIds.includes(activeLevel.lesson.id);
       completeLesson(activeLevel.title, activeLevel.lesson.id);
-      setEarnedXP(activeLevel.lesson.xpReward);
+      setEarnedXP(isRetake ? 10 : activeLevel.lesson.xpReward);
     } else {
       setEarnedXP(0);
     }

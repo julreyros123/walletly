@@ -51,6 +51,7 @@ export default function RootLayout() {
   const hydrateGamification = useGamificationStore((state) => state.hydrate);
   const user = useAuthStore((state) => state.user);
   const isAuthLoading = useAuthStore((state) => state.isLoading);
+  const isPreferencesHydrated = usePreferencesStore((state) => state.isHydrated);
   const mode = useThemeStore((state) => state.mode);
 
   const [fontsLoaded] = useFonts({
@@ -70,12 +71,12 @@ export default function RootLayout() {
     useExchangeRateStore.getState().fetchRates().catch(() => {});
   }, [hydrateAuth, hydrateTheme, hydratePreferences]);
 
-  // Scoped gamification hydration once auth state resolves
+  // Scoped gamification hydration once both auth and user preferences (currency) resolve
   useEffect(() => {
-    if (!isAuthLoading) {
+    if (!isAuthLoading && isPreferencesHydrated) {
       hydrateGamification(user?.id || 'guest');
     }
-  }, [isAuthLoading, user?.id, hydrateGamification]);
+  }, [isAuthLoading, isPreferencesHydrated, user?.id, hydrateGamification]);
 
   const setExpoPushToken = usePreferencesStore((state) => state.setExpoPushToken);
   const expoPushToken = usePreferencesStore((state) => state.expoPushToken);

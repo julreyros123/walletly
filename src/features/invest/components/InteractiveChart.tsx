@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { StyleSheet, TouchableOpacity, Platform } from 'react-native';
+import React, { useState, useMemo, useRef } from 'react';
+import { StyleSheet, PanResponder, Platform } from 'react-native';
 import { YStack, XStack, Text as TamaguiText, View } from 'tamagui';
 const Text = (props: any) => <TamaguiText {...props} />;
 import Svg, { Path, Defs, LinearGradient, Stop, Line, Circle } from 'react-native-svg';
@@ -96,6 +96,54 @@ export function InteractiveChart({
   const activePoint = activeIndex !== null && points[activeIndex] ? points[activeIndex] : null;
 
   const gradId = `chartGrad-${color.replace(/[^a-zA-Z0-9]/g, '')}`;
+
+  const lastIndexRef = useRef<number | null>(null);
+  const pointsRef = useRef(points);
+  pointsRef.current = points;
+  const chartWidthRef = useRef(chartWidth);
+  chartWidthRef.current = chartWidth;
+  const onChangePriceRef = useRef(onChangePrice);
+  onChangePriceRef.current = onChangePrice;
+
+  const updateScrubFromX = (locationX: number) => {
+    const pts = pointsRef.current;
+    const width = chartWidthRef.current;
+    if (!pts || pts.length === 0 || width <= 0) return;
+    const clampedX = Math.max(0, Math.min(width, locationX));
+    const idx = Math.min(
+      pts.length - 1,
+      Math.max(0, Math.round((clampedX / width) * (pts.length - 1)))
+    );
+    if (lastIndexRef.current !== idx) {
+      lastIndexRef.current = idx;
+      safeHaptic('light');
+      setActiveIndex(idx);
+      onChangePriceRef.current(pts[idx].val);
+    }
+  };
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: (evt) => {
+        updateScrubFromX(evt.nativeEvent.locationX);
+      },
+      onPanResponderMove: (evt) => {
+        updateScrubFromX(evt.nativeEvent.locationX);
+      },
+      onPanResponderRelease: () => {
+        lastIndexRef.current = null;
+        setActiveIndex(null);
+        onChangePriceRef.current(null);
+      },
+      onPanResponderTerminate: () => {
+        lastIndexRef.current = null;
+        setActiveIndex(null);
+        onChangePriceRef.current(null);
+      },
+    })
+  ).current;
 
   return (
     <YStack gap={10} marginTop={8} width="100%">
@@ -232,28 +280,11 @@ export function InteractiveChart({
           </View>
         )}
 
-        {/* Interactive Scrubbing Touch Overlay Zones */}
-        <XStack style={StyleSheet.absoluteFill} justifyContent="space-between">
-          {points.map((pt, idx) => (
-            <TouchableOpacity
-              key={`zone-${idx}`}
-              onPressIn={() => {
-                safeHaptic('light');
-                setActiveIndex(idx);
-                onChangePrice(pt.val);
-              }}
-              onPressOut={() => {
-                setActiveIndex(null);
-                onChangePrice(null);
-              }}
-              activeOpacity={1}
-              style={{
-                width: `${100 / Math.max(1, points.length)}%`,
-                height: '100%',
-              }}
-            />
-          ))}
-        </XStack>
+        {/* Continuous Touch & Drag Scrubbing Overlay */}
+        <View
+          style={StyleSheet.absoluteFill}
+          {...panResponder.panHandlers}
+        />
       </View>
 
       {/* High/Low Markers and Timeline Helper */}

@@ -65,13 +65,23 @@ export function CustomAlertProvider() {
       ) {
         setType('error');
       } else if (
+        lowerTitle.includes('alert') || 
+        lowerTitle.includes('warning') || 
+        lowerTitle.includes('reset') ||
+        lowerTitle.includes('cancel') ||
+        lowerMsg.includes('warning') ||
+        lowerMsg.includes('sure') ||
+        lowerMsg.includes('caution')
+      ) {
+        setType('warning');
+      } else if (
         lowerTitle.includes('success') || 
         lowerTitle.includes('updated') ||
         lowerTitle.includes('update') ||
         lowerTitle.includes('logged') || 
         lowerTitle.includes('complete') || 
         lowerTitle.includes('created') ||
-        lowerTitle.includes('set') ||
+        /\bset\b/.test(lowerTitle) ||
         lowerTitle.includes('active') ||
         lowerTitle.includes('saved') ||
         lowerTitle.includes('save') ||
@@ -84,16 +94,6 @@ export function CustomAlertProvider() {
         lowerMsg.includes('successfully')
       ) {
         setType('success');
-      } else if (
-        lowerTitle.includes('alert') || 
-        lowerTitle.includes('warning') || 
-        lowerTitle.includes('reset') ||
-        lowerTitle.includes('cancel') ||
-        lowerMsg.includes('warning') ||
-        lowerMsg.includes('sure') ||
-        lowerMsg.includes('caution')
-      ) {
-        setType('warning');
       } else {
         setType('info');
       }

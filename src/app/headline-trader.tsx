@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { StyleSheet, View, TouchableOpacity, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { YStack, XStack, Text as TamaguiText } from 'tamagui';
@@ -31,29 +31,38 @@ export default function HeadlineTraderScreen() {
   const [score, setScore] = useState(0);
   const [totalProfit, setTotalProfit] = useState(0);
   const [currentStreak, setCurrentStreak] = useState(0);
+  const [peakStreak, setPeakStreak] = useState(0);
   const [showRulesModal, setShowRulesModal] = useState(false);
 
   useEffect(() => {
     startNewGame();
   }, []);
 
+  const swipeLockRef = useRef(false);
+
   const startNewGame = () => {
+    swipeLockRef.current = false;
     setDeck(getRandomHeadlineRound(ROUND_SIZE));
     setCurrentIndex(0);
     setScore(0);
     setTotalProfit(0);
     setCurrentStreak(0);
+    setPeakStreak(0);
     setGameState('playing');
   };
 
   const handleUserSwipe = (action: 'BUY' | 'SELL') => {
+    // Synchronous guard prevents quick-tap buttons during a card's 250ms fly-off from scoring twice
+    if (swipeLockRef.current || gameState !== 'playing') return;
     const currentCard = deck[currentIndex];
     if (!currentCard) return;
+    swipeLockRef.current = true;
 
     setLastUserAction(action);
     const isCorrect = action === currentCard.correctAction;
     const newStreak = isCorrect ? currentStreak + 1 : 0;
     setCurrentStreak(newStreak);
+    setPeakStreak((prev) => Math.max(prev, newStreak));
 
     const multiplier = newStreak >= 3 ? 2 : newStreak === 2 ? 1.5 : 1;
     const baseProfit = Math.round(currentCard.virtualBaseBet * (Math.abs(currentCard.actualImpact) / 100));
@@ -74,20 +83,21 @@ export default function HeadlineTraderScreen() {
       // Game Round Finished with combo bonuses
       const baseXP = score * 30;
       const perfectBonus = score === ROUND_SIZE ? 60 : 0;
-      const streakBonus = currentStreak >= 3 ? 40 : 0;
+      const streakBonus = peakStreak >= 3 ? 40 : 0;
       const xpEarned = baseXP + perfectBonus + streakBonus;
 
       store.creditGameReward(xpEarned, Math.max(0, totalProfit));
       if (score === ROUND_SIZE) {
         store.unlockAchievement('alpha_guru');
       }
-      if (currentStreak >= 3) {
+      if (peakStreak >= 3) {
         store.unlockAchievement('streak_champion');
       }
 
       soundFX.playRoundComplete();
       setGameState('summary');
     } else {
+      swipeLockRef.current = false;
       setCurrentIndex((i) => i + 1);
       setGameState('playing');
     }
@@ -153,6 +163,7 @@ export default function HeadlineTraderScreen() {
           {gameState === 'playing' && currentCard && (
             <YStack alignItems="center" justifyContent="center" gap={18} flex={1}>
               <HeadlineCard
+                key={currentCard.id}
                 headline={currentCard}
                 onSwipe={handleUserSwipe}
                 isCurrent={true}
@@ -212,7 +223,7 @@ export default function HeadlineTraderScreen() {
                 score={score}
                 totalQuestions={ROUND_SIZE}
                 totalProfit={totalProfit}
-                xpEarned={score * 30 + (score === ROUND_SIZE ? 60 : 0) + (currentStreak >= 3 ? 40 : 0)}
+                xpEarned={score * 30 + (score === ROUND_SIZE ? 60 : 0) + (peakStreak >= 3 ? 40 : 0)}
                 onPlayAgain={startNewGame}
               />
             </View>

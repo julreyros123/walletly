@@ -8,12 +8,18 @@ import { getGoogleSigninModule } from '@/utils/googleSignin';
 import {
   useGamificationStore,
   setActiveGamificationUser,
+  getUserStorageKey,
   flushCloudSnapshot,
   cancelCloudSnapshot,
   flushPersistState,
 } from '@/store/gamificationStore';
 import { syncQueue } from '@/utils/syncQueue';
-import { saveLocalAppState, loadLocalAppState, deleteLocalAppState } from '@/db/localRepository';
+import {
+  clearLocalUserData,
+  saveLocalAppState,
+  loadLocalAppState,
+  deleteLocalAppState,
+} from '@/db/localRepository';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -194,13 +200,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const result = await WebBrowser.openAuthSessionAsync(data.url, redirectUrl);
       if (result.type === 'success' && result.url) {
         const url = result.url;
-        let params: Record<string, string> = {};
-        if (url.includes('#')) {
-          const fragment = url.split('#')[1];
-          params = Object.fromEntries(new URLSearchParams(fragment));
-        } else if (url.includes('?')) {
-          const query = url.split('?')[1];
-          params = Object.fromEntries(new URLSearchParams(query));
+        const params: Record<string, string> = {};
+        const hashIdx = url.indexOf('#');
+        const beforeHash = hashIdx >= 0 ? url.slice(0, hashIdx) : url;
+        const queryIdx = beforeHash.indexOf('?');
+        if (queryIdx >= 0) {
+          Object.assign(params, Object.fromEntries(new URLSearchParams(beforeHash.slice(queryIdx + 1))));
+        }
+        if (hashIdx >= 0) {
+          Object.assign(params, Object.fromEntries(new URLSearchParams(url.slice(hashIdx + 1))));
         }
 
         const rawCode = params.code ? params.code.split('#')[0] : undefined;
@@ -244,13 +252,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const result = await WebBrowser.openAuthSessionAsync(data.url, redirectUrl);
       if (result.type === 'success' && result.url) {
         const url = result.url;
-        let params: Record<string, string> = {};
-        if (url.includes('#')) {
-          const fragment = url.split('#')[1];
-          params = Object.fromEntries(new URLSearchParams(fragment));
-        } else if (url.includes('?')) {
-          const query = url.split('?')[1];
-          params = Object.fromEntries(new URLSearchParams(query));
+        const params: Record<string, string> = {};
+        const hashIdx = url.indexOf('#');
+        const beforeHash = hashIdx >= 0 ? url.slice(0, hashIdx) : url;
+        const queryIdx = beforeHash.indexOf('?');
+        if (queryIdx >= 0) {
+          Object.assign(params, Object.fromEntries(new URLSearchParams(beforeHash.slice(queryIdx + 1))));
+        }
+        if (hashIdx >= 0) {
+          Object.assign(params, Object.fromEntries(new URLSearchParams(url.slice(hashIdx + 1))));
         }
 
         const rawCode = params.code ? params.code.split('#')[0] : undefined;
@@ -290,7 +300,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     };
     await storage.setItem(AUTH_TOKEN_KEY, guestToken);
     await storage.setItem(USER_KEY, JSON.stringify(mockUser));
-    await saveLocalAppState(AUTH_TOKEN_KEY, guestToken);
     await saveLocalAppState(USER_KEY, JSON.stringify(mockUser));
 
     setActiveGamificationUser('guest');
@@ -374,7 +383,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
 
     if (currentUser && currentUser.id !== 'guest') {
-      await storage.deleteItem(`cbudget_gamification_state_${currentUser.id}`);
+      const userStorageKey = getUserStorageKey(currentUser.id);
+      await storage.deleteItem(userStorageKey);
+      await deleteLocalAppState(userStorageKey);
+      await clearLocalUserData(currentUser.id);
+
       // Call the database RPC function to delete the auth user (which cascades to profiles)
       const { error } = await supabase.rpc('delete_user');
       if (error) {
@@ -386,12 +399,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       } else {
         await supabase.auth.signOut();
       }
+    } else {
+      const guestKey = getUserStorageKey('guest');
+      await storage.deleteItem(guestKey);
+      await deleteLocalAppState(guestKey);
+      await clearLocalUserData('guest');
     }
 
-    setActiveGamificationUser(null);
     useGamificationStore.getState().resetAllData(0);
+    await flushPersistState();
+    setActiveGamificationUser('guest');
     set({ token: null, user: null, isAuthenticated: false });
-    useGamificationStore.getState().hydrate('guest');
+    await useGamificationStore.getState().hydrate('guest');
   },
 
   hydrate: async () => {
@@ -401,7 +420,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       let userStr = await storage.getItem(USER_KEY);
 
       if (!storedToken) {
+        // One-time legacy migration: read from SQLite if an older build stored it there, then scrub plaintext SQLite copy
         storedToken = await loadLocalAppState(AUTH_TOKEN_KEY);
+        if (storedToken) {
+          storage.setItem(AUTH_TOKEN_KEY, storedToken).catch((err) => {
+            console.warn('[Auth] Failed migrating legacy token to SecureStore:', err);
+          });
+          deleteLocalAppState(AUTH_TOKEN_KEY).catch((err) => {
+            console.warn('[Auth] Failed scrubbing legacy plaintext token from SQLite:', err);
+          });
+        }
       }
       if (!userStr) {
         userStr = await loadLocalAppState(USER_KEY);
@@ -417,10 +445,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
 
       if (storedToken && restoredUser) {
-        // Ensure all persistence tiers are aligned
+        // Keep auth token strictly in hardware-backed SecureStore; never mirror JWT to plaintext SQLite
         storage.setItem(AUTH_TOKEN_KEY, storedToken).catch(() => {});
         storage.setItem(USER_KEY, JSON.stringify(restoredUser)).catch(() => {});
-        saveLocalAppState(AUTH_TOKEN_KEY, storedToken).catch(() => {});
         saveLocalAppState(USER_KEY, JSON.stringify(restoredUser)).catch(() => {});
 
         const isGuest = isGuestToken(storedToken) || restoredUser.id === 'guest';
@@ -444,7 +471,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         const validGuestToken = storedToken as string;
         storage.setItem(AUTH_TOKEN_KEY, validGuestToken).catch(() => {});
         storage.setItem(USER_KEY, JSON.stringify(guestUser)).catch(() => {});
-        saveLocalAppState(AUTH_TOKEN_KEY, validGuestToken).catch(() => {});
         saveLocalAppState(USER_KEY, JSON.stringify(guestUser)).catch(() => {});
 
         setActiveGamificationUser('guest');
@@ -501,11 +527,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             isOnboarded: Boolean(meta.is_onboarded),
           };
 
-          // Persist user and token to hardware storage and SQLite so APK upgrades and app relaunches
-          // never lose authentication or encounter blank guest race conditions.
+          // Persist JWT strictly in SecureStore (never plaintext SQLite); cache non-sensitive profile metadata in SQLite
           await storage.setItem(AUTH_TOKEN_KEY, session.access_token);
           await storage.setItem(USER_KEY, JSON.stringify(initialUser));
-          await saveLocalAppState(AUTH_TOKEN_KEY, session.access_token);
           await saveLocalAppState(USER_KEY, JSON.stringify(initialUser));
 
           setActiveGamificationUser(session.user.id);

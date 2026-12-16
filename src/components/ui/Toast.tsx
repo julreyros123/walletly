@@ -10,7 +10,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { PhosphorIcon } from '@/components/ui/PhosphorIcon';
 import type { PhosphorIconName } from '@/components/ui/PhosphorIcon';
-import * as Haptics from 'expo-haptics';
+import { safeHaptic } from '@/utils/haptics';
 import { useToastStore, ToastType } from '@/store/toastStore';
 import { Fonts } from '@/constants/theme';
 
@@ -47,16 +47,12 @@ export function ToastProvider() {
 
   useEffect(() => {
     if (currentToast) {
-      try {
-        if (currentToast.type === 'success') {
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        } else if (currentToast.type === 'error') {
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        } else {
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        }
-      } catch (error) {
-        console.warn('Toast haptics error:', error);
+      if (currentToast.type === 'success') {
+        safeHaptic('success');
+      } else if (currentToast.type === 'error') {
+        safeHaptic('error');
+      } else {
+        safeHaptic('light');
       }
 
       translateY.value = withSpring(0, { damping: 14, stiffness: 220 });

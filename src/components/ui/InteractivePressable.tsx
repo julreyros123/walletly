@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleProp, ViewStyle, GestureResponderEvent, AccessibilityRole } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withSpring, useReducedMotion } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
+import { safeHaptic } from '@/utils/haptics';
 
 export interface InteractivePressableProps {
   children: React.ReactNode;
@@ -45,11 +46,13 @@ export function InteractivePressable({
   const handlePressIn = () => {
     if (disabled) return;
     if (hapticStyle !== 'none') {
-      try {
-        Haptics.impactAsync(hapticStyle).catch(() => {});
-      } catch (error) {
-        // Silently ignore haptic failures on unsupported platforms
-      }
+      const mappedStyle =
+        hapticStyle === Haptics.ImpactFeedbackStyle.Heavy
+          ? 'heavy'
+          : hapticStyle === Haptics.ImpactFeedbackStyle.Medium
+          ? 'medium'
+          : 'light';
+      safeHaptic(mappedStyle);
     }
     if (!reduceMotion) {
       scale.value = withSpring(scaleTo, {

@@ -28,31 +28,51 @@ export default function CryptoRocketScreen() {
   const [xpWon, setXpWon] = useState(0);
   const [showRulesModal, setShowRulesModal] = useState(false);
 
-  // Animations
+  // Animations & synchronous flight guards
   const rocketHover = useRef(new Animated.Value(0)).current;
   const flameFlicker = useRef(new Animated.Value(1)).current;
   const shakeAnim = useRef(new Animated.Value(0)).current;
   const starsScroll = useRef(new Animated.Value(0)).current;
-  const timerRef = useRef<any>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const isFlyingRef = useRef(false);
+  const multiplierRef = useRef(1.0);
+  const flightAnimsRef = useRef<Animated.CompositeAnimation[]>([]);
+
+  const stopFlightLoops = () => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    flightAnimsRef.current.forEach((anim) => anim.stop());
+    flightAnimsRef.current = [];
+  };
 
   // Idle hover animation
   useEffect(() => {
-    Animated.loop(
+    const hoverLoop = Animated.loop(
       Animated.sequence([
         Animated.timing(rocketHover, { toValue: -8, duration: 1000, useNativeDriver: true }),
         Animated.timing(rocketHover, { toValue: 0, duration: 1000, useNativeDriver: true }),
       ])
-    ).start();
+    );
+    hoverLoop.start();
 
     return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
+      hoverLoop.stop();
+      stopFlightLoops();
+      isFlyingRef.current = false;
     };
-  }, []);
+  }, [rocketHover]);
 
   const startFlight = () => {
+    // Synchronous guard prevents double-tap launch deducting 2x bet & leaking intervals
+    if (isFlyingRef.current || gameState === 'flying') return;
+    isFlyingRef.current = true;
+
     // Check and deduct bet from simulated virtual balance
     const betSuccess = store.deductBet(betAmount);
     if (!betSuccess) {
+      isFlyingRef.current = false;
       Alert.alert(
         'Insufficient Balance',
         `You need at least ₱${betAmount.toLocaleString()} in your simulation balance to launch the rocket.`
@@ -60,6 +80,7 @@ export default function CryptoRocketScreen() {
       return;
     }
 
+    stopFlightLoops();
     safeHaptic('heavy');
     soundFX.playSwipe();
 
@@ -72,35 +93,39 @@ export default function CryptoRocketScreen() {
       : Number((4.5 + Math.random() * 5.0).toFixed(2)); // 4.5x - 9.5x (Moon shot!)
 
     setCrashPoint(randomCrash);
+    multiplierRef.current = 1.0;
     setMultiplier(1.0);
     setGameState('flying');
 
     // Continuous star scrolling for speed sensation
     starsScroll.setValue(0);
-    Animated.loop(
+    const starsLoop = Animated.loop(
       Animated.timing(starsScroll, {
         toValue: 200,
         duration: 800,
         easing: Easing.linear,
         useNativeDriver: true,
       })
-    ).start();
+    );
 
     // Flame flicker animation
-    Animated.loop(
+    const flameLoop = Animated.loop(
       Animated.sequence([
         Animated.timing(flameFlicker, { toValue: 1.4, duration: 120, useNativeDriver: true }),
         Animated.timing(flameFlicker, { toValue: 0.9, duration: 120, useNativeDriver: true }),
       ])
-    ).start();
+    );
 
     // Rocket intensity shake
-    Animated.loop(
+    const shakeLoop = Animated.loop(
       Animated.sequence([
         Animated.timing(shakeAnim, { toValue: 2, duration: 50, useNativeDriver: true }),
         Animated.timing(shakeAnim, { toValue: -2, duration: 50, useNativeDriver: true }),
       ])
-    ).start();
+    );
+
+    flightAnimsRef.current = [starsLoop, flameLoop, shakeLoop];
+    flightAnimsRef.current.forEach((anim) => anim.start());
 
     let currentMult = 1.0;
     const intervalTime = 55;
@@ -110,12 +135,15 @@ export default function CryptoRocketScreen() {
 
       if (currentMult >= randomCrash) {
         // CRASH EVENT
-        clearInterval(timerRef.current);
+        isFlyingRef.current = false;
+        stopFlightLoops();
+        multiplierRef.current = randomCrash;
         setMultiplier(randomCrash);
         setGameState('crashed');
         soundFX.playWrong();
         safeHaptic('error');
       } else {
+        multiplierRef.current = currentMult;
         setMultiplier(currentMult);
         safeHaptic('light');
       }
@@ -123,11 +151,14 @@ export default function CryptoRocketScreen() {
   };
 
   const handleCashOut = () => {
-    if (gameState !== 'flying') return;
+    // Synchronous guard prevents rapid double-tap from crediting 2x payout & XP
+    if (!isFlyingRef.current || gameState !== 'flying') return;
+    isFlyingRef.current = false;
 
-    clearInterval(timerRef.current);
-    const winProfit = Math.round(betAmount * (multiplier - 1));
-    const earnedXP = Math.round(multiplier * 35);
+    stopFlightLoops();
+    const liveMult = multiplierRef.current;
+    const winProfit = Math.round(betAmount * (liveMult - 1));
+    const earnedXP = Math.round(liveMult * 35);
     const totalPayout = betAmount + winProfit;
 
     setProfit(winProfit);
@@ -135,10 +166,10 @@ export default function CryptoRocketScreen() {
     setGameState('cashed_out');
 
     store.creditGameReward(earnedXP, totalPayout);
-    if (multiplier >= 3.0) {
+    if (liveMult >= 3.0) {
       store.unlockAchievement('moon_shot_master');
     }
-    if (multiplier >= 2.0) {
+    if (liveMult >= 2.0) {
       store.unlockAchievement('streak_champion');
     }
 
@@ -147,6 +178,9 @@ export default function CryptoRocketScreen() {
   };
 
   const resetGame = () => {
+    stopFlightLoops();
+    isFlyingRef.current = false;
+    multiplierRef.current = 1.0;
     safeHaptic('light');
     setGameState('idle');
     setMultiplier(1.0);

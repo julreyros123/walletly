@@ -30,7 +30,7 @@ export async function sendGuardianReport(emailOverride?: string): Promise<Guardi
   const healthScore = gamification.getFinancialHealthScore ? gamification.getFinancialHealthScore() : 85;
   const streakDays = gamification.streakDays || 0;
   const unlockedCount = gamification.achievements
-    ? gamification.achievements.filter((a: any) => a.unlocked).length
+    ? gamification.achievements.filter((a) => Boolean(a.unlockedAt)).length
     : 0;
   const studentName = auth.user?.name || auth.user?.email?.split('@')[0] || 'Your Student';
 

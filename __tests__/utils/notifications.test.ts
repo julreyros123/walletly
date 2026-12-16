@@ -119,7 +119,7 @@ describe('notifications utils', () => {
             title: 'Budget Alert',
             body: 'You are close to your limit',
           }),
-          trigger: null,
+          trigger: { channelId: NOTIFICATION_CHANNELS.DEFAULT },
         })
       );
     });

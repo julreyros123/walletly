@@ -5,7 +5,16 @@ import { YStack, XStack, Text as TamaguiText, Button, Progress, View } from 'tam
 const Text = (props: any) => <TamaguiText {...props} />;
 import { useTheme } from '@/hooks/use-theme';
 import { PhosphorIcon, PhosphorIconName } from '@/components/ui/PhosphorIcon';
-import { useGamificationStore, getCycleMetrics, advanceRecurringDate } from '@/store/gamificationStore';
+import {
+  useGamificationStore,
+  getCycleMetrics,
+  advanceRecurringDate,
+  getLocalDateString,
+  parseExpenseDate,
+  isTodayDate,
+  isThisWeekDate,
+  isThisMonthDate,
+} from '@/store/gamificationStore';
 import type { Expense, SavingsGoal } from '@/store/gamificationStore';
 import { useMarketStore } from '@/store/marketStore';
 import { DecisionSupportCard } from '@/features/dashboard/components/DecisionSupportCard';
@@ -170,9 +179,9 @@ export default function BudgetScreen() {
   // Accounts Balance expansion
   const [isAccountsExpanded, setIsAccountsExpanded] = useState(false);
 
-  // Derived calculations
+  // Derived calculations (always local calendar date to match store schedules)
   const todayStr = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  const todayISO = new Date().toISOString().split('T')[0];
+  const todayISO = getLocalDateString();
 
   // Dynamic budget metrics based on current cycle (daily, weekly, or monthly)
   const cycleMetrics = useMemo(
@@ -186,14 +195,17 @@ export default function BudgetScreen() {
   const spendRatio = effectiveBudget > 0 ? Math.min(1, effectiveSpent / effectiveBudget) : 0;
   const spendPercentage = Math.round(spendRatio * 100);
 
-  // Spending Analytics Breakdown for Donut/Pie Chart
+  // Spending Analytics Breakdown for Donut/Pie Chart (matches active cycleMetrics period)
   const categoryAnalytics = useMemo(() => {
     const relevantExpenses = store.loggedExpenses.filter((e) => {
       if (e.type === 'income') return false;
       if (currentCycle === 'daily') {
-        return e.date === todayStr || e.date === todayISO;
+        return isTodayDate(e.date);
       }
-      return true;
+      if (currentCycle === 'weekly') {
+        return isThisWeekDate(e.date);
+      }
+      return isThisMonthDate(e.date);
     });
 
     const categoryMap: Record<string, number> = {};
@@ -217,7 +229,7 @@ export default function BudgetScreen() {
       total,
       slices,
     };
-  }, [store.loggedExpenses, currentCycle, todayStr, todayISO]);
+  }, [store.loggedExpenses, currentCycle]);
 
   // 7-Day Spending Analytics Breakdown for Weekly Bar Chart
   const weeklyAnalytics = useMemo(() => {
@@ -227,13 +239,17 @@ export default function BudgetScreen() {
     for (let i = 6; i >= 0; i--) {
       const d = new Date();
       d.setDate(now.getDate() - i);
-      const iso = d.toISOString().split('T')[0];
+      const iso = getLocalDateString(d);
       const str = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
       const dayName = d.toLocaleDateString('en-US', { weekday: 'short' });
       const isToday = i === 0;
 
       const daySpent = store.loggedExpenses
-        .filter((e) => e.type !== 'income' && (e.date === iso || e.date === str))
+        .filter((e) => {
+          if (e.type === 'income') return false;
+          const expISO = getLocalDateString(parseExpenseDate(e.date));
+          return expISO === iso || e.date === iso || e.date === str;
+        })
         .reduce((sum, e) => sum + e.amount, 0);
 
       days.push({
@@ -268,17 +284,14 @@ export default function BudgetScreen() {
 
   const handlePrevMonth = () => {
     safeHaptic('light');
-    const newD = new Date(selectedDate);
-    newD.setMonth(newD.getMonth() - 1);
-    setSelectedDate(newD);
+    // Always anchor on day 1 so stepping from the 31st never skips February or 30-day months
+    setSelectedDate(new Date(selectedDate.getFullYear(), selectedDate.getMonth() - 1, 1));
     setActiveSelectedDay(null);
   };
 
   const handleNextMonth = () => {
     safeHaptic('light');
-    const newD = new Date(selectedDate);
-    newD.setMonth(newD.getMonth() + 1);
-    setSelectedDate(newD);
+    setSelectedDate(new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 1));
     setActiveSelectedDay(null);
   };
 
@@ -287,6 +300,9 @@ export default function BudgetScreen() {
     const year = selectedDate.getFullYear();
     const month = selectedDate.getMonth();
     const daysCount = new Date(year, month + 1, 0).getDate();
+    const expenseDatesSet = new Set(
+      store.loggedExpenses.map((e) => getLocalDateString(parseExpenseDate(e.date)))
+    );
     const daysArr: { dateStr: string; dayNum: number; dayName: string; hasPurchases: boolean }[] = [];
 
     for (let d = 1; d <= daysCount; d++) {
@@ -296,27 +312,27 @@ export default function BudgetScreen() {
       const dd = String(d).padStart(2, '0');
       const dateStr = `${yyyy}-${mm}-${dd}`;
       const dayName = dateObj.toLocaleDateString('en-US', { weekday: 'short' });
-
-      // Check if there are expenses on this date
-      const shortStr = dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-      const hasPurchases = store.loggedExpenses.some((e) => e.date === dateStr || e.date === shortStr);
+      const hasPurchases = expenseDatesSet.has(dateStr);
 
       daysArr.push({ dateStr, dayNum: d, dayName, hasPurchases });
     }
     return daysArr;
   }, [selectedDate, store.loggedExpenses]);
 
-  // Group transactions by date
+  // Group transactions by canonical local YYYY-MM-DD date within the selected month/day
   const groupedTransactions = useMemo(() => {
-    const groups: { dateLabel: string; dateSub: string; expenses: Expense[]; total: number }[] = [];
+    const groups: { dateKey: string; dateLabel: string; dateSub: string; expenses: Expense[]; total: number }[] = [];
+    const targetYear = selectedDate.getFullYear();
+    const targetMonth = selectedDate.getMonth();
 
-    // Filter by category or activeSelectedDay
-    let filtered = [...store.loggedExpenses];
-    if (activeSelectedDay) {
-      const targetObj = new Date(activeSelectedDay);
-      const shortStr = targetObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-      filtered = filtered.filter((e) => e.date === activeSelectedDay || e.date === shortStr);
-    }
+    let filtered = store.loggedExpenses.filter((e) => {
+      const parsed = parseExpenseDate(e.date);
+      const expISO = getLocalDateString(parsed);
+      if (activeSelectedDay) {
+        return expISO === activeSelectedDay;
+      }
+      return parsed.getFullYear() === targetYear && parsed.getMonth() === targetMonth;
+    });
 
     // Filter by activity type
     if (activityFilter === 'expenses') {
@@ -336,28 +352,22 @@ export default function BudgetScreen() {
       );
     }
 
-    // Sort by id / date descending
-    filtered.reverse();
+    // Sort descending by local calendar date
+    filtered.sort((a, b) => {
+      const isoA = getLocalDateString(parseExpenseDate(a.date));
+      const isoB = getLocalDateString(parseExpenseDate(b.date));
+      return isoB.localeCompare(isoA);
+    });
 
     filtered.forEach((exp) => {
-      const dateKey = exp.date || 'Today';
-      let existing = groups.find((g) => g.dateLabel === dateKey || g.dateSub === dateKey);
+      const parsed = parseExpenseDate(exp.date);
+      const dateKey = getLocalDateString(parsed);
+      let existing = groups.find((g) => g.dateKey === dateKey);
 
       if (!existing) {
-        // Parse date for clean header like "Tuesday, Jun 10"
-        let label = 'Tuesday';
-        let sub = exp.date;
-        try {
-          const parsed = new Date(exp.date);
-          if (!isNaN(parsed.getTime())) {
-            label = parsed.toLocaleDateString('en-US', { weekday: 'long' });
-            sub = parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-          } else {
-            label = exp.date;
-          }
-        } catch (e) {}
-
-        existing = { dateLabel: label, dateSub: sub, expenses: [], total: 0 };
+        const label = parsed.toLocaleDateString('en-US', { weekday: 'long' });
+        const sub = parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        existing = { dateKey, dateLabel: label, dateSub: sub, expenses: [], total: 0 };
         groups.push(existing);
       }
 
@@ -366,7 +376,7 @@ export default function BudgetScreen() {
     });
 
     return groups;
-  }, [store.loggedExpenses, activeSelectedDay, activityFilter, transactionSearchQuery]);
+  }, [store.loggedExpenses, selectedDate, activeSelectedDay, activityFilter, transactionSearchQuery]);
 
   // Filtered categories (live search query + status dropdown)
   const filteredCategories = useMemo(() => {
@@ -385,7 +395,14 @@ export default function BudgetScreen() {
       if (categoryFilter === 'inbudget') return ratio < 0.8;
       return true;
     });
-  }, [store.selectedCategories, store.loggedExpenses, store.categoryLimits, categoryFilter, categorySearchQuery]);
+  }, [
+    store.selectedCategories,
+    store.loggedExpenses,
+    store.categoryLimits,
+    store.totalBudget,
+    categoryFilter,
+    categorySearchQuery,
+  ]);
 
   // Handlers
   const handleLogExpense = () => {
@@ -1670,7 +1687,13 @@ export default function BudgetScreen() {
                       >
                         {categorySearchQuery.trim()
                           ? `No categories matching "${categorySearchQuery}"`
-                          : `No categories currently matching the "${categoryFilter === 'overspent' ? 'Overspent' : 'In budget'}" filter.`}
+                          : `No categories currently matching the "${
+                              categoryFilter === 'overspent'
+                                ? 'Overspent'
+                                : categoryFilter === 'warning'
+                                ? 'Near Limit'
+                                : 'In budget'
+                            }" filter.`}
                       </Text>
                       <TouchableOpacity
                         onPress={() => {
@@ -2264,7 +2287,7 @@ export default function BudgetScreen() {
                   <PhosphorIcon name="Receipt" size={18} color="#10B981" weight="bold" />
                 </View>
                 <Text color={isDark ? '#FFFFFF' : '#0F172A'} fontSize={16} fontFamily={Fonts.bold}>
-                  Log Expense
+                  {transactionType === 'income' ? 'Log Income' : 'Log Expense'}
                 </Text>
               </XStack>
               <TouchableOpacity onPress={() => setShowExpenseForm(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
@@ -2273,6 +2296,44 @@ export default function BudgetScreen() {
             </XStack>
 
             <ScrollView contentContainerStyle={{ gap: 14, paddingTop: 14 }} showsVerticalScrollIndicator={false}>
+              {/* Transaction Type Switch: Expense vs Income */}
+              <XStack gap={8}>
+                {(['expense', 'income'] as const).map((txKind) => {
+                  const active = transactionType === txKind;
+                  const activeBg = txKind === 'income' ? '#10B981' : '#EF4444';
+                  return (
+                    <TouchableOpacity
+                      key={txKind}
+                      onPress={() => {
+                        safeHaptic('light');
+                        setTransactionType(txKind);
+                      }}
+                      activeOpacity={0.8}
+                      style={{
+                        flex: 1,
+                        paddingVertical: 9,
+                        borderRadius: 12,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        backgroundColor: active ? activeBg : isDark ? '#0F172A' : '#F8FAFC',
+                        borderWidth: 1,
+                        borderColor: active ? activeBg : isDark ? '#334155' : '#E2E8F0',
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color: active ? '#FFFFFF' : isDark ? '#94A3B8' : '#475569',
+                          fontFamily: Fonts.bold,
+                          fontSize: 12.5,
+                        }}
+                      >
+                        {txKind === 'income' ? '+ Income / Allowance' : '- Expense'}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </XStack>
+
               {/* Streamlined Category Selector: Horizontal Chip Strip */}
               <YStack gap={8}>
                 <XStack justifyContent="space-between" alignItems="center">
@@ -2619,9 +2680,9 @@ export default function BudgetScreen() {
             if (!selectedCategoryBreakdown) return null;
             const cat = selectedCategoryBreakdown;
             const catColor = CATEGORY_COLORS[cat] || '#64748B';
-            const spentInCat = store.loggedExpenses.filter((e) => e.category === cat).reduce((sum, e) => sum + e.amount, 0);
+            const catExpenses = store.loggedExpenses.filter((e) => e.type !== 'income' && e.category === cat);
+            const spentInCat = catExpenses.reduce((sum, e) => sum + e.amount, 0);
             const limitInCat = store.categoryLimits?.[cat] || store.totalBudget / (store.selectedCategories.length || 1);
-            const catExpenses = store.loggedExpenses.filter((e) => e.category === cat);
 
             return (
               <View style={[styles.modalCard, { backgroundColor: isDark ? '#1E293B' : '#FFFFFF', borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : '#E2E8F0' }]}>

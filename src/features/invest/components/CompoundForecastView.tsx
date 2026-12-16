@@ -113,13 +113,13 @@ export function CompoundForecastView({
 
   // Standard Financial Milestone Calculation
   const milestoneLabel = useMemo(() => {
-    if (futureValue >= 1000000) return 'Financial Independence Milestone (₱1M+)';
-    if (futureValue >= 500000) return 'Long-Term Wealth Foundation (₱500k+)';
-    if (futureValue >= 200000) return 'Major Capital Milestone (₱200k+)';
-    if (futureValue >= 100000) return 'First ₱100k Portfolio Milestone';
-    if (futureValue >= 50000) return 'Solid Investment Reserve (₱50k+)';
+    if (futureValue >= 1000000) return `Financial Independence Milestone (${currencySymbol}1M+)`;
+    if (futureValue >= 500000) return `Long-Term Wealth Foundation (${currencySymbol}500k+)`;
+    if (futureValue >= 200000) return `Major Capital Milestone (${currencySymbol}200k+)`;
+    if (futureValue >= 100000) return `First ${currencySymbol}100k Portfolio Milestone`;
+    if (futureValue >= 50000) return `Solid Investment Reserve (${currencySymbol}50k+)`;
     return 'Starter Emergency Buffer';
-  }, [futureValue]);
+  }, [futureValue, currencySymbol]);
 
   return (
     <YStack gap={14} marginBottom={24}>

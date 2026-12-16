@@ -30,7 +30,7 @@ describe('storage utils', () => {
   });
 
   describe('sensitive keys (SecureStore)', () => {
-    test('setItem sensitive key stores in SecureStore and AsyncStorage backup', async () => {
+    test('setItem sensitive key stores ONLY in SecureStore and never mirrors plaintext to AsyncStorage', async () => {
       const sensitiveKey = 'cbudget_auth_token';
       await storage.setItem(sensitiveKey, 'secret-jwt-token');
 
@@ -38,9 +38,9 @@ describe('storage utils', () => {
         'cbudget_auth_token',
         'secret-jwt-token'
       );
-      expect(AsyncStorage.setItem).toHaveBeenCalledWith(
+      expect(AsyncStorage.setItem).not.toHaveBeenCalledWith(
         sensitiveKey,
-        'secret-jwt-token'
+        expect.anything()
       );
     });
 
