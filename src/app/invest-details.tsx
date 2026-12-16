@@ -177,29 +177,61 @@ export default function InvestDetailsScreen() {
     numericInput,
   ]);
 
-  // Percentage preset calculations for quick allocations (accounts for buy spread & floors to avoid rounding failures)
+  // Percentage preset calculations for quick allocations (accounts for buy spread & live price drift)
   const handleQuickPercent = (pct: number) => {
     safeHaptic('light');
     if (!Number.isFinite(asset.price) || asset.price <= 0) {
       return;
     }
-    if (allocationType === 'buy') {
-      const maxBuyableCash = store.virtualBalance / (1 + TRADE_SPREAD_PCT);
-      const targetCash = Math.floor(maxBuyableCash * pct * 100) / 100;
-      if (tradeMode === 'pesos') {
-        setUnitsAmount(formatNumberMask(targetCash.toFixed(2)));
+
+    if (pct >= 1) {
+      if (allocationType === 'buy' && store.virtualBalance <= 0) {
+        setIsMaxOrder(false);
+        setUnitsAmount('');
+        return;
+      }
+      if (allocationType === 'sell' && ownedUnits <= 0) {
+        setIsMaxOrder(false);
+        setUnitsAmount('');
+        return;
+      }
+      setIsMaxOrder(true);
+      if (allocationType === 'buy') {
+        if (tradeMode === 'pesos') {
+          setUnitsAmount(formatNumberMask(store.virtualBalance.toFixed(2)));
+        } else {
+          const maxShares = effectiveBuyUnitPrice > 0 ? store.virtualBalance / effectiveBuyUnitPrice : 0;
+          setUnitsAmount(maxShares.toFixed(4));
+        }
       } else {
-        const targetUnits = Math.floor((targetCash / asset.price) * 10000) / 10000;
+        if (tradeMode === 'pesos') {
+          setUnitsAmount(formatNumberMask((ownedUnits * asset.price).toFixed(2)));
+        } else {
+          setUnitsAmount(Number(ownedUnits.toFixed(6)).toString());
+        }
+      }
+      return;
+    }
+
+    setIsMaxOrder(false);
+    if (allocationType === 'buy') {
+      const targetSpend = Math.floor(store.virtualBalance * pct * 100) / 100;
+      if (tradeMode === 'pesos') {
+        setUnitsAmount(formatNumberMask(targetSpend.toFixed(2)));
+      } else {
+        const targetUnits =
+          effectiveBuyUnitPrice > 0
+            ? Math.floor((targetSpend / effectiveBuyUnitPrice) * 10000) / 10000
+            : 0;
         setUnitsAmount(targetUnits.toFixed(4));
       }
     } else {
-      const maxUnits = ownedUnits;
-      const targetUnits = pct >= 1 ? maxUnits : maxUnits * pct;
+      const targetUnits = ownedUnits * pct;
       if (tradeMode === 'pesos') {
         const targetCash = Math.floor(targetUnits * asset.price * 100) / 100;
         setUnitsAmount(formatNumberMask(targetCash.toFixed(2)));
       } else {
-        const flooredUnits = pct >= 1 ? maxUnits : Math.floor(targetUnits * 10000) / 10000;
+        const flooredUnits = Math.floor(targetUnits * 10000) / 10000;
         setUnitsAmount(flooredUnits.toFixed(4));
       }
     }
@@ -212,22 +244,55 @@ export default function InvestDetailsScreen() {
       return;
     }
 
-    const inputVal = parseMaskedNumber(unitsAmount);
+    const inputVal = parseMaskedNumber(displayedUnitsAmount);
     if (!isMaxOrder && (isNaN(inputVal) || inputVal <= 0)) {
       Alert.alert('Invalid Amount', 'Please enter a valid amount.');
       return;
     }
 
-    const qty = tradeMode === 'shares' ? inputVal : inputVal / asset.price;
-    const baseCost = qty * asset.price;
-
     if (allocationType === 'buy') {
-      const effectiveCost = baseCost * (1 + TRADE_SPREAD_PCT);
-      if (effectiveCost > store.virtualBalance + 0.001) {
+      if (store.virtualBalance <= 0.001) {
         Alert.alert(
           'Insufficient Cash',
-          `Including the 0.25% spread, this order requires ${currencySymbol}${effectiveCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} but you only have ${currencySymbol}${store.virtualBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} in simulation cash.`
+          'You have no available virtual cash. Tap "Set Sim Cash" on your portfolio to add virtual funds.'
         );
+        return;
+      }
+
+      let qty = 0;
+      let effectiveCost = 0;
+
+      if (isMaxOrder) {
+        effectiveCost = store.virtualBalance;
+        qty = effectiveBuyUnitPrice > 0 ? store.virtualBalance / effectiveBuyUnitPrice : 0;
+      } else if (tradeMode === 'pesos') {
+        // User entered total cash to spend (0.25% spread is included inside the spend amount)
+        if (inputVal > store.virtualBalance + 0.01) {
+          Alert.alert(
+            'Insufficient Cash',
+            `This order requires ${currencySymbol}${inputVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} but you only have ${currencySymbol}${store.virtualBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} in simulation cash.`
+          );
+          return;
+        }
+        effectiveCost = Math.min(inputVal, store.virtualBalance);
+        qty = effectiveBuyUnitPrice > 0 ? effectiveCost / effectiveBuyUnitPrice : 0;
+      } else {
+        const rawEffectiveCost = inputVal * effectiveBuyUnitPrice;
+        if (rawEffectiveCost > store.virtualBalance + 0.05) {
+          Alert.alert(
+            'Insufficient Cash',
+            `Including the 0.25% spread, ${inputVal.toFixed(4)} units requires ${currencySymbol}${rawEffectiveCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} but you only have ${currencySymbol}${store.virtualBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} in simulation cash.`
+          );
+          return;
+        }
+        // Clamp minor 4-decimal rounding when buying full balance in shares mode
+        const maxBuyableUnits = effectiveBuyUnitPrice > 0 ? store.virtualBalance / effectiveBuyUnitPrice : 0;
+        qty = Math.min(inputVal, maxBuyableUnits);
+        effectiveCost = Math.min(qty * effectiveBuyUnitPrice, store.virtualBalance);
+      }
+
+      if (!Number.isFinite(qty) || qty <= 0) {
+        Alert.alert('Invalid Amount', 'Order quantity is too small to execute.');
         return;
       }
 
@@ -238,6 +303,9 @@ export default function InvestDetailsScreen() {
         return;
       }
 
+      setIsTrading(false);
+      setIsMaxOrder(false);
+      setUnitsAmount('');
       safeHaptic('success');
       store.addXP(25);
       Alert.alert(
@@ -245,15 +313,49 @@ export default function InvestDetailsScreen() {
         `Successfully purchased ${qty.toFixed(4)} units of ${asset.ticker} for ${currencySymbol}${effectiveCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. (+25 XP)`
       );
     } else {
-      if (qty > ownedUnits + 1e-6) {
-        Alert.alert(
-          'Insufficient Units',
-          `You only own ${ownedUnits.toFixed(4)} units of ${asset.ticker}.`
-        );
+      if (ownedUnits <= 0) {
+        Alert.alert('Insufficient Units', `You do not own any units of ${asset.ticker} to sell.`);
         return;
       }
 
-      const sellQty = Math.min(qty, ownedUnits);
+      let sellQty = 0;
+
+      if (isMaxOrder) {
+        sellQty = ownedUnits;
+      } else if (tradeMode === 'pesos') {
+        const positionVal = ownedUnits * asset.price;
+        if (inputVal >= positionVal - 0.05 && inputVal <= positionVal + 0.05) {
+          sellQty = ownedUnits;
+        } else {
+          const rawQty = inputVal / asset.price;
+          if (rawQty > ownedUnits + 1e-4) {
+            Alert.alert(
+              'Insufficient Units',
+              `You only own ${ownedUnits.toFixed(4)} units (~${currencySymbol}${positionVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}) of ${asset.ticker}.`
+            );
+            return;
+          }
+          sellQty = Math.min(rawQty, ownedUnits);
+        }
+      } else {
+        if (inputVal >= ownedUnits - 1e-3 && inputVal <= ownedUnits + 1e-3) {
+          sellQty = ownedUnits;
+        } else if (inputVal > ownedUnits + 1e-3) {
+          Alert.alert(
+            'Insufficient Units',
+            `You only own ${ownedUnits.toFixed(4)} units of ${asset.ticker}.`
+          );
+          return;
+        } else {
+          sellQty = Math.min(inputVal, ownedUnits);
+        }
+      }
+
+      if (!Number.isFinite(sellQty) || sellQty <= 0) {
+        Alert.alert('Invalid Amount', 'Please enter a valid amount to sell.');
+        return;
+      }
+
       const effectiveProceeds = sellQty * asset.price * (1 - TRADE_SPREAD_PCT);
       const success = store.tradeAssetSim(asset.ticker, 'sell', sellQty, asset.price);
       if (!success) {
@@ -262,6 +364,9 @@ export default function InvestDetailsScreen() {
         return;
       }
 
+      setIsTrading(false);
+      setIsMaxOrder(false);
+      setUnitsAmount('');
       safeHaptic('success');
       store.addXP(25);
       Alert.alert(
@@ -572,11 +677,11 @@ export default function InvestDetailsScreen() {
 
           {/* ==================== PORTFOLIO POSITION & ACTIONS ==================== */}
           <View style={[styles.fintechCard, { backgroundColor: cardBg, borderColor: cardBorder }]}>
-            <XStack justifyContent="space-between" alignItems="center" marginBottom={8}>
+            <XStack justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={6} marginBottom={8}>
               <Text color={textMuted} fontSize={11} fontFamily={Fonts.bold} letterSpacing={0.8} textTransform="uppercase">
                 Portfolio Position
               </Text>
-              <Text color={textColor} fontSize={14} fontFamily={Fonts.bold}>
+              <Text color={textColor} fontSize={13.5} fontFamily={Fonts.bold}>
                 {ownedUnits.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 4 })} units (~{currencySymbol}{assetTotalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
               </Text>
             </XStack>
@@ -614,6 +719,7 @@ export default function InvestDetailsScreen() {
                 <XStack
                   justifyContent="space-between"
                   alignItems="center"
+                  gap={10}
                   backgroundColor={isDark ? 'rgba(16, 185, 129, 0.08)' : '#ECFDF5'}
                   padding={12}
                   borderRadius={12}
@@ -707,8 +813,8 @@ export default function InvestDetailsScreen() {
 
           {/* ==================== STRATEGIC THESIS & MARKET ANALYSIS ==================== */}
           <View style={[styles.fintechCard, { backgroundColor: cardBg, borderColor: cardBorder }]}>
-            <XStack justifyContent="space-between" alignItems="center" marginBottom={12}>
-              <XStack gap={8} alignItems="center">
+            <XStack justifyContent="space-between" alignItems="center" gap={10} marginBottom={12}>
+              <XStack gap={8} alignItems="center" flex={1} flexShrink={1}>
                 <View
                   width={28}
                   height={28}
@@ -716,10 +822,11 @@ export default function InvestDetailsScreen() {
                   backgroundColor="rgba(245, 158, 11, 0.15)"
                   alignItems="center"
                   justifyContent="center"
+                  flexShrink={0}
                 >
                   <PhosphorIcon name="Lightbulb" size={16} color="#FBBF24" weight="fill" />
                 </View>
-                <Text color={textColor} fontSize={14} fontFamily={Fonts.bold} letterSpacing={-0.2}>
+                <Text color={textColor} fontSize={14} fontFamily={Fonts.bold} letterSpacing={-0.2} flexShrink={1}>
                   Strategic Thesis & Outlook
                 </Text>
               </XStack>
@@ -730,6 +837,7 @@ export default function InvestDetailsScreen() {
                   setThesisViewMode(thesisViewMode === 'thesis' ? 'simple' : 'thesis');
                 }}
                 activeOpacity={0.8}
+                style={{ flexShrink: 0 }}
               >
                 <View
                   backgroundColor={subcardBg}
@@ -907,7 +1015,7 @@ export default function InvestDetailsScreen() {
                     P/E RATIO
                   </Text>
                 </XStack>
-                <XStack gap={6} alignItems="center">
+                <XStack gap={6} alignItems="center" flexWrap="wrap">
                   <Text color={textColor} fontSize={15} fontFamily={Fonts.bold}>
                     {getLivePE(asset.price, asset.eps)}
                   </Text>
@@ -1232,7 +1340,9 @@ export default function InvestDetailsScreen() {
                     fontFamily={Fonts.bold}
                   >
                     {allocationType === 'buy'
-                      ? 'Confirm Purchase'
+                      ? isMaxOrder
+                        ? 'Confirm Buy All'
+                        : 'Confirm Purchase'
                       : isMaxOrder
                       ? 'Confirm Sell All'
                       : 'Confirm Sale'}

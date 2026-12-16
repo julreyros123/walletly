@@ -2955,8 +2955,9 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         }
 
         const xpUpdate = applyXpGain(state, 15);
+        const remainingCash = state.virtualBalance - totalCost;
         const next = {
-          virtualBalance: Math.max(0, state.virtualBalance - totalCost),
+          virtualBalance: remainingCash <= 1e-6 ? 0 : remainingCash,
           portfolioAllocations: newAllocations,
           portfolioAverageBuyPrices: newAverageBuyPrices,
           investingScore: nextInvestingScore,
