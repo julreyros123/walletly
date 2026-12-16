@@ -1320,9 +1320,10 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
 
   convertAllMonetaryValues: (fromCurrency: string, toCurrency: string) => {
     if (fromCurrency === toCurrency) return;
+    const rateStore = useExchangeRateStore.getState();
     const convertFn = (val: number) => {
       if (!val || typeof val !== 'number' || isNaN(val)) return 0;
-      return useExchangeRateStore.getState().convert(val, fromCurrency, toCurrency);
+      return rateStore.convertExact(val, fromCurrency, toCurrency);
     };
 
     set((state) => {

@@ -77,12 +77,18 @@ export default function LoginScreen() {
   useEffect(() => {
     if (isAuthenticated) {
       const currentUser = useAuthStore.getState().user;
-      const isNewAccount = !currentUser?.isOnboarded || !currentUser?.name || currentUser.name === 'User' || !currentUser?.age;
-      if (isNewAccount && currentUser?.id !== 'guest') {
-        router.replace('/(onboarding)' as Href);
-      } else {
-        router.replace('/(tabs)' as Href);
+      if (currentUser?.id !== 'guest') {
+        const hasProfileBasics = Boolean(currentUser?.name && currentUser.name !== 'User' && currentUser?.age);
+        if (!hasProfileBasics) {
+          router.replace('/(onboarding)' as Href);
+          return;
+        }
+        if (!currentUser?.isOnboarded) {
+          router.replace('/(onboarding)/funding' as Href);
+          return;
+        }
       }
+      router.replace('/(tabs)' as Href);
     }
   }, [isAuthenticated, router]);
 

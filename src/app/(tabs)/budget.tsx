@@ -649,7 +649,7 @@ export default function BudgetScreen() {
               <TouchableOpacity
                 onPress={() => {
                   safeHaptic('light');
-                  setAllowanceAmountInput(effectiveBudget.toString());
+                  setAllowanceAmountInput(Number(effectiveBudget.toFixed(2)).toString());
                   setShowEditAllowanceModal(true);
                 }}
                 style={styles.allowanceEditBtn}
@@ -709,14 +709,14 @@ export default function BudgetScreen() {
                   <TouchableOpacity
                     onPress={() => {
                       safeHaptic('light');
-                      setAllowanceAmountInput(effectiveBudget.toString());
+                      setAllowanceAmountInput(Number(effectiveBudget.toFixed(2)).toString());
                       setShowEditAllowanceModal(true);
                     }}
                     style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 }}
                     activeOpacity={0.7}
                   >
                     <Text color="#10B981" fontSize={12} fontFamily={Fonts.bold} numberOfLines={1}>
-                      Limit {currencySymbol}{effectiveBudget.toLocaleString()}
+                      Limit {currencySymbol}{effectiveBudget.toLocaleString(undefined, { minimumFractionDigits: Number(effectiveBudget.toFixed(2)) % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}
                     </Text>
                     <PhosphorIcon name="Pencil" size={12} color="#10B981" weight="bold" />
                   </TouchableOpacity>
@@ -1377,7 +1377,7 @@ export default function BudgetScreen() {
                 assets={Object.values(marketAssets)}
                 currencySymbol={currencySymbol}
                 onPressSetBudget={() => {
-                  setAllowanceAmountInput(effectiveBudget.toString());
+                  setAllowanceAmountInput(Number(effectiveBudget.toFixed(2)).toString());
                   setShowEditAllowanceModal(true);
                 }}
                 onPressAllocateRecommended={(amt) => {

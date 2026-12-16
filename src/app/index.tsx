@@ -11,12 +11,18 @@ export default function Index() {
     if (isLoading) return;
 
     if (isAuthenticated) {
-      const isNewAccount = !user?.isOnboarded || !user?.name || user.name === 'User' || !user?.age;
-      if (isNewAccount && user?.id !== 'guest') {
-        router.replace('/(onboarding)');
-      } else {
-        router.replace('/(tabs)');
+      if (user?.id !== 'guest') {
+        const hasProfileBasics = Boolean(user?.name && user.name !== 'User' && user?.age);
+        if (!hasProfileBasics) {
+          router.replace('/(onboarding)');
+          return;
+        }
+        if (!user?.isOnboarded) {
+          router.replace('/(onboarding)/funding');
+          return;
+        }
       }
+      router.replace('/(tabs)');
     } else {
       router.replace('/(auth)');
     }

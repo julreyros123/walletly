@@ -1832,27 +1832,28 @@ export default function InvestScreen() {
                               padding: 13,
                               borderWidth: 1,
                               borderColor: cardBorder,
-                              gap: 12,
-                              justifyContent: 'space-between',
+                              gap: 10,
+                              justifyContent: 'flex-start',
                             }}
                           >
                             {/* Grid Item Header: Modern Squircle Emblem + Sleek Pill Risk Badge */}
-                            <XStack justifyContent="space-between" alignItems="center">
+                            <XStack justifyContent="space-between" alignItems="center" gap={6}>
                               <View
                                 style={{
-                                  width: 38,
-                                  height: 38,
-                                  borderRadius: 12,
+                                  width: 36,
+                                  height: 36,
+                                  borderRadius: 11,
                                   backgroundColor: `${asset.color}15`,
                                   alignItems: 'center',
                                   justifyContent: 'center',
                                   borderWidth: 1,
                                   borderColor: `${asset.color}35`,
+                                  flexShrink: 0,
                                 }}
                               >
                                 <PhosphorIcon
                                   name={asset.icon}
-                                  size={19}
+                                  size={18}
                                   color={asset.color}
                                   weight="fill"
                                 />
@@ -1864,17 +1865,19 @@ export default function InvestScreen() {
                                   alignItems: 'center',
                                   gap: 4,
                                   backgroundColor: `${riskColor}12`,
-                                  paddingHorizontal: 7,
+                                  paddingHorizontal: 6,
                                   paddingVertical: 2.5,
                                   borderRadius: 999,
                                   borderWidth: 1,
                                   borderColor: `${riskColor}28`,
+                                  flexShrink: 1,
                                 }}
                               >
                                 <View width={4} height={4} borderRadius={2} backgroundColor={riskColor} />
                                 <Text
                                   color={riskColor}
-                                  fontSize={9.5}
+                                  fontSize={9}
+                                  numberOfLines={1}
                                   style={{ fontFamily: Fonts.bold, letterSpacing: 0.2 }}
                                 >
                                   {asset.riskProfile}
@@ -1926,29 +1929,40 @@ export default function InvestScreen() {
                               </View>
                             </YStack>
 
-                            {/* Owned Units Badge (Cleanly Rounded Off) */}
+                            {/* Owned Units Badge (Stacked cleanly so shares and value never collide) */}
                             {ownedUnits > 0 && (
                               <View
                                 style={{
                                   backgroundColor: isDark ? 'rgba(16, 185, 129, 0.08)' : 'rgba(16, 185, 129, 0.1)',
                                   paddingHorizontal: 8,
-                                  paddingVertical: 5,
-                                  borderRadius: 9,
+                                  paddingVertical: 6,
+                                  borderRadius: 10,
                                   borderWidth: 1,
                                   borderColor: isDark ? 'rgba(16, 185, 129, 0.22)' : 'rgba(16, 185, 129, 0.25)',
+                                  marginTop: 'auto',
                                 }}
                               >
-                                <XStack alignItems="center" justifyContent="space-between" width="100%">
+                                <YStack gap={2} width="100%">
                                   <XStack alignItems="center" gap={4}>
                                     <View width={4} height={4} borderRadius={2} backgroundColor="#10B981" />
-                                    <Text color={isDark ? '#A7F3D0' : '#065F46'} fontSize={10} style={{ fontFamily: Fonts.semiBold }}>
-                                      Own: {formatShares(ownedUnits)} sh
+                                    <Text
+                                      color={isDark ? '#A7F3D0' : '#065F46'}
+                                      fontSize={10}
+                                      numberOfLines={1}
+                                      style={{ fontFamily: Fonts.semiBold, flexShrink: 1 }}
+                                    >
+                                      Own {ownedUnits.toLocaleString(undefined, { maximumFractionDigits: 2 })} sh
                                     </Text>
                                   </XStack>
-                                  <Text color="#10B981" fontSize={10} style={{ fontFamily: Fonts.bold }}>
-                                    {currencySymbol}{Math.round(assetTotalValue).toLocaleString()}
+                                  <Text
+                                    color="#10B981"
+                                    fontSize={11}
+                                    numberOfLines={1}
+                                    style={{ fontFamily: Fonts.bold }}
+                                  >
+                                    {currencySymbol}{assetTotalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                   </Text>
-                                </XStack>
+                                </YStack>
                               </View>
                             )}
                           </TouchableOpacity>

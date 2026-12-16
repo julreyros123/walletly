@@ -77,10 +77,11 @@ export default function NicknameScreen() {
         user?.city,
         user?.schoolGrade,
         parsedAge,
-        true
+        false
       );
       router.replace('/(onboarding)/funding' as Href);
     } catch (err) {
+      console.warn('[Onboarding] Failed to save nickname and age:', err);
       Alert.alert('Error', 'Unable to save profile details.');
     } finally {
       setSaving(false);
@@ -103,6 +104,9 @@ export default function NicknameScreen() {
         >
           <Animated.View entering={FadeInDown.delay(100).duration(600)}>
             <YStack gap={10} alignItems="center" marginBottom={24}>
+              <View style={styles.stepPill}>
+                <Text style={styles.stepPillText}>STEP 1 OF 2</Text>
+              </View>
               <View style={styles.iconWrap}>
                 <PhosphorIcon
                   name="Sparkle"
@@ -223,6 +227,21 @@ export default function NicknameScreen() {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
+  stepPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: 'rgba(16, 185, 129, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.35)',
+    marginBottom: 4,
+  },
+  stepPillText: {
+    color: '#10B981',
+    fontSize: 10.5,
+    fontFamily: Fonts.bold,
+    letterSpacing: 0.8,
+  },
   glowTop: {
     position: 'absolute',
     top: -120,

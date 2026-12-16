@@ -728,12 +728,12 @@ export default function InvestDetailsScreen() {
                 >
                   <YStack gap={2} flex={1}>
                     <Text color={isDark ? '#34D399' : '#059669'} fontSize={11} fontFamily={Fonts.bold} letterSpacing={0.4}>
-                      EST. 3.5% ANNUAL DIVIDEND YIELD
+                      SIMULATED DIVIDEND BONUS (3.5%/YR)
                     </Text>
                     <Text color={isDark ? 'rgba(255, 255, 255, 0.6)' : '#065F46'} fontSize={10.5} fontFamily={Fonts.medium}>
                       {isDividendClaimedToday
-                        ? 'Daily dividends collected for today'
-                        : 'Daily dividend distribution ready to claim'}
+                        ? "Today's virtual dividend payout collected into sim cash"
+                        : 'Claim a small daily virtual cash payout for holding shares'}
                     </Text>
                   </YStack>
                   <TouchableOpacity

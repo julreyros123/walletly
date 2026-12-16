@@ -212,7 +212,10 @@ export function RecurringTransactionsCard({
                   >
                     {isIncome ? '+' : '-'}
                     {currencySymbol}
-                    {item.amount.toLocaleString()}
+                    {item.amount.toLocaleString(undefined, {
+                      minimumFractionDigits: Number(item.amount.toFixed(2)) % 1 === 0 ? 0 : 2,
+                      maximumFractionDigits: 2,
+                    })}
                   </Text>
 
                   <TouchableOpacity

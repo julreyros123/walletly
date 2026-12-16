@@ -57,6 +57,29 @@ describe('exchangeRateStore', () => {
       const result = useExchangeRateStore.getState().convert(100, 'UNKNOWN', 'USD');
       expect(result).toBe(100);
     });
+
+    test('convertExact preserves exact value across PHP -> USD -> PHP round-trip without losing centavos', () => {
+      useExchangeRateStore.setState({
+        data: {
+          base: 'USD',
+          rates: { USD: 1, PHP: 64.0, EUR: 0.92, GBP: 0.79 },
+          usdPhpRate: 64.0,
+          usdPhpChangePercent: 0.1,
+          isUp: true,
+          timestamp: Date.now(),
+          lastUpdatedStr: '12:00 PM',
+        },
+      });
+      const inUsd = useExchangeRateStore.getState().convertExact(500, 'PHP', 'USD');
+      const backToPhp = useExchangeRateStore.getState().convertExact(inUsd, 'USD', 'PHP');
+      expect(backToPhp).toBe(500);
+
+      const multiHopUsd = useExchangeRateStore.getState().convertExact(1000, 'PHP', 'USD');
+      const multiHopEur = useExchangeRateStore.getState().convertExact(multiHopUsd, 'USD', 'EUR');
+      const multiHopGbp = useExchangeRateStore.getState().convertExact(multiHopEur, 'EUR', 'GBP');
+      const multiHopPhp = useExchangeRateStore.getState().convertExact(multiHopGbp, 'GBP', 'PHP');
+      expect(multiHopPhp).toBe(1000);
+    });
   });
 
   describe('fetchRates', () => {
