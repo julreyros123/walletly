@@ -20,7 +20,6 @@ import { computeInvestmentAllocation, evaluateBudget } from '@/utils/decisionEng
 import { useExchangeRateStore } from './exchangeRateStore';
 
 export const CURRENT_GAMIFICATION_VERSION = 2;
-export const TRADE_SPREAD_PCT = 0.0025;
 const BASE_GAMIFICATION_KEY = 'cbudget_gamification_state';
 export const TRADE_SPREAD_PCT = 0.0025;
 export const SHARE_EPSILON = 1e-6;
@@ -265,7 +264,7 @@ export function getDailyLoginStatus(
 
   if (cleanLastClaim) {
     const diffFromLast = getDaysDifference(cleanLastClaim, cleanToday);
-    if (diffFromLast < 0) {
+    if (diffFromLast === null || diffFromLast < 0) {
       const fallbackDay = Math.min(DAILY_LOGIN_CYCLE_LENGTH, Math.max(1, state.lastClaimedDay || 1));
       const startDate =
         state.dailyLoginCycleStartDate?.slice(0, 10) || shiftISODate(cleanLastClaim, -(fallbackDay - 1));
@@ -314,7 +313,7 @@ export function getDailyLoginStatus(
 
   const daysSinceStart = getDaysDifference(resolvedStart, cleanToday);
 
-  if (daysSinceStart < 0) {
+  if (daysSinceStart === null || daysSinceStart < 0) {
     const fallbackDay = Math.min(DAILY_LOGIN_CYCLE_LENGTH, Math.max(1, state.lastClaimedDay || 1));
     return {
       cycleStartDate: resolvedStart,
@@ -1234,50 +1233,21 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
     });
 
     set((state) => {
-      if (state.lastClaimedRewardDate?.slice(0, 10) === today) {
-        return state;
-      }
+      const loginStatus = getDailyLoginStatus(state, today);
 
-      const hasPreviousClaim = Boolean(state.lastClaimedRewardDate);
-      const daysSinceLastClaim = hasPreviousClaim
-        ? getDaysDifference(state.lastClaimedRewardDate, today)
-        : null;
-
-      // Disallow claiming if lastClaimedRewardDate is invalid or current date is before last claimed date (clock rollback)
-      if (hasPreviousClaim && (daysSinceLastClaim === null || daysSinceLastClaim < 0)) {
+      if (loginStatus.isBackwardDate) {
         console.warn('[GamificationStore] Attempted claim on past or invalid date, claim rejected');
         return state;
       }
 
-      const alreadyUpdatedStreakToday = state.lastActiveDate?.slice(0, 10) === today;
-      let dayInCycle = 1;
-      let nextStreak = 1;
-      if (!hasPreviousClaim) {
-        // First ever claim
-        dayInCycle = 1;
-        nextStreak = Math.max(state.streakDays || 1, 1);
-      } else if (daysSinceLastClaim === 1) {
-        // Consecutive check-in! Advance cleanly in the 1..7 cycle without double-incrementing streakDays
-        const prevDay = state.lastClaimedDay || 1;
-        dayInCycle = (prevDay % 7) + 1;
-        nextStreak = alreadyUpdatedStreakToday
-          ? Math.max(state.streakDays || 1, 2)
-          : (state.streakDays || 0) + 1;
-      } else {
-        // Missed one or more days: streak and day in cycle strictly reset back to Day 1!
-        dayInCycle = 1;
-        nextStreak = 1;
+      if (loginStatus.isClaimedToday) {
+        return state;
       }
 
-      const xpReward = dayInCycle * 10;
-      const baseCashPhp = dayInCycle === 7 ? 2000 : dayInCycle === 3 ? 500 : 0;
-      const activeCurr = state.currency || 'PHP';
-      const cashReward =
-        baseCashPhp > 0
-          ? activeCurr === 'PHP'
-            ? baseCashPhp
-            : Math.max(1, Math.round(useExchangeRateStore.getState().convert(baseCashPhp, 'PHP', activeCurr)))
-          : 0;
+      const dayInCycle = loginStatus.currentDayInCycle;
+      const tier = DAILY_LOGIN_REWARDS[dayInCycle - 1];
+      const xpReward = tier ? tier.xp : dayInCycle * 10;
+      const cashReward = 0;
 
       result = { success: true, xp: xpReward, cash: cashReward, day: dayInCycle };
 
@@ -1301,26 +1271,6 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         try {
           const { data: { session } } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
           if (session?.user?.id && session.user.id !== 'guest') {
-            if (rewardTransactionId && cashReward > 0) {
-              await syncQueue.enqueue({
-                table: 'transactions',
-                action: 'upsert',
-                payload: {
-                  transaction_id: rewardTransactionId,
-                  user_id: session.user.id,
-                  owner_id: session.user.id,
-                  type: 'income',
-                  category: 'Rewards',
-                  category_id: 'Rewards',
-                  amount: cashReward,
-                  description: dayInCycle === 7 ? 'Daily Check-In: 7-Day Streak Bonus' : `Daily Check-In Reward (Day ${dayInCycle})`,
-                  transaction_date: toISODate(today),
-                  date: toISODate(today),
-                },
-                options: { onConflict: 'transaction_id' },
-              });
-            }
-
             // Always log check-in entry for calendar streak heatmap & analytics (Days 1..7)
             await syncQueue.enqueue({
               table: 'daily_checkin_logs',
@@ -1328,9 +1278,9 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
               payload: {
                 user_id: session.user.id,
                 checkin_date: toISODate(today),
-                streak_count: nextStreak,
+                streak_count: state.streakDays || 1,
                 day_in_cycle: dayInCycle,
-                xp_reward: result.xp,
+                xp_reward: xpReward,
                 cash_reward: cashReward,
                 claimed_at: new Date().toISOString(),
               },
@@ -1370,9 +1320,10 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
 
   convertAllMonetaryValues: (fromCurrency: string, toCurrency: string) => {
     if (fromCurrency === toCurrency) return;
+    const rateStore = useExchangeRateStore.getState();
     const convertFn = (val: number) => {
       if (!val || typeof val !== 'number' || isNaN(val)) return 0;
-      return useExchangeRateStore.getState().convert(val, fromCurrency, toCurrency);
+      return rateStore.convertExact(val, fromCurrency, toCurrency);
     };
 
     set((state) => {
@@ -1716,6 +1667,7 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
     }
 
     set((state) => {
+      const prevExpense = state.loggedExpenses.find((exp) => exp.id === id);
       let mergedExpense: Expense | undefined;
       const updatedExpenses = state.loggedExpenses.map((exp) => {
         if (exp.id === id) {
@@ -3004,8 +2956,9 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         }
 
         const xpUpdate = applyXpGain(state, 15);
+        const remainingCash = state.virtualBalance - totalCost;
         const next = {
-          virtualBalance: Math.max(0, state.virtualBalance - totalCost),
+          virtualBalance: remainingCash <= 1e-6 ? 0 : remainingCash,
           portfolioAllocations: newAllocations,
           portfolioAverageBuyPrices: newAverageBuyPrices,
           investingScore: nextInvestingScore,
@@ -3015,7 +2968,7 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         persistState({ ...state, ...next });
         return next;
       } else {
-        if (qty > currentOwned + FLOAT_DUST_EPSILON) {
+        if (qty > currentOwned + SHARE_EPSILON) {
           return state;
         }
 
@@ -3026,7 +2979,7 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         const newAllocations = { ...state.portfolioAllocations };
         const newAverageBuyPrices = { ...currentAvgPrices };
 
-        if (remainingOwned <= FLOAT_DUST_EPSILON) {
+        if (remainingOwned <= DUST_THRESHOLD) {
           delete newAllocations[ticker];
           delete newAverageBuyPrices[ticker];
         } else {
@@ -3085,9 +3038,9 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
                 user_id: session.user.id,
                 ticker,
                 side: type,
-                shares: executedQty,
+                shares: qty,
                 price: effectivePrice,
-                total_amount: totalAmount,
+                total_amount: totalCost,
                 executed_at: new Date().toISOString(),
               },
             });

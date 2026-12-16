@@ -31,9 +31,9 @@ function generateBezierPaths(pts: { x: number; y: number }[], height: number) {
     const p3 = pts[Math.min(i + 2, pts.length - 1)];
 
     const cp1x = p1.x + (p2.x - p0.x) / 6;
-    const cp1y = p1.y + (p2.y - p0.y) / 6;
+    const cp1y = Math.max(10, Math.min(height - 10, p1.y + (p2.y - p0.y) / 6));
     const cp2x = p2.x - (p3.x - p1.x) / 6;
-    const cp2y = p2.y - (p3.y - p1.y) / 6;
+    const cp2y = Math.max(10, Math.min(height - 10, p2.y - (p3.y - p1.y) / 6));
 
     linePath += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
   }
@@ -66,12 +66,12 @@ export function InteractiveChart({
 
     const rawMax = Math.max(...data);
     const rawMin = Math.min(...data);
-    const padding = (rawMax - rawMin) * 0.12 || rawMax * 0.05 || 1;
+    const padding = (rawMax - rawMin) * 0.18 || rawMax * 0.05 || 1;
     const maxVal = rawMax + padding;
     const minVal = Math.max(0, rawMin - padding);
     const range = maxVal - minVal || 1;
 
-    const topInset = 20;
+    const topInset = 24;
     const bottomInset = 24;
     const usableHeight = chartHeight - topInset - bottomInset;
 
@@ -289,23 +289,20 @@ export function InteractiveChart({
 
       {/* High/Low Markers and Timeline Helper */}
       <YStack gap={6} width="100%" marginTop={4}>
-        <XStack justifyContent="space-between" width="100%" paddingHorizontal={4} alignItems="center">
-          <Text color={isDark ? 'rgba(255, 255, 255, 0.7)' : theme.textSecondary} fontSize={10} fontFamily={Fonts.bold}>
-            LOW: {currencySymbol}{min.toLocaleString()}
+        <XStack justifyContent="space-between" width="100%" paddingHorizontal={4} alignItems="center" gap={8}>
+          <Text color={isDark ? 'rgba(255, 255, 255, 0.7)' : theme.textSecondary} fontSize={10.5} fontFamily={Fonts.bold}>
+            LOW: {currencySymbol}{min.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </Text>
-          <Text color={isDark ? 'rgba(255, 255, 255, 0.45)' : theme.textSecondary} fontSize={10} fontFamily={Fonts.medium} textAlign="center" flex={1} numberOfLines={1} paddingHorizontal={6}>
-            💡 Touch & drag to scrub
-          </Text>
-          <Text color={isDark ? 'rgba(255, 255, 255, 0.7)' : theme.textSecondary} fontSize={10} fontFamily={Fonts.bold}>
-            HIGH: {currencySymbol}{max.toLocaleString()}
+          <Text color={isDark ? 'rgba(255, 255, 255, 0.7)' : theme.textSecondary} fontSize={10.5} fontFamily={Fonts.bold}>
+            HIGH: {currencySymbol}{max.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </Text>
         </XStack>
 
-        <XStack justifyContent="space-between" width="100%" paddingHorizontal={4} alignItems="center">
-          <Text color={isDark ? 'rgba(255, 255, 255, 0.45)' : theme.textSecondary} fontSize={10} fontFamily={Fonts.bold}>
-            PAST TIMEFRAME
+        <XStack justifyContent="space-between" width="100%" paddingHorizontal={4} alignItems="center" gap={8}>
+          <Text color={isDark ? 'rgba(255, 255, 255, 0.45)' : theme.textSecondary} fontSize={10} fontFamily={Fonts.medium}>
+            💡 Touch & drag chart to scrub
           </Text>
-          <XStack alignItems="center" gap={5}>
+          <XStack alignItems="center" gap={5} flexShrink={0}>
             <View width={6} height={6} borderRadius={3} backgroundColor="#10B981" />
             <Text color="#10B981" fontSize={10} fontFamily={Fonts.bold}>
               LIVE REAL-TIME

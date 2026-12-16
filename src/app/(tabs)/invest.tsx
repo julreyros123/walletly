@@ -663,23 +663,11 @@ export default function InvestScreen() {
                 elevation={0}
               >
                 {/* Header Row: Label + Risk Archetype Chip */}
-                <XStack justifyContent="space-between" alignItems="center" width="100%">
-                  <XStack alignItems="center" gap={6}>
+                <XStack justifyContent="space-between" alignItems="center" width="100%" gap={8} flexWrap="wrap">
+                  <XStack alignItems="center" gap={6} flexShrink={1}>
                     <Text color={textMuted} fontSize={11} style={{ fontFamily: Fonts.bold }} letterSpacing={0.8} textTransform="uppercase">
                       Net Portfolio Value
                     </Text>
-                    <View
-                      backgroundColor={subcardBg}
-                      paddingHorizontal={6}
-                      paddingVertical={2}
-                      borderRadius={4}
-                      borderWidth={1}
-                      borderColor={dividerColor}
-                    >
-                      <Text color={textSubtle} fontSize={9.5} style={{ fontFamily: Fonts.medium }}>
-                        Market Model
-                      </Text>
-                    </View>
                   </XStack>
                   <TouchableOpacity
                     onPress={() => {
@@ -690,6 +678,7 @@ export default function InvestScreen() {
                     style={{
                       flexDirection: 'row',
                       alignItems: 'center',
+                      flexShrink: 0,
                       gap: 5,
                       backgroundColor: store.riskProfile
                         ? store.riskProfile === 'Conservative'
@@ -698,8 +687,8 @@ export default function InvestScreen() {
                           ? 'rgba(245, 158, 11, 0.12)'
                           : 'rgba(239, 68, 68, 0.12)'
                         : 'rgba(16, 185, 129, 0.15)',
-                      paddingHorizontal: 8,
-                      paddingVertical: 3.5,
+                      paddingHorizontal: 9,
+                      paddingVertical: 4,
                       borderRadius: 12,
                       borderWidth: 1,
                       borderColor: store.riskProfile
@@ -734,10 +723,10 @@ export default function InvestScreen() {
                           ? '#EF4444'
                           : '#10B981'
                       }
-                      fontSize={11}
+                      fontSize={10.5}
                       style={{ fontFamily: Fonts.semiBold }}
                     >
-                      {store.riskProfile ? `${store.riskProfile} Profile` : 'Set Risk Target (+25 XP)'}
+                      {store.riskProfile ? `${store.riskProfile}` : 'Set Risk (+25 XP)'}
                     </Text>
                   </TouchableOpacity>
                 </XStack>
@@ -774,6 +763,21 @@ export default function InvestScreen() {
                         {isDeltaPositive ? '+' : '-'}{currencySymbol}{Math.abs(displayDelta).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({isDeltaPositive ? '+' : ''}{displayDeltaPct.toFixed(2)}%)
                       </Text>
                     </View>
+
+                    {!activePoint && (
+                      <View
+                        backgroundColor={subcardBg}
+                        paddingHorizontal={6}
+                        paddingVertical={2.5}
+                        borderRadius={6}
+                        borderWidth={1}
+                        borderColor={dividerColor}
+                      >
+                        <Text color={textSubtle} fontSize={10} style={{ fontFamily: Fonts.medium }}>
+                          Market Model
+                        </Text>
+                      </View>
+                    )}
 
                     {activePoint && (
                       <View 
@@ -848,14 +852,16 @@ export default function InvestScreen() {
 
                 {/* High-Fidelity Interactive Performance Chart */}
                 {(() => {
-                  const cHeight = 160;
+                  const cHeight = 168;
                   const cWidth = chartWidth || 300;
-                  const paddingY = 18;
+                  const paddingX = 12;
+                  const paddingY = 26;
+                  const usableWidth = Math.max(1, cWidth - paddingX * 2);
                   const usableHeight = cHeight - paddingY * 2;
                   const valRange = periodHigh === periodLow ? 1 : periodHigh - periodLow;
 
                   const cPoints = portfolioChartSeries.map((pt, idx) => {
-                    const x = (idx / (portfolioChartSeries.length - 1)) * cWidth;
+                    const x = paddingX + (idx / Math.max(1, portfolioChartSeries.length - 1)) * usableWidth;
                     const y = cHeight - paddingY - ((pt.value - periodLow) / valRange) * usableHeight;
                     return { ...pt, x, y };
                   });
@@ -863,7 +869,10 @@ export default function InvestScreen() {
                   const highY = cHeight - paddingY - ((periodHigh - periodLow) / valRange) * usableHeight;
                   const lowY = cHeight - paddingY - ((periodLow - periodLow) / valRange) * usableHeight;
                   const { linePath, areaPath } = generateBezierPaths(cPoints, cHeight);
+                  const firstPoint = cPoints[0];
                   const lastPoint = cPoints[cPoints.length - 1];
+                  const highBadgeOnLeft = !lastPoint || lastPoint.y < cHeight / 2;
+                  const lowBadgeOnRight = !firstPoint || firstPoint.y > cHeight / 2;
 
                   return (
                     <YStack width="100%" gap={6} marginTop={6}>
@@ -1025,17 +1034,18 @@ export default function InvestScreen() {
                           />
                         ) : null}
 
-                        {/* High Watermark Badge */}
+                        {/* High Watermark Badge — placed in open quadrant away from endpoint dot */}
                         <View
                           position="absolute"
-                          top={Math.max(2, Math.min(cHeight - 28, highY - 10))}
-                          right={4}
-                          backgroundColor="rgba(16, 185, 129, 0.12)"
-                          borderColor="rgba(16, 185, 129, 0.25)"
+                          top={4}
+                          left={highBadgeOnLeft ? 4 : undefined}
+                          right={highBadgeOnLeft ? undefined : 26}
+                          backgroundColor={isDark ? 'rgba(16, 185, 129, 0.16)' : '#ECFDF5'}
+                          borderColor="rgba(16, 185, 129, 0.32)"
                           borderWidth={1}
-                          borderRadius={4}
-                          paddingHorizontal={6}
-                          paddingVertical={1.5}
+                          borderRadius={6}
+                          paddingHorizontal={7}
+                          paddingVertical={2}
                           pointerEvents="none"
                         >
                           <Text color="#10B981" fontSize={9.5} style={{ fontFamily: Fonts.bold }}>
@@ -1043,17 +1053,18 @@ export default function InvestScreen() {
                           </Text>
                         </View>
 
-                        {/* Low Watermark Badge */}
+                        {/* Low Watermark Badge — placed in open quadrant away from start point */}
                         <View
                           position="absolute"
-                          top={Math.max(2, Math.min(cHeight - 28, lowY - 10))}
-                          left={4}
-                          backgroundColor={subcardBg}
+                          bottom={4}
+                          right={lowBadgeOnRight ? 4 : undefined}
+                          left={lowBadgeOnRight ? undefined : 4}
+                          backgroundColor={isDark ? '#162038' : '#F8FAFC'}
                           borderColor={dividerColor}
                           borderWidth={1}
-                          borderRadius={4}
-                          paddingHorizontal={6}
-                          paddingVertical={1.5}
+                          borderRadius={6}
+                          paddingHorizontal={7}
+                          paddingVertical={2}
                           pointerEvents="none"
                         >
                           <Text color={textSubtle} fontSize={9.5} style={{ fontFamily: Fonts.bold }}>
@@ -1087,11 +1098,18 @@ export default function InvestScreen() {
                         gap={6}
                       >
                         {/* Stat 1: Period High/Low Spread */}
-                        <YStack flex={1} alignItems="flex-start" gap={1}>
-                          <Text color={textSubtle} fontSize={10} style={{ fontFamily: Fonts.medium }}>
-                            Period High / Low
+                        <YStack flex={1.2} alignItems="flex-start" gap={2}>
+                          <Text color={textSubtle} fontSize={10} style={{ fontFamily: Fonts.medium }} numberOfLines={1}>
+                            High / Low
                           </Text>
-                          <Text color={textColor} fontSize={11} style={{ fontFamily: Fonts.bold }} numberOfLines={1}>
+                          <Text
+                            color={textColor}
+                            fontSize={10.5}
+                            style={{ fontFamily: Fonts.bold }}
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                            minimumFontScale={0.75}
+                          >
                             {currencySymbol}{periodHigh.toLocaleString(undefined, { maximumFractionDigits: 0 })} / {currencySymbol}{periodLow.toLocaleString(undefined, { maximumFractionDigits: 0 })}
                           </Text>
                         </YStack>
@@ -1100,11 +1118,18 @@ export default function InvestScreen() {
                         <View width={1} height={22} backgroundColor={dividerColor} />
 
                         {/* Stat 2: Spread Volatility */}
-                        <YStack flex={1} alignItems="center" gap={1}>
-                          <Text color={textSubtle} fontSize={10} style={{ fontFamily: Fonts.medium }}>
-                            Spread Range
+                        <YStack flex={1} alignItems="center" gap={2}>
+                          <Text color={textSubtle} fontSize={10} style={{ fontFamily: Fonts.medium }} numberOfLines={1}>
+                            Spread
                           </Text>
-                          <Text color="#6EE7B7" fontSize={11} style={{ fontFamily: Fonts.bold }} numberOfLines={1}>
+                          <Text
+                            color="#10B981"
+                            fontSize={10.5}
+                            style={{ fontFamily: Fonts.bold }}
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                            minimumFontScale={0.75}
+                          >
                             {currencySymbol}{periodSpread.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </Text>
                         </YStack>
@@ -1113,12 +1138,19 @@ export default function InvestScreen() {
                         <View width={1} height={22} backgroundColor={dividerColor} />
 
                         {/* Stat 3: Capital Allocation */}
-                        <YStack flex={1} alignItems="flex-end" gap={1}>
-                          <Text color={textSubtle} fontSize={10} style={{ fontFamily: Fonts.medium }}>
-                            Capital Split
+                        <YStack flex={1} alignItems="flex-end" gap={2}>
+                          <Text color={textSubtle} fontSize={10} style={{ fontFamily: Fonts.medium }} numberOfLines={1}>
+                            Stocks / Cash
                           </Text>
-                          <Text color={textColor} fontSize={11} style={{ fontFamily: Fonts.bold }} numberOfLines={1}>
-                            {equitiesRatio}% Eq • {cashRatio}% Cash
+                          <Text
+                            color={textColor}
+                            fontSize={10.5}
+                            style={{ fontFamily: Fonts.bold }}
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                            minimumFontScale={0.75}
+                          >
+                            {equitiesRatio}% / {cashRatio}%
                           </Text>
                         </YStack>
                       </XStack>
@@ -1150,7 +1182,7 @@ export default function InvestScreen() {
                   >
                     <PhosphorIcon name="PlusCircle" size={15} color="#FFFFFF" weight="bold" />
                     <Text color="#FFFFFF" fontSize={12} style={{ fontFamily: Fonts.bold }}>
-                      Sim Cash
+                      Set Sim Cash
                     </Text>
                   </TouchableOpacity>
 
@@ -1202,11 +1234,11 @@ export default function InvestScreen() {
 
                 {/* Asset Allocation Breakdown Bar */}
                 <YStack gap={8} marginTop={2}>
-                  <XStack justifyContent="space-between" alignItems="center">
+                  <XStack justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={6}>
                     <Text color={textMuted} fontSize={11} style={{ fontFamily: Fonts.bold }} letterSpacing={0.8} textTransform="uppercase">
                       Asset Allocation
                     </Text>
-                    <XStack gap={10}>
+                    <XStack gap={10} flexShrink={0}>
                       <XStack gap={4} alignItems="center">
                         <View width={6} height={6} borderRadius={3} backgroundColor="#1D8348" />
                         <Text color={textMuted} fontSize={11} style={{ fontFamily: Fonts.medium }}>
@@ -1369,12 +1401,13 @@ export default function InvestScreen() {
                                     {asset.ticker.slice(0, 3)}
                                   </Text>
                                 </View>
-                                <YStack flex={1} gap={2}>
+                                <YStack flex={1} gap={2} marginRight={8}>
                                   <XStack alignItems="center" gap={6}>
-                                    <Text color={textColor} fontSize={13.5} style={{ fontFamily: Fonts.bold }} numberOfLines={1}>
+                                    <Text color={textColor} fontSize={13.5} style={{ fontFamily: Fonts.bold }} numberOfLines={1} flexShrink={1}>
                                       {asset.name}
                                     </Text>
                                     <View
+                                      flexShrink={0}
                                       backgroundColor={
                                         asset.riskProfile === 'Conservative'
                                           ? 'rgba(16, 185, 129, 0.12)'
@@ -1799,27 +1832,28 @@ export default function InvestScreen() {
                               padding: 13,
                               borderWidth: 1,
                               borderColor: cardBorder,
-                              gap: 12,
-                              justifyContent: 'space-between',
+                              gap: 10,
+                              justifyContent: 'flex-start',
                             }}
                           >
                             {/* Grid Item Header: Modern Squircle Emblem + Sleek Pill Risk Badge */}
-                            <XStack justifyContent="space-between" alignItems="center">
+                            <XStack justifyContent="space-between" alignItems="center" gap={6}>
                               <View
                                 style={{
-                                  width: 38,
-                                  height: 38,
-                                  borderRadius: 12,
+                                  width: 36,
+                                  height: 36,
+                                  borderRadius: 11,
                                   backgroundColor: `${asset.color}15`,
                                   alignItems: 'center',
                                   justifyContent: 'center',
                                   borderWidth: 1,
                                   borderColor: `${asset.color}35`,
+                                  flexShrink: 0,
                                 }}
                               >
                                 <PhosphorIcon
                                   name={asset.icon}
-                                  size={19}
+                                  size={18}
                                   color={asset.color}
                                   weight="fill"
                                 />
@@ -1831,17 +1865,19 @@ export default function InvestScreen() {
                                   alignItems: 'center',
                                   gap: 4,
                                   backgroundColor: `${riskColor}12`,
-                                  paddingHorizontal: 7,
+                                  paddingHorizontal: 6,
                                   paddingVertical: 2.5,
                                   borderRadius: 999,
                                   borderWidth: 1,
                                   borderColor: `${riskColor}28`,
+                                  flexShrink: 1,
                                 }}
                               >
                                 <View width={4} height={4} borderRadius={2} backgroundColor={riskColor} />
                                 <Text
                                   color={riskColor}
-                                  fontSize={9.5}
+                                  fontSize={9}
+                                  numberOfLines={1}
                                   style={{ fontFamily: Fonts.bold, letterSpacing: 0.2 }}
                                 >
                                   {asset.riskProfile}
@@ -1893,29 +1929,40 @@ export default function InvestScreen() {
                               </View>
                             </YStack>
 
-                            {/* Owned Units Badge (Cleanly Rounded Off) */}
+                            {/* Owned Units Badge (Stacked cleanly so shares and value never collide) */}
                             {ownedUnits > 0 && (
                               <View
                                 style={{
                                   backgroundColor: isDark ? 'rgba(16, 185, 129, 0.08)' : 'rgba(16, 185, 129, 0.1)',
                                   paddingHorizontal: 8,
-                                  paddingVertical: 5,
-                                  borderRadius: 9,
+                                  paddingVertical: 6,
+                                  borderRadius: 10,
                                   borderWidth: 1,
                                   borderColor: isDark ? 'rgba(16, 185, 129, 0.22)' : 'rgba(16, 185, 129, 0.25)',
+                                  marginTop: 'auto',
                                 }}
                               >
-                                <XStack alignItems="center" justifyContent="space-between" width="100%">
+                                <YStack gap={2} width="100%">
                                   <XStack alignItems="center" gap={4}>
                                     <View width={4} height={4} borderRadius={2} backgroundColor="#10B981" />
-                                    <Text color={isDark ? '#A7F3D0' : '#065F46'} fontSize={10} style={{ fontFamily: Fonts.semiBold }}>
-                                      Own: {formatShares(ownedUnits)} sh
+                                    <Text
+                                      color={isDark ? '#A7F3D0' : '#065F46'}
+                                      fontSize={10}
+                                      numberOfLines={1}
+                                      style={{ fontFamily: Fonts.semiBold, flexShrink: 1 }}
+                                    >
+                                      Own {ownedUnits.toLocaleString(undefined, { maximumFractionDigits: 2 })} sh
                                     </Text>
                                   </XStack>
-                                  <Text color="#10B981" fontSize={10} style={{ fontFamily: Fonts.bold }}>
-                                    {currencySymbol}{Math.round(assetTotalValue).toLocaleString()}
+                                  <Text
+                                    color="#10B981"
+                                    fontSize={11}
+                                    numberOfLines={1}
+                                    style={{ fontFamily: Fonts.bold }}
+                                  >
+                                    {currencySymbol}{assetTotalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                   </Text>
-                                </XStack>
+                                </YStack>
                               </View>
                             )}
                           </TouchableOpacity>

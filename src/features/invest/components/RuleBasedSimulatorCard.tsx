@@ -117,18 +117,37 @@ export function RuleBasedSimulatorCard({
       ? '#10B981'
       : '#64748B';
 
+  const statusLabel =
+    decision.evaluation.status === BUDGET_STATUS.OVERSPENDING
+      ? 'Over Budget'
+      : decision.evaluation.status === BUDGET_STATUS.WARNING
+      ? 'Near Limit'
+      : decision.evaluation.status === BUDGET_STATUS.WITHIN_BUDGET
+      ? 'On Track'
+      : 'No Budget Yet';
+
+  const friendlyGuideMessage =
+    decision.evaluation.status === BUDGET_STATUS.WITHIN_BUDGET &&
+    decision.allocation.recommendedAllocation > 0
+      ? `Based on your budget, setting aside up to ${currencySymbol}${decision.allocation.recommendedAllocation.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (20% of what's left) is a safe benchmark. Invest Lab uses separate virtual cash so you can practice with any amount.`
+      : decision.evaluation.status === BUDGET_STATUS.WARNING
+      ? 'Your budget is at 80%+ used — in real life, pause investing to protect your allowance. Here in the simulator, you can still practice freely with virtual cash.'
+      : decision.evaluation.status === BUDGET_STATUS.OVERSPENDING
+      ? 'Your budget is currently over limit — focus on cutting extra expenses first. Invest Lab uses virtual practice cash only and never touches your allowance.'
+      : 'Set a budget anytime to see personalized 20% saving tips. Invest Lab uses separate virtual cash so you can practice freely.';
+
   const sourceLabel =
     historySource === 'finnhub_live'
-      ? 'Finnhub Saved'
+      ? 'Market Data'
       : historySource === 'sqlite_cached'
-      ? 'SQLite Offline'
-      : 'Bundled Replay';
+      ? 'Saved Offline'
+      : 'Sample Replay';
 
   const isPositiveReturn = replay.totalGainLoss >= 0;
 
   return (
     <View style={[styles.wrapper, { gap: 14 }]}>
-      {/* CARD 1: Equation 2 Investment Gate & Finnhub Stock Matching */}
+      {/* CARD 1: Easy-to-Understand Budget Guide & Practice Picks */}
       <View
         style={[
           styles.card,
@@ -139,7 +158,7 @@ export function RuleBasedSimulatorCard({
           <View style={styles.titleGroup}>
             <PhosphorIcon name="Scales" size={16} color={statusColor} weight="fill" />
             <Text style={[styles.cardTitle, { color: theme.text }]}>
-              20% Allocation & Stock Matcher
+              Smart Practice Guide (20% Rule)
             </Text>
           </View>
           <View
@@ -152,22 +171,22 @@ export function RuleBasedSimulatorCard({
             ]}
           >
             <Text style={[styles.badgeText, { color: statusColor }]}>
-              {decision.evaluation.status}
+              {statusLabel}
             </Text>
           </View>
         </View>
 
         <Text style={[styles.messageText, { color: theme.textSecondary }]}>
-          {decision.allocation.message}
+          {friendlyGuideMessage}
         </Text>
 
-        {/* Matched Affordable Instruments (Price <= IA) */}
+        {/* Affordable Practice Picks */}
         {!decision.allocation.isGated ? (
           <View style={styles.matchesBlock}>
             <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>
               {decision.matching.matchedAssets.length > 0
-                ? `FINNHUB AFFORDABLE MATCHES (≤ ${currencySymbol}${decision.allocation.recommendedAllocation.toFixed(2)})`
-                : 'FRACTIONAL SHARE ELIGIBLE'}
+                ? `AFFORDABLE PRACTICE PICKS (UP TO ${currencySymbol}${decision.allocation.recommendedAllocation.toFixed(2)})`
+                : 'TRY PARTIAL SHARES IN THE SIMULATOR'}
             </Text>
             {decision.matching.matchedAssets.length > 0 ? (
               <ScrollView
@@ -207,15 +226,15 @@ export function RuleBasedSimulatorCard({
           </View>
         ) : (
           <View style={[styles.gatedNotice, { backgroundColor: subBg, borderColor: cardBorder }]}>
-            <PhosphorIcon name="Lock" size={15} color={statusColor} weight="fill" />
+            <PhosphorIcon name="Info" size={15} color={statusColor} weight="fill" />
             <Text style={[styles.gatedText, { color: theme.textSecondary }]}>
-              Recommended Allocation: {currencySymbol}0.00 — Finnhub stock matching is gated until spending is below 80% of budget.
+              Tip: Keep real spending below 80% of your budget to unlock budget-based picks. You can still test any virtual amount below!
             </Text>
           </View>
         )}
       </View>
 
-      {/* CARD 2: Equation 4 Multi-Day Price Replay Simulator */}
+      {/* CARD 2: Multi-Day Price Replay Simulator */}
       <View
         style={[
           styles.card,
@@ -245,7 +264,7 @@ export function RuleBasedSimulatorCard({
         </View>
 
         <Text style={[styles.messageText, { color: theme.textSecondary }]}>
-          Replays recorded daily % price movements chronologically without risking real money.
+          Test how any virtual amount would have grown or dipped over past market days — 100% practice money, separate from your allowance.
         </Text>
 
         {/* Stock Ticker Selector */}
@@ -505,19 +524,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    gap: 10,
   },
   titleGroup: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
     flex: 1,
+    minWidth: 0,
   },
   cardTitle: {
-    fontSize: 14.5,
+    flex: 1,
+    flexShrink: 1,
+    fontSize: 14,
     fontFamily: Fonts.bold,
   },
   badge: {
+    flexShrink: 0,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,

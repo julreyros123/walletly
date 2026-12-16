@@ -1,14 +1,9 @@
 import { PhosphorIcon } from '@/components/ui/PhosphorIcon';
 import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { getCycleMetrics, useGamificationStore } from '@/store/gamificationStore';
+import { useGamificationStore } from '@/store/gamificationStore';
 import { toast } from '@/store/toastStore';
 import { formatNumberMask, parseMaskedNumber, useCurrency } from '@/utils/currency';
-import {
-  BUDGET_STATUS,
-  computeInvestmentAllocation,
-  evaluateBudget,
-} from '@/utils/decisionEngine';
 import { safeHaptic } from '@/utils/haptics';
 import { useState } from 'react';
 import {
@@ -41,7 +36,7 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
   const insets = useSafeAreaInsets();
   const theme = useTheme();
   const isDark = theme.mode === 'dark';
-  const { currency: currencyCode, symbol: currencySymbol } = useCurrency();
+  const { symbol: currencySymbol } = useCurrency();
   const store = useGamificationStore();
   const virtualBalance = store.virtualBalance;
   const addSimulationCash = store.addSimulationCash;
@@ -55,15 +50,6 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
     setMode('add');
     onClose();
   };
-
-  const cycleMetrics = getCycleMetrics(store, currencyCode);
-  const budgetEval = evaluateBudget(cycleMetrics.limit, cycleMetrics.spent, currencySymbol);
-  const allocationRec = computeInvestmentAllocation(
-    budgetEval.status,
-    budgetEval.remainingBudget,
-    undefined,
-    currencySymbol
-  );
 
   const numericAmount = parseMaskedNumber(amount);
   const hasTypedValue = amount.trim().length > 0;
@@ -318,7 +304,7 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
                 </View>
               )}
 
-              {/* RB-PFDSE Equation 2 Recommendation Banner */}
+              {/* Simulator Independence Notice — completely separate from user allowance/budget */}
               <View
                 style={{
                   flexDirection: 'row',
@@ -329,30 +315,11 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
                   borderRadius: 10,
                   borderWidth: 1,
                   marginBottom: 10,
-                  backgroundColor:
-                    budgetEval.status === BUDGET_STATUS.WITHIN_BUDGET
-                      ? 'rgba(16, 185, 129, 0.1)'
-                      : 'rgba(245, 158, 11, 0.1)',
-                  borderColor:
-                    budgetEval.status === BUDGET_STATUS.WITHIN_BUDGET
-                      ? 'rgba(16, 185, 129, 0.28)'
-                      : 'rgba(245, 158, 11, 0.28)',
+                  backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                  borderColor: 'rgba(16, 185, 129, 0.28)',
                 }}
               >
-                <PhosphorIcon
-                  name={
-                    budgetEval.status === BUDGET_STATUS.WITHIN_BUDGET
-                      ? 'CheckCircle'
-                      : 'Warning'
-                  }
-                  size={15}
-                  color={
-                    budgetEval.status === BUDGET_STATUS.WITHIN_BUDGET
-                      ? '#10B981'
-                      : '#F59E0B'
-                  }
-                  weight="fill"
-                />
+                <PhosphorIcon name="Sparkle" size={15} color="#10B981" weight="fill" />
                 <Text
                   style={{
                     flex: 1,
@@ -362,25 +329,8 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
                     lineHeight: 16,
                   }}
                 >
-                  {allocationRec.message}
+                  100% Virtual Simulator Cash — Not connected to your allowance or budget. Choose any amount to practice with!
                 </Text>
-                {!allocationRec.isGated && allocationRec.recommendedAllocation > 0 ? (
-                  <TouchableOpacity
-                    onPress={() =>
-                      handleQuickFill(Number(allocationRec.recommendedAllocation.toFixed(2)))
-                    }
-                    style={{
-                      backgroundColor: '#10B981',
-                      paddingHorizontal: 9,
-                      paddingVertical: 5,
-                      borderRadius: 8,
-                    }}
-                  >
-                    <Text style={{ color: '#FFFFFF', fontSize: 10.5, fontFamily: Fonts.bold }}>
-                      Use 20%
-                    </Text>
-                  </TouchableOpacity>
-                ) : null}
               </View>
 
               {/* Quick Amount Preset Chips */}

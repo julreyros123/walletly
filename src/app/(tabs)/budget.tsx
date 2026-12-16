@@ -3,26 +3,23 @@ import { BackgroundSystem } from '@/components/ui/BackgroundSystem';
 import { FormInput } from '@/components/ui/FormInput';
 import { PhosphorCategoryIcon } from '@/components/ui/PhosphorCategoryIcon';
 import { PhosphorIcon, PhosphorIconName } from '@/components/ui/PhosphorIcon';
-import {
-  useGamificationStore,
-  getCycleMetrics,
-  advanceRecurringDate,
-  getLocalDateString,
-  parseExpenseDate,
-  isTodayDate,
-  isThisWeekDate,
-  isThisMonthDate,
-} from '@/store/gamificationStore';
-import type { Expense, SavingsGoal } from '@/store/gamificationStore';
-import { useMarketStore } from '@/store/marketStore';
-import { DecisionSupportCard } from '@/features/dashboard/components/DecisionSupportCard';
+import { Fonts } from '@/constants/theme';
 import { RecurringTransactionsCard } from '@/features/budget/components/RecurringTransactionsCard';
 import { SetBudgetModal } from '@/features/budget/components/SetBudgetModal';
 import { DecisionSupportCard } from '@/features/dashboard/components/DecisionSupportCard';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuthStore } from '@/store/authStore';
-import type { Expense } from '@/store/gamificationStore';
-import { advanceRecurringDate, getCycleMetrics, useGamificationStore } from '@/store/gamificationStore';
+import {
+  advanceRecurringDate,
+  getCycleMetrics,
+  getLocalDateString,
+  isThisMonthDate,
+  isThisWeekDate,
+  isTodayDate,
+  parseExpenseDate,
+  useGamificationStore,
+} from '@/store/gamificationStore';
+import type { Expense, SavingsGoal } from '@/store/gamificationStore';
 import { useMarketStore } from '@/store/marketStore';
 import { formatNumberMask, parseMaskedNumber, useCurrency } from '@/utils/currency';
 import { safeHaptic } from '@/utils/haptics';
@@ -652,7 +649,7 @@ export default function BudgetScreen() {
               <TouchableOpacity
                 onPress={() => {
                   safeHaptic('light');
-                  setAllowanceAmountInput(effectiveBudget.toString());
+                  setAllowanceAmountInput(Number(effectiveBudget.toFixed(2)).toString());
                   setShowEditAllowanceModal(true);
                 }}
                 style={styles.allowanceEditBtn}
@@ -712,14 +709,14 @@ export default function BudgetScreen() {
                   <TouchableOpacity
                     onPress={() => {
                       safeHaptic('light');
-                      setAllowanceAmountInput(effectiveBudget.toString());
+                      setAllowanceAmountInput(Number(effectiveBudget.toFixed(2)).toString());
                       setShowEditAllowanceModal(true);
                     }}
                     style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 }}
                     activeOpacity={0.7}
                   >
                     <Text color="#10B981" fontSize={12} fontFamily={Fonts.bold} numberOfLines={1}>
-                      Limit {currencySymbol}{effectiveBudget.toLocaleString()}
+                      Limit {currencySymbol}{effectiveBudget.toLocaleString(undefined, { minimumFractionDigits: Number(effectiveBudget.toFixed(2)) % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}
                     </Text>
                     <PhosphorIcon name="Pencil" size={12} color="#10B981" weight="bold" />
                   </TouchableOpacity>
@@ -1380,7 +1377,7 @@ export default function BudgetScreen() {
                 assets={Object.values(marketAssets)}
                 currencySymbol={currencySymbol}
                 onPressSetBudget={() => {
-                  setAllowanceAmountInput(effectiveBudget.toString());
+                  setAllowanceAmountInput(Number(effectiveBudget.toFixed(2)).toString());
                   setShowEditAllowanceModal(true);
                 }}
                 onPressAllocateRecommended={(amt) => {
@@ -2855,7 +2852,7 @@ export default function BudgetScreen() {
             const catColor = CATEGORY_COLORS[cat] || '#64748B';
             const catExpenses = store.loggedExpenses.filter((e) => e.type !== 'income' && e.category === cat);
             const spentInCat = catExpenses.reduce((sum, e) => sum + e.amount, 0);
-            const limitInCat = store.categoryLimits?.[cat] || store.totalBudget / (store.selectedCategories.length || 1);
+            const allowanceCap = store.totalBudget || 0;
 
             return (
               <View style={[styles.modalCard, { backgroundColor: isDark ? '#1E293B' : '#FFFFFF', borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : '#E2E8F0' }]}>

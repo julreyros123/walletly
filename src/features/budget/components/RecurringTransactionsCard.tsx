@@ -156,7 +156,7 @@ export function RecurringTransactionsCard({
       {schedules.length === 0 ? (
         <View style={[styles.emptyBox, { backgroundColor: subBg, borderColor: cardBorder }]}>
           <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-            No recurring allowance or bills scheduled yet. Tap &quot;+ Schedule&quot; to automate repeated entries.
+            No recurring allowance or expenses scheduled yet. Tap &quot;+ Schedule&quot; to automate repeated entries.
           </Text>
         </View>
       ) : (
@@ -212,7 +212,10 @@ export function RecurringTransactionsCard({
                   >
                     {isIncome ? '+' : '-'}
                     {currencySymbol}
-                    {item.amount.toLocaleString()}
+                    {item.amount.toLocaleString(undefined, {
+                      minimumFractionDigits: Number(item.amount.toFixed(2)) % 1 === 0 ? 0 : 2,
+                      maximumFractionDigits: 2,
+                    })}
                   </Text>
 
                   <TouchableOpacity
