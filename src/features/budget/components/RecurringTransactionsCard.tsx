@@ -156,7 +156,7 @@ export function RecurringTransactionsCard({
       {schedules.length === 0 ? (
         <View style={[styles.emptyBox, { backgroundColor: subBg, borderColor: cardBorder }]}>
           <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-            No recurring allowance or bills scheduled yet. Tap &quot;+ Schedule&quot; to automate repeated entries.
+            No recurring allowance or expenses scheduled yet. Tap &quot;+ Schedule&quot; to automate repeated entries.
           </Text>
         </View>
       ) : (

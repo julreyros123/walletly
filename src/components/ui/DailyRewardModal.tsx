@@ -227,13 +227,7 @@ export function DailyRewardModal({ visible, onClose }: DailyRewardModalProps) {
   const dailyLoginClaimedDays = useGamificationStore((s) => s.dailyLoginClaimedDays);
   const claimDailyReward = useGamificationStore((s) => s.claimDailyReward);
   const debugSimulateNextDay = useGamificationStore((s) => s.debugSimulateNextDay);
-  const { symbol: currencySymbol, currency: currencyCode } = useCurrency();
-  const scaleCashReward = (phpAmount: number) => {
-    if (!phpAmount || phpAmount <= 0) return 0;
-    if (currencyCode === 'PHP') return phpAmount;
-    return Math.max(1, Math.round(useExchangeRateStore.getState().convert(phpAmount, 'PHP', currencyCode)));
-  };
-  const [claimedReward, setClaimedReward] = useState<{ xp: number; cash: number; day: number } | null>(null);
+  const [claimedReward, setClaimedReward] = useState<{ xp: number; day: number } | null>(null);
   const [showCelebration, setShowCelebration] = useState(false);
 
   // Sync server time in background when modal is opened
@@ -433,7 +427,7 @@ export function DailyRewardModal({ visible, onClose }: DailyRewardModalProps) {
                                 </Text>
                               </View>
                               <Text color={theme.text} fontSize={12.5} fontFamily={Fonts.bold}>
-                                +70 XP & <Text color={cashColor}>+{currencySymbol}{scaleCashReward(2000).toLocaleString()} Cash</Text>
+                                +{item.xp} XP Bonus
                               </Text>
                             </YStack>
                           </XStack>
@@ -535,11 +529,6 @@ export function DailyRewardModal({ visible, onClose }: DailyRewardModalProps) {
                           >
                             +{item.xp} XP
                           </Text>
-                          {item.cash > 0 && (
-                            <Text color={cashColor} fontSize={9.5} fontFamily={Fonts.bold}>
-                              +{currencySymbol}{scaleCashReward(item.cash).toLocaleString()}
-                            </Text>
-                          )}
                         </YStack>
                       </View>
                     );

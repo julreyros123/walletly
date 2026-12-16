@@ -1150,7 +1150,7 @@ export default function InvestScreen() {
                   >
                     <PhosphorIcon name="PlusCircle" size={15} color="#FFFFFF" weight="bold" />
                     <Text color="#FFFFFF" fontSize={12} style={{ fontFamily: Fonts.bold }}>
-                      Sim Cash
+                      Set Sim Cash
                     </Text>
                   </TouchableOpacity>
 

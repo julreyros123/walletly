@@ -25,7 +25,7 @@ function getStatusVisuals(status: BudgetClassificationStatus) {
   switch (status) {
     case BUDGET_STATUS.OVERSPENDING:
       return {
-        label: 'Overspending',
+        label: 'Over Budget',
         accent: '#EF4444',
         bgTint: 'rgba(239, 68, 68, 0.12)',
         borderTint: 'rgba(239, 68, 68, 0.28)',
@@ -33,7 +33,7 @@ function getStatusVisuals(status: BudgetClassificationStatus) {
       };
     case BUDGET_STATUS.WARNING:
       return {
-        label: 'Warning (≥80%)',
+        label: 'Near Limit (80%+)',
         accent: '#F59E0B',
         bgTint: 'rgba(245, 158, 11, 0.12)',
         borderTint: 'rgba(245, 158, 11, 0.28)',
@@ -41,7 +41,7 @@ function getStatusVisuals(status: BudgetClassificationStatus) {
       };
     case BUDGET_STATUS.WITHIN_BUDGET:
       return {
-        label: 'Within Budget',
+        label: 'On Track',
         accent: '#10B981',
         bgTint: 'rgba(16, 185, 129, 0.12)',
         borderTint: 'rgba(16, 185, 129, 0.28)',
@@ -49,7 +49,7 @@ function getStatusVisuals(status: BudgetClassificationStatus) {
       };
     default:
       return {
-        label: 'Set a Valid Budget',
+        label: 'Set Budget',
         accent: '#64748B',
         bgTint: 'rgba(100, 116, 139, 0.12)',
         borderTint: 'rgba(100, 116, 139, 0.28)',
@@ -100,6 +100,49 @@ export function DecisionSupportCard({
           maximumFractionDigits: 2,
         })}`;
 
+  const formattedRecommended = `${currencySymbol}${allocation.recommendedAllocation.toLocaleString(
+    undefined,
+    {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }
+  )}`;
+
+  const formattedOver = `${currencySymbol}${Math.abs(evaluation.remainingBudget).toLocaleString(
+    undefined,
+    {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }
+  )}`;
+
+  const usedPctLabel = `${Math.round(evaluation.budgetUtilization)}%`;
+
+  // Plain-English, student-friendly advisory copy
+  let friendlyHeadline = 'Set your allowance or budget to get spending tips.';
+  let friendlySubtext =
+    "Once your budget is set, we'll track how much you have left and tell you when it's safe to save or practice investing.";
+
+  if (evaluation.status === BUDGET_STATUS.WITHIN_BUDGET) {
+    if (evaluation.remainingBudget > 0) {
+      friendlyHeadline = `You're on track! You still have ${formattedRemaining} left.`;
+      const matchHint = matching.closestMatch
+        ? ` — enough for ${matching.closestMatch.ticker}`
+        : '';
+      friendlySubtext = `You've used ${usedPctLabel} of your budget. Up to ${formattedRecommended} (20% of what's left) is safe to save or set aside${matchHint}.`;
+    } else {
+      friendlyHeadline = "You've used your full budget for this cycle.";
+      friendlySubtext = 'Wait for your next allowance before setting more money aside.';
+    }
+  } else if (evaluation.status === BUDGET_STATUS.WARNING) {
+    friendlyHeadline = `Heads up — you've already used ${usedPctLabel} of your budget.`;
+    friendlySubtext = `Only ${formattedRemaining} left. Slow down on extra spending and pause investing until your next allowance.`;
+  } else if (evaluation.status === BUDGET_STATUS.OVERSPENDING) {
+    friendlyHeadline = `You're over your budget by ${formattedOver}.`;
+    friendlySubtext =
+      'Skip non-essential spending and hold off on investing until your next allowance cycle to get back on track.';
+  }
+
   return (
     <View
       style={[
@@ -111,7 +154,7 @@ export function DecisionSupportCard({
         },
       ]}
     >
-      {/* Header Row: Title + Rule-Based Status Badge */}
+      {/* Header Row: Title + Plain-Language Status Badge */}
       <View style={styles.headerRow}>
         <View style={styles.titleRow}>
           <PhosphorIcon name="ShieldCheck" size={16} color={visuals.accent} weight="fill" />
@@ -133,11 +176,11 @@ export function DecisionSupportCard({
         </View>
       </View>
 
-      {/* Equation 1 Metrics Strip */}
+      {/* Simple 3-Column Metrics Strip */}
       {evaluation.isValidBudget ? (
         <View style={[styles.metricsStrip, { backgroundColor: subBg, borderColor: cardBorder }]}>
           <View style={styles.metricCol}>
-            <Text style={[styles.metricLabel, { color: theme.textSecondary }]}>Spent (TE)</Text>
+            <Text style={[styles.metricLabel, { color: theme.textSecondary }]}>Spent</Text>
             <Text style={[styles.metricVal, { color: theme.text }]} numberOfLines={1}>
               {currencySymbol}
               {evaluation.totalExpenses.toLocaleString(undefined, {
@@ -149,7 +192,7 @@ export function DecisionSupportCard({
           <View style={[styles.divider, { backgroundColor: cardBorder }]} />
 
           <View style={styles.metricCol}>
-            <Text style={[styles.metricLabel, { color: theme.textSecondary }]}>Remaining (RB)</Text>
+            <Text style={[styles.metricLabel, { color: theme.textSecondary }]}>Left</Text>
             <Text
               style={[
                 styles.metricVal,
@@ -164,15 +207,15 @@ export function DecisionSupportCard({
           <View style={[styles.divider, { backgroundColor: cardBorder }]} />
 
           <View style={styles.metricCol}>
-            <Text style={[styles.metricLabel, { color: theme.textSecondary }]}>Usage (BU)</Text>
+            <Text style={[styles.metricLabel, { color: theme.textSecondary }]}>Used</Text>
             <Text style={[styles.metricVal, { color: visuals.accent }]} numberOfLines={1}>
-              {evaluation.budgetUtilization.toFixed(1)}%
+              {usedPctLabel}
             </Text>
           </View>
         </View>
       ) : null}
 
-      {/* Equation 2 Gated Investment Recommendation */}
+      {/* Clear Plain-English Recommendation */}
       <View
         style={[
           styles.recommendationBox,
@@ -184,15 +227,11 @@ export function DecisionSupportCard({
       >
         <View style={styles.recTextCol}>
           <Text style={[styles.recHeadline, { color: theme.text }]}>
-            {allocation.message}
+            {friendlyHeadline}
           </Text>
-          {evaluation.isValidBudget ? (
-            <Text style={[styles.recSubtext, { color: theme.textSecondary }]}>
-              {allocation.isGated
-                ? `Investment Allocation (20% Rule): ${currencySymbol}0.00 • Gated on ${evaluation.status}`
-                : `20% of ${formattedRemaining} remaining • Match: ${matching.summaryLabel}`}
-            </Text>
-          ) : null}
+          <Text style={[styles.recSubtext, { color: theme.textSecondary }]}>
+            {friendlySubtext}
+          </Text>
         </View>
       </View>
     </View>

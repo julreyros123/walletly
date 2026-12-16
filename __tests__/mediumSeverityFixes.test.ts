@@ -207,20 +207,14 @@ describe('Medium Severity Bug Regression Suite (M-01 to M-13)', () => {
     }
   });
 
-  test('M-12: claimDailyReward scales Day 3 and Day 7 cash bonuses to active currency', () => {
-    useExchangeRateStore.setState({
-      data: {
-        ...useExchangeRateStore.getState().data,
-        rates: { USD: 1, PHP: 50, EUR: 0.9, GBP: 0.8 },
-      },
-    });
-
+  test('M-12: claimDailyReward grants XP-only rewards without injecting unscaled cash into allowance or simulator balance', () => {
     const yesterdayDate = new Date();
     yesterdayDate.setDate(yesterdayDate.getDate() - 1);
     const yesterday = getLocalDateString(yesterdayDate);
 
     useGamificationStore.setState({
       currency: 'USD',
+      virtualBalance: 250,
       lastClaimedRewardDate: yesterday,
       lastClaimedDay: 2,
       streakDays: 2,
@@ -230,7 +224,8 @@ describe('Medium Severity Bug Regression Suite (M-01 to M-13)', () => {
     const res = useGamificationStore.getState().claimDailyReward();
     expect(res.success).toBe(true);
     expect(res.day).toBe(3);
-    // 500 PHP / 50 = 10 USD (not 500 USD!)
-    expect(res.cash).toBe(10);
+    expect(res.xp).toBe(40);
+    expect(res.cash).toBe(0);
+    expect(useGamificationStore.getState().virtualBalance).toBe(250);
   });
 });
