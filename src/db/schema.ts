@@ -12,7 +12,7 @@
 export const LOCAL_DB_NAME = 'cbudget.db';
 
 /** Bump this and add a step in MIGRATIONS whenever the local schema changes. */
-export const LOCAL_DB_VERSION = 6;
+export const LOCAL_DB_VERSION = 7;
 
 export type SyncedTable =
   | 'profiles'
@@ -402,5 +402,10 @@ export const MIGRATIONS: string[] = [
 
   UPDATE transactions SET category = 'Miscellaneous' WHERE category = 'Shopping';
   UPDATE recurring_schedules SET category = 'Miscellaneous' WHERE category = 'Shopping';
+  `,
+
+  // v6 -> v7: remove legacy 'Bills' budget category to match store normalization
+  `
+  DELETE FROM budgets WHERE category = 'Bills';
   `,
 ];

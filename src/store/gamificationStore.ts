@@ -402,6 +402,8 @@ export interface SavingsRecord {
   time: string; // 12-hour format e.g., "09:15 PM"
   note: string;
   cycle: 'daily' | 'weekly' | 'monthly';
+  source?: 'logged_expense' | 'rollover' | 'allocation';
+  transactionId?: string;
   createdAtISO: string;
 }
 
@@ -1815,11 +1817,24 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
 
       let nextSavingsRecords = state.savingsRecords || [];
       let nextUnspentSavingsVault = state.unspentSavingsVault || 0;
+      let nextSavingsGoals = state.savingsGoals || [];
       if (deletedExpense && deletedExpense.type !== 'income' && isSavingsExpenseCategory(deletedExpense.category)) {
-        const linkedRecord = nextSavingsRecords.find((r) => r.id === id);
+        const linkedRecord = nextSavingsRecords.find(
+          (r) => r.id === id || r.transactionId === id
+        );
         if (linkedRecord) {
-          nextSavingsRecords = nextSavingsRecords.filter((r) => r.id !== id);
+          nextSavingsRecords = nextSavingsRecords.filter(
+            (r) => r.id !== linkedRecord.id
+          );
           nextUnspentSavingsVault = Math.max(0, nextUnspentSavingsVault - linkedRecord.amount);
+        } else if (deletedExpense.name?.startsWith('Savings: ')) {
+          // Reconcile deleting an expense created by contributeToSavingsGoal
+          const goalName = deletedExpense.name.slice('Savings: '.length).trim();
+          nextSavingsGoals = nextSavingsGoals.map((g) =>
+            g.name === goalName
+              ? { ...g, currentSavings: Math.max(0, g.currentSavings - deletedExpense.amount) }
+              : g
+          );
         }
       }
 
@@ -1828,6 +1843,7 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         budgetingScore: nextBudgetingScore,
         savingsRecords: nextSavingsRecords,
         unspentSavingsVault: nextUnspentSavingsVault,
+        savingsGoals: nextSavingsGoals,
       };
       persistState({ ...state, ...next });
 
@@ -2556,6 +2572,7 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
 
       const now = new Date();
       const recordId = generateUUID();
+      const expenseId = generateUUID();
       const formattedDate = formatShortDate(now);
       const formattedTime = format12HourTime(now);
       const defaultNote = note?.trim() || `Unspent ${metrics.cycleName.toLowerCase()} surplus`;
@@ -2567,10 +2584,11 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         time: formattedTime,
         note: defaultNote,
         cycle: metrics.cycle,
+        source: 'allocation',
+        transactionId: expenseId,
         createdAtISO: now.toISOString(),
       };
 
-      const expenseId = generateUUID();
       const savingsExpense: Expense = {
         id: expenseId,
         name: `Savings Vault: ${defaultNote}`,
@@ -3171,13 +3189,16 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
     const state = get();
     const today = getLocalDateString();
 
-    // Auto-rollover unspent budget to savings (idempotent: at most once per ending cycle)
+    // Auto-rollover unspent budget to savings only near end-of-day (>= 22:00) on the final day of the cycle,
+    // and deduct via a linked Savings expense so spending balance is never duplicated into the vault.
     const cycle = state.budgetType || 'monthly';
     const d = new Date();
+    const isEndOfDay = d.getHours() >= 22;
     const isCycleEnding =
-      cycle === 'daily' ||
-      (cycle === 'weekly' && d.getDay() === 0) ||
-      (cycle === 'monthly' && new Date(d.getTime() + 86400000).getDate() === 1);
+      isEndOfDay &&
+      (cycle === 'daily' ||
+        (cycle === 'weekly' && d.getDay() === 0) ||
+        (cycle === 'monthly' && new Date(d.getTime() + 86400000).getDate() === 1));
 
     const cycleKey =
       cycle === 'monthly'
@@ -3194,18 +3215,34 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
       const unspent = metrics.balance;
       if (unspent > 0) {
         const now = new Date();
+        const recordId = generateUUID();
+        const expenseId = generateUUID();
+        const formattedTime = format12HourTime(now);
         const rolloverRecord: SavingsRecord = {
-          id: generateUUID(),
+          id: recordId,
           amount: unspent,
-          date: today,
-          time: format12HourTime(now),
+          date: formatShortDate(now),
+          time: formattedTime,
           note: `Rollover from unspent ${cycle} budget`,
           cycle,
+          source: 'rollover',
+          transactionId: expenseId,
           createdAtISO: now.toISOString(),
+        };
+        const rolloverExpense: Expense = {
+          id: expenseId,
+          name: `Savings Rollover (${cycle})`,
+          category: 'Savings',
+          amount: unspent,
+          date: today,
+          time: formattedTime,
+          notes: `Auto-rolled over unspent ${cycle} surplus to Savings Vault`,
+          type: 'expense',
         };
         const next = {
           unspentSavingsVault: (state.unspentSavingsVault || 0) + unspent,
-          savingsRecords: [...(state.savingsRecords || []), rolloverRecord],
+          savingsRecords: [rolloverRecord, ...(state.savingsRecords || [])],
+          loggedExpenses: [rolloverExpense, ...(state.loggedExpenses || [])],
           lastRolloverCycleKey: cycleKey,
         };
         set(next);
@@ -3265,32 +3302,9 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
             await saveLocalAppState(userKey, stored);
             await storage.setItem(userKey, stored);
           }
-        } else if (!stored && resolvedUserId && resolvedUserId !== 'guest') {
-          // Only inherit guest progress if the guest snapshot actually has user activity;
-          // NEVER read another authenticated user's local snapshot.
-          const guestStored =
-            (await loadLocalAppState(`${BASE_GAMIFICATION_KEY}_guest`)) ||
-            (await storage.getItem(`${BASE_GAMIFICATION_KEY}_guest`));
-          if (guestStored) {
-            try {
-              const parsedGuest = JSON.parse(guestStored);
-              const guestHasProgress =
-                Boolean(parsedGuest.isBudgetSetupComplete) ||
-                (parsedGuest.loggedExpenses || []).length > 0 ||
-                (parsedGuest.savingsGoals || []).length > 0 ||
-                (parsedGuest.completedLessonIds || []).length > 0 ||
-                Object.keys(parsedGuest.portfolioAllocations || {}).length > 0 ||
-                (parsedGuest.xp || 0) > 45;
-              if (guestHasProgress) {
-                stored = guestStored;
-                await saveLocalAppState(userKey, guestStored);
-                await storage.setItem(userKey, guestStored);
-              }
-            } catch (err) {
-              console.warn('[GamificationStore] Error parsing guest snapshot for migration:', err);
-            }
-          }
         }
+        // NOTE: Never copy guest data into an authenticated user's key before checking cloud backups,
+        // otherwise recent guest timestamps overwrite existing users' cloud state and leak across accounts.
 
         if (generation !== hydrationGeneration) {
           return;
@@ -3401,17 +3415,10 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
                 const builtRemote = buildStateFromSnapshot(remoteState, false, todayISO);
                 const currentLocal = get();
 
-                // Merge collections so local offline progress is never obliterated
+                // Merge monotonic learning progress, but trust newer remote portfolio & cash
+                // so shares sold or cash spent on another device are never resurrected.
                 const mergedLessons = Array.from(
                   new Set([...(currentLocal.completedLessonIds || []), ...(builtRemote.completedLessonIds || [])])
-                );
-                const mergedAllocations = {
-                  ...(builtRemote.portfolioAllocations || {}),
-                  ...(currentLocal.portfolioAllocations || {}),
-                };
-                const mergedVirtualBalance = Math.max(
-                  builtRemote.virtualBalance || 0,
-                  currentLocal.virtualBalance || 0
                 );
                 const mergedXp = Math.max(builtRemote.xp || 45, currentLocal.xp || 45);
                 const mergedStreak = Math.max(builtRemote.streakDays || 1, currentLocal.streakDays || 1);
@@ -3419,8 +3426,6 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
                 set({
                   ...builtRemote,
                   completedLessonIds: mergedLessons,
-                  portfolioAllocations: mergedAllocations,
-                  virtualBalance: mergedVirtualBalance,
                   xp: mergedXp,
                   level: calculateLevelFromXP(mergedXp),
                   streakDays: mergedStreak,
@@ -3506,6 +3511,10 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         }
 
         // Transactions / Activity history sync (honor remote deletions; preserve only pending local rows)
+        // If full-state cloud snapshot already restored a non-PHP currency, preserve snapshot amounts for matching IDs
+        // so unconverted PHP relational rows never mix PHP expenses with USD/EUR/GBP budgets.
+        const preserveSnapshotCurrencyAmounts =
+          restoredFromSnapshot && (get().currency || 'PHP') !== 'PHP';
         if (txRes.status === 'fulfilled' && txRes.value.data) {
           const remoteTxs = txRes.value.data;
           const pendingTxIds = await getPendingLocalIds('transactions', userId);
@@ -3520,7 +3529,10 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
               id,
               name: local?.name || t.description || t.category || t.category_id,
               category: t.category || t.category_id,
-              amount: Number(t.amount) || 0,
+              amount:
+                preserveSnapshotCurrencyAmounts && local
+                  ? local.amount
+                  : Number(t.amount) || 0,
               date: t.transaction_date || getLocalDateString(),
               time: local?.time || (t.created_at ? format12HourTime(new Date(t.created_at)) : undefined),
               notes: local?.notes,
@@ -3631,8 +3643,14 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
             return {
               id,
               name: local?.name || g.title || 'Savings Goal',
-              targetAmount: Number(g.target_amount) || 0,
-              currentSavings: Number(g.current_amount) || 0,
+              targetAmount:
+                preserveSnapshotCurrencyAmounts && local
+                  ? local.targetAmount
+                  : Number(g.target_amount) || 0,
+              currentSavings:
+                preserveSnapshotCurrencyAmounts && local
+                  ? local.currentSavings
+                  : Number(g.current_amount) || 0,
               targetDate: local?.targetDate || g.end_date || g.deadline || '120',
               category: local?.category || g.icon || 'Emergency Fund',
             };
@@ -3663,10 +3681,13 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
           set(nextUpdates);
         }
 
-        // Allow cloud backups for this authenticated user once initial hydration completes
-        cloudReadyUserId = userId;
+        // Only allow cloud snapshot uploads after we actually confirmed a cloud snapshot read,
+        // preventing offline/failed hydration on a fresh device from overwriting real cloud backups with blank defaults.
+        if (snapshotRead) {
+          cloudReadyUserId = userId;
+        }
 
-        if (restoredFromSnapshot || Object.keys(nextUpdates).length > 0 || cloudReadyUserId === userId) {
+        if (restoredFromSnapshot || Object.keys(nextUpdates).length > 0 || (snapshotRead && hasLocalCache)) {
           persistState(get(), userId);
         }
 

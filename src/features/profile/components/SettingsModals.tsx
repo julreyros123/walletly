@@ -7,6 +7,8 @@ import {
   TouchableOpacity,
   ScrollView,
   StyleSheet,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
@@ -102,7 +104,10 @@ export function EditProfileModal({
       transparent={true}
       onRequestClose={onClose}
     >
-      <View style={styles.modalBackdrop}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.modalBackdrop}
+      >
         <View
           style={[
             styles.sheet,
@@ -168,7 +173,11 @@ export function EditProfileModal({
             </TouchableOpacity>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} style={styles.scrollBody}>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            style={styles.scrollBody}
+          >
             <View style={styles.formGroup}>
               <Text style={[styles.formLabel, { color: textSecondaryColor }]}>Complete Name</Text>
               <View
@@ -275,7 +284,7 @@ export function EditProfileModal({
             </TouchableOpacity>
           </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -321,7 +330,10 @@ export function AchievementsModal({
       transparent={true}
       onRequestClose={onClose}
     >
-      <View style={styles.modalBackdrop}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.modalBackdrop}
+      >
         <View
           style={[
             styles.sheet,
@@ -415,7 +427,11 @@ export function AchievementsModal({
             </View>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} style={styles.scrollBody}>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            style={styles.scrollBody}
+          >
             <View style={styles.achievementsGrid}>
               {filtered.map((ach) => {
                 const isUnlocked = unlockedAchievements.some((ua) => ua.id === ach.id);
@@ -479,7 +495,7 @@ export function AchievementsModal({
             </View>
           </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

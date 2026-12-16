@@ -191,18 +191,24 @@ export default function BudgetScreen() {
   const spendPercentage = Math.round(spendRatio * 100);
   const isOverBudget = effectiveBudget > 0 && effectiveSpent > effectiveBudget;
 
+  // Expenses within the active budget cycle (daily / weekly / monthly) — shared by chart, cards, filters & breakdown
+  const cycleExpenses = useMemo(
+    () =>
+      store.loggedExpenses.filter((e) => {
+        if (e.type === 'income') return false;
+        if (currentCycle === 'daily') return isTodayDate(e.date);
+        if (currentCycle === 'weekly') return isThisWeekDate(e.date);
+        return isThisMonthDate(e.date);
+      }),
+    [store.loggedExpenses, currentCycle]
+  );
+
+  const getCycleSpentForCategory = (cat: string) =>
+    cycleExpenses.filter((e) => e.category === cat).reduce((s, e) => s + e.amount, 0);
+
   // Spending Analytics Breakdown for Donut/Pie Chart (matches active cycleMetrics period)
   const categoryAnalytics = useMemo(() => {
-    const relevantExpenses = store.loggedExpenses.filter((e) => {
-      if (e.type === 'income') return false;
-      if (currentCycle === 'daily') {
-        return isTodayDate(e.date);
-      }
-      if (currentCycle === 'weekly') {
-        return isThisWeekDate(e.date);
-      }
-      return isThisMonthDate(e.date);
-    });
+    const relevantExpenses = cycleExpenses;
 
     const categoryMap: Record<string, number> = {};
     relevantExpenses.forEach((e) => {
@@ -376,14 +382,14 @@ export default function BudgetScreen() {
 
   // Filtered categories (live search query + status dropdown against overall allowance)
   const filteredCategories = useMemo(() => {
-    const allowanceCap = store.totalBudget > 0 ? store.totalBudget : 0;
+    const allowanceCap = effectiveBudget > 0 ? effectiveBudget : 0;
     return store.selectedCategories.filter((cat) => {
       if (categorySearchQuery.trim()) {
         const query = categorySearchQuery.trim().toLowerCase();
         if (!cat.toLowerCase().includes(query)) return false;
       }
-      const spent = store.loggedExpenses
-        .filter((e) => e.type !== 'income' && e.category === cat)
+      const spent = cycleExpenses
+        .filter((e) => e.category === cat)
         .reduce((s, e) => s + e.amount, 0);
       const ratio = allowanceCap > 0 ? spent / allowanceCap : 0;
       if (categoryFilter === 'overspent') return allowanceCap > 0 && spent > allowanceCap;
@@ -393,9 +399,8 @@ export default function BudgetScreen() {
     });
   }, [
     store.selectedCategories,
-    store.loggedExpenses,
-    store.categoryLimits,
-    store.totalBudget,
+    cycleExpenses,
+    effectiveBudget,
     categoryFilter,
     categorySearchQuery,
   ]);
@@ -403,7 +408,7 @@ export default function BudgetScreen() {
   // Handlers
   const handleLogExpense = () => {
     safeHaptic('medium');
-    const amt = parseFloat(expenseAmount);
+    const amt = parseMaskedNumber(expenseAmount);
     if (!expenseCategory) {
       Alert.alert('Missing Field', 'Please select a category.');
       return;
@@ -450,7 +455,7 @@ export default function BudgetScreen() {
 
   const handleSaveEditExpense = () => {
     safeHaptic('medium');
-    const amt = parseFloat(editExpenseAmount);
+    const amt = parseMaskedNumber(editExpenseAmount);
     if (isNaN(amt) || amt <= 0) {
       Alert.alert('Invalid Amount', 'Please enter a valid amount.');
       return;
@@ -503,11 +508,18 @@ export default function BudgetScreen() {
       return;
     }
     if (contributeGoalId) {
+      const targetGoal = store.savingsGoals.find((g) => g.id === contributeGoalId);
+      const beforeSaved = targetGoal?.currentSavings ?? 0;
       const ok = store.contributeToSavingsGoal(contributeGoalId, amt);
       if (ok) {
+        const afterGoal = useGamificationStore.getState().savingsGoals.find((g) => g.id === contributeGoalId);
+        const appliedAmt = afterGoal ? Math.max(0, afterGoal.currentSavings - beforeSaved) : amt;
         setContributeGoalId(null);
         setContributeAmount('');
-        Alert.alert('Contributed!', `${currencySymbol}${amt.toLocaleString()} added to savings goal.`);
+        Alert.alert(
+          'Contributed!',
+          `${currencySymbol}${appliedAmt.toLocaleString(undefined, { maximumFractionDigits: 2 })} added to savings goal.`
+        );
       } else {
         Alert.alert('Unable to Contribute', 'Could not contribute to this savings goal.');
       }
@@ -1494,9 +1506,7 @@ export default function BudgetScreen() {
                         { category: 'Entertainment', label: 'Entertainment', pct: 0.15 },
                       ].map((row) => {
                         const suggested = Math.round(effectiveBudget * row.pct);
-                        const spent = store.loggedExpenses
-                          .filter((e) => e.type !== 'income' && e.category === row.category)
-                          .reduce((s, e) => s + e.amount, 0);
+                        const spent = getCycleSpentForCategory(row.category);
                         const catColor = CATEGORY_COLORS[row.category] || '#10B981';
 
                         return (
@@ -1782,9 +1792,7 @@ export default function BudgetScreen() {
                     </View>
                   )}
                   {filteredCategories.map((cat) => {
-                    const spent = store.loggedExpenses
-                      .filter((e) => e.type !== 'income' && e.category === cat)
-                      .reduce((s, e) => s + e.amount, 0);
+                    const spent = getCycleSpentForCategory(cat);
                     const allowanceCap = effectiveBudget > 0 ? effectiveBudget : 0;
                     const ratio = allowanceCap > 0 ? spent / allowanceCap : 0;
                     const isOver = allowanceCap > 0 && spent > allowanceCap;
@@ -2850,9 +2858,9 @@ export default function BudgetScreen() {
             if (!selectedCategoryBreakdown) return null;
             const cat = selectedCategoryBreakdown;
             const catColor = CATEGORY_COLORS[cat] || '#64748B';
-            const catExpenses = store.loggedExpenses.filter((e) => e.type !== 'income' && e.category === cat);
+            const catExpenses = cycleExpenses.filter((e) => e.category === cat);
             const spentInCat = catExpenses.reduce((sum, e) => sum + e.amount, 0);
-            const allowanceCap = store.totalBudget || 0;
+            const allowanceCap = effectiveBudget > 0 ? effectiveBudget : 0;
 
             return (
               <View style={[styles.modalCard, { backgroundColor: isDark ? '#1E293B' : '#FFFFFF', borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : '#E2E8F0' }]}>
