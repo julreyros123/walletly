@@ -420,10 +420,12 @@ CREATE INDEX IF NOT EXISTS idx_quiz_attempts_user ON public.quiz_attempts (user_
 -- ==============================================================================
 CREATE TABLE IF NOT EXISTS public.savings_vault_history (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
     amount NUMERIC(12, 2) NOT NULL CHECK (amount > 0),
-    cycle TEXT NOT NULL DEFAULT 'daily',
+    cycle TEXT NOT NULL DEFAULT 'monthly' CHECK (cycle IN ('daily', 'weekly', 'monthly')),
     note TEXT,
+    source TEXT NOT NULL DEFAULT 'rollover' CHECK (source IN ('logged_expense', 'rollover', 'allocation')),
+    transaction_id UUID,
     rolled_over_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
@@ -433,6 +435,8 @@ CREATE POLICY "Users can manage their own savings vault history" ON public.savin
     USING (auth.uid() = user_id)
     WITH CHECK (auth.uid() = user_id);
 CREATE INDEX IF NOT EXISTS idx_savings_vault_history_user ON public.savings_vault_history (user_id, rolled_over_at DESC);
+CREATE INDEX IF NOT EXISTS idx_savings_vault_history_user_cycle ON public.savings_vault_history (user_id, cycle, rolled_over_at DESC);
+CREATE INDEX IF NOT EXISTS idx_savings_vault_history_tx ON public.savings_vault_history (transaction_id);
 
 -- ==============================================================================
 -- 16. ACCOUNT DELETION FUNCTION (GDPR / Right-to-be-forgotten)

@@ -29,7 +29,7 @@ export interface RuleBasedSimulatorCardProps {
   isBudgetSetupComplete: boolean;
   assets: readonly MatchableAsset[];
   currencySymbol: string;
-  onAllocateRecommended: (amount: number) => void;
+  onAllocateRecommended?: (amount: number) => void;
   onSelectTicker?: (ticker: string) => void;
 }
 
@@ -41,7 +41,6 @@ export function RuleBasedSimulatorCard({
   isBudgetSetupComplete,
   assets,
   currencySymbol,
-  onAllocateRecommended,
   onSelectTicker,
 }: RuleBasedSimulatorCardProps) {
   const theme = useTheme();
@@ -205,21 +204,6 @@ export function RuleBasedSimulatorCard({
                 ))}
               </ScrollView>
             ) : null}
-
-            <TouchableOpacity
-              onPress={() => {
-                safeHaptic('light');
-                onAllocateRecommended(decision.allocation.recommendedAllocation);
-              }}
-              activeOpacity={0.8}
-              style={styles.allocateBtn}
-            >
-              <PhosphorIcon name="ArrowRight" size={16} color="#FFFFFF" weight="bold" />
-              <Text style={styles.allocateBtnText}>
-                Transfer Recommended {currencySymbol}
-                {decision.allocation.recommendedAllocation.toFixed(2)} (20% RB)
-              </Text>
-            </TouchableOpacity>
           </View>
         ) : (
           <View style={[styles.gatedNotice, { backgroundColor: subBg, borderColor: cardBorder }]}>
@@ -577,21 +561,6 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontFamily: Fonts.semiBold,
     color: '#10B981',
-  },
-  allocateBtn: {
-    backgroundColor: '#10B981',
-    borderRadius: 10,
-    height: 38,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    marginTop: 2,
-  },
-  allocateBtnText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontFamily: Fonts.bold,
   },
   gatedNotice: {
     flexDirection: 'row',

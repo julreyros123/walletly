@@ -126,7 +126,7 @@ export default function DashboardScreen() {
   useEffect(() => {
     if (isAuthLoading) return;
     const today = getLocalDateString();
-    if (!hasAutoPromptedReward.current && store.lastClaimedRewardDate !== today) {
+    if (!hasAutoPromptedReward.current && store.lastClaimedRewardDate?.slice(0, 10) !== today) {
       hasAutoPromptedReward.current = true;
       const timer = setTimeout(() => {
         setShowDailyReward(true);
@@ -138,7 +138,11 @@ export default function DashboardScreen() {
   const handleSaveQuickExpense = (num: number, name: string, category: string) => {
     const today = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
     store.addExpense(name, category, num, today);
-    toast.success('Expense Logged! ✨', `Logged ${currencySymbol}${num.toLocaleString()} for ${name} (+15 XP)`);
+    if (category.trim().toLowerCase() === 'savings') {
+      toast.success('Added to Savings History! ✨', `Saved ${currencySymbol}${num.toLocaleString()} (${name}) straight to Savings History (+10 XP)`);
+    } else {
+      toast.success('Expense Logged! ✨', `Logged ${currencySymbol}${num.toLocaleString()} for ${name} (+10 XP)`);
+    }
   };
 
   // Investment calculation using dynamic market store assets (fallback to ASSET_DATA)
@@ -151,7 +155,7 @@ export default function DashboardScreen() {
   const currentCycle = store.budgetType || 'monthly';
   const todayStr = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   const todayISO = getLocalDateString();
-  const isClaimedToday = store.lastClaimedRewardDate === todayISO;
+  const isClaimedToday = store.lastClaimedRewardDate?.slice(0, 10) === todayISO;
 
   const cycleMetrics = useMemo(
     () => getCycleMetrics(store, currencyCode),

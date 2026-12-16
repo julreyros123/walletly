@@ -400,8 +400,9 @@ export default function WelcomeScreen() {
                 <YStack gap={4}>
                   <Text style={styles.faqQuestion}>Is this real money or real trading?</Text>
                   <Text style={styles.faqAnswer}>
-                    No. Cbudget provides virtual funds ($10,000 granted on start). It is a risk-free
-                    learning simulator to practice budget allocations and portfolio management safely.
+                    No. Cbudget uses virtual practice funds that you can set yourself in the
+                    Investment Simulator. It is a risk-free learning tool to practice budget
+                    allocations and portfolio management safely.
                   </Text>
                 </YStack>
 

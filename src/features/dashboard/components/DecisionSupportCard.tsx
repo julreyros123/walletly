@@ -1,9 +1,8 @@
 import React, { useMemo } from 'react';
-import { StyleSheet, View, Text, TouchableOpacity } from 'react-native';
+import { StyleSheet, View, Text } from 'react-native';
 import { PhosphorIcon } from '@/components/ui/PhosphorIcon';
 import { useTheme } from '@/hooks/use-theme';
 import { Fonts } from '@/constants/theme';
-import { safeHaptic } from '@/utils/haptics';
 import {
   BUDGET_STATUS,
   runDecisionSupportEngine,
@@ -65,8 +64,6 @@ export function DecisionSupportCard({
   isBudgetSetupComplete,
   assets,
   currencySymbol,
-  onPressSetBudget,
-  onPressAllocateRecommended,
   compact = false,
 }: DecisionSupportCardProps) {
   const theme = useTheme();
@@ -197,41 +194,6 @@ export function DecisionSupportCard({
             </Text>
           ) : null}
         </View>
-
-        {!evaluation.isValidBudget && onPressSetBudget ? (
-          <TouchableOpacity
-            onPress={() => {
-              safeHaptic('light');
-              onPressSetBudget();
-            }}
-            activeOpacity={0.8}
-            style={[styles.ctaButton, { backgroundColor: '#10B981' }]}
-          >
-            <Text style={styles.ctaButtonText}>Set Budget</Text>
-          </TouchableOpacity>
-        ) : !allocation.isGated &&
-          allocation.recommendedAllocation > 0 &&
-          onPressAllocateRecommended ? (
-          <TouchableOpacity
-            onPress={() => {
-              safeHaptic('light');
-              onPressAllocateRecommended(
-                allocation.recommendedAllocation,
-                matching.closestMatch?.ticker
-              );
-            }}
-            activeOpacity={0.8}
-            style={[styles.ctaButton, { backgroundColor: '#10B981' }]}
-          >
-            <Text style={styles.ctaButtonText}>
-              Invest {currencySymbol}
-              {allocation.recommendedAllocation.toLocaleString(undefined, {
-                maximumFractionDigits: 0,
-              })}
-            </Text>
-            <PhosphorIcon name="ArrowRight" size={12} color="#FFFFFF" weight="bold" />
-          </TouchableOpacity>
-        ) : null}
       </View>
     </View>
   );

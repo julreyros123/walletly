@@ -83,6 +83,7 @@ export default function InvestDetailsScreen() {
   const [allocationType, setAllocationType] = useState<'buy' | 'sell'>('buy');
   const [unitsAmount, setUnitsAmount] = useState('');
   const [tradeMode, setTradeMode] = useState<'pesos' | 'shares'>('pesos');
+  const [isMaxOrder, setIsMaxOrder] = useState(false);
   const [isTrading, setIsTrading] = useState(false);
   const [thesisViewMode, setThesisViewMode] = useState<'thesis' | 'simple'>('thesis');
   const [showJargonModal, setShowJargonModal] = useState(false);
@@ -102,19 +103,79 @@ export default function InvestDetailsScreen() {
       ? asset.history1W
       : asset.history1M;
 
-  const numericInput = parseMaskedNumber(unitsAmount);
+  const effectiveBuyUnitPrice = asset.price * (1 + TRADE_SPREAD_PCT);
+  const effectiveSellUnitPrice = asset.price * (1 - TRADE_SPREAD_PCT);
 
-  const typedUnits =
-    tradeMode === 'shares'
-      ? numericInput
-      : asset.price > 0
-      ? numericInput / asset.price
-      : 0;
+  // Derive displayed input when MAX / Sell All is active so live price ticks stay synced without effect cascades
+  const displayedUnitsAmount = useMemo(() => {
+    if (!isMaxOrder) return unitsAmount;
+    if (allocationType === 'sell') {
+      if (ownedUnits <= 0) return '';
+      return tradeMode === 'pesos'
+        ? formatNumberMask((ownedUnits * asset.price).toFixed(2))
+        : Number(ownedUnits.toFixed(6)).toString();
+    }
+    if (tradeMode === 'pesos') {
+      return formatNumberMask(store.virtualBalance.toFixed(2));
+    }
+    const maxShares = effectiveBuyUnitPrice > 0 ? store.virtualBalance / effectiveBuyUnitPrice : 0;
+    return maxShares.toFixed(4);
+  }, [
+    isMaxOrder,
+    unitsAmount,
+    allocationType,
+    ownedUnits,
+    tradeMode,
+    asset.price,
+    store.virtualBalance,
+    effectiveBuyUnitPrice,
+  ]);
 
-  const estimatedCost =
-    tradeMode === 'shares'
-      ? typedUnits * asset.price
-      : numericInput;
+  const numericInput = parseMaskedNumber(displayedUnitsAmount);
+
+  const typedUnits = useMemo(() => {
+    if (isMaxOrder) {
+      if (allocationType === 'sell') {
+        return ownedUnits;
+      }
+      return effectiveBuyUnitPrice > 0 ? store.virtualBalance / effectiveBuyUnitPrice : 0;
+    }
+    if (tradeMode === 'shares') {
+      return numericInput;
+    }
+    if (allocationType === 'buy') {
+      return effectiveBuyUnitPrice > 0 ? numericInput / effectiveBuyUnitPrice : 0;
+    }
+    return asset.price > 0 ? numericInput / asset.price : 0;
+  }, [
+    isMaxOrder,
+    allocationType,
+    ownedUnits,
+    effectiveBuyUnitPrice,
+    store.virtualBalance,
+    tradeMode,
+    numericInput,
+    asset.price,
+  ]);
+
+  const estimatedCost = useMemo(() => {
+    if (allocationType === 'sell') {
+      return typedUnits * effectiveSellUnitPrice;
+    }
+    if (isMaxOrder) {
+      return store.virtualBalance;
+    }
+    return tradeMode === 'shares' ? typedUnits * effectiveBuyUnitPrice : numericInput;
+  }, [
+    allocationType,
+    typedUnits,
+    effectiveSellUnitPrice,
+    isMaxOrder,
+    store.virtualBalance,
+    tradeMode,
+    effectiveBuyUnitPrice,
+    numericInput,
+  ]);
 
   // Percentage preset calculations for quick allocations (accounts for buy spread & floors to avoid rounding failures)
   const handleQuickPercent = (pct: number) => {
@@ -152,7 +213,7 @@ export default function InvestDetailsScreen() {
     }
 
     const inputVal = parseMaskedNumber(unitsAmount);
-    if (isNaN(inputVal) || inputVal <= 0) {
+    if (!isMaxOrder && (isNaN(inputVal) || inputVal <= 0)) {
       Alert.alert('Invalid Amount', 'Please enter a valid amount.');
       return;
     }
@@ -208,9 +269,6 @@ export default function InvestDetailsScreen() {
         `Successfully sold ${sellQty.toFixed(4)} units of ${asset.ticker} for ${currencySymbol}${effectiveProceeds.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. (+25 XP)`
       );
     }
-
-    setUnitsAmount('');
-    setIsTrading(false);
   };
 
   const handleClaimDividends = () => {
@@ -603,10 +661,11 @@ export default function InvestDetailsScreen() {
                 onPress={() => {
                   safeHaptic('medium');
                   setAllocationType('sell');
+                  setIsMaxOrder(false);
                   setIsTrading(true);
                   setUnitsAmount('');
                 }}
-                disabled={ownedUnits === 0}
+                disabled={ownedUnits <= 0}
                 activeOpacity={0.8}
                 style={[
                   styles.actionBtnSecondary,
@@ -614,7 +673,7 @@ export default function InvestDetailsScreen() {
                     backgroundColor: isDark ? 'rgba(255, 255, 255, 0.08)' : '#F1F5F9',
                     borderColor: isDark ? 'rgba(255, 255, 255, 0.12)' : '#E2E8F0',
                   },
-                  ownedUnits === 0 && { opacity: 0.35 },
+                  ownedUnits <= 0 && { opacity: 0.35 },
                 ]}
               >
                 <XStack alignItems="center" justifyContent="center" gap={6}>
@@ -629,6 +688,7 @@ export default function InvestDetailsScreen() {
                 onPress={() => {
                   safeHaptic('medium');
                   setAllocationType('buy');
+                  setIsMaxOrder(false);
                   setIsTrading(true);
                   setUnitsAmount('');
                 }}
@@ -941,6 +1001,7 @@ export default function InvestDetailsScreen() {
                     onPress={() => {
                       safeHaptic('light');
                       setAllocationType('buy');
+                      setIsMaxOrder(false);
                       setUnitsAmount('');
                     }}
                     style={[
@@ -960,6 +1021,7 @@ export default function InvestDetailsScreen() {
                     onPress={() => {
                       safeHaptic('light');
                       setAllocationType('sell');
+                      setIsMaxOrder(false);
                       setUnitsAmount('');
                     }}
                     style={[
@@ -991,6 +1053,7 @@ export default function InvestDetailsScreen() {
                     onPress={() => {
                       safeHaptic('light');
                       setTradeMode('pesos');
+                      setIsMaxOrder(false);
                       setUnitsAmount('');
                     }}
                     style={[
@@ -1010,6 +1073,7 @@ export default function InvestDetailsScreen() {
                     onPress={() => {
                       safeHaptic('light');
                       setTradeMode('shares');
+                      setIsMaxOrder(false);
                       setUnitsAmount('');
                     }}
                     style={[
@@ -1047,8 +1111,9 @@ export default function InvestDetailsScreen() {
                       {tradeMode === 'pesos' ? currencySymbol : 'Qty'}
                     </Text>
                     <TextInput
-                      value={unitsAmount}
+                      value={displayedUnitsAmount}
                       onChangeText={(val) => {
+                        setIsMaxOrder(false);
                         if (tradeMode === 'pesos') {
                           setUnitsAmount(formatNumberMask(val));
                         } else {
@@ -1065,23 +1130,52 @@ export default function InvestDetailsScreen() {
 
                 {/* Preset Chips */}
                 <XStack gap={8} justifyContent="space-between" marginBottom={14}>
-                  {[0.25, 0.5, 0.75, 1.0].map((pct) => (
-                    <TouchableOpacity
-                      key={pct}
-                      onPress={() => handleQuickPercent(pct)}
-                      style={[
-                        styles.percentChip,
-                        {
-                          backgroundColor: isDark ? 'rgba(255, 255, 255, 0.06)' : '#F1F5F9',
-                          borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : '#E2E8F0',
-                        },
-                      ]}
-                    >
-                      <Text color={textColor} fontSize={11} fontFamily={Fonts.bold}>
-                        {pct === 1.0 ? 'MAX' : `${pct * 100}%`}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
+                  {[0.25, 0.5, 0.75, 1.0].map((pct) => {
+                    const isActiveMax = pct === 1.0 && isMaxOrder;
+                    return (
+                      <TouchableOpacity
+                        key={pct}
+                        onPress={() => handleQuickPercent(pct)}
+                        style={[
+                          styles.percentChip,
+                          {
+                            backgroundColor: isActiveMax
+                              ? allocationType === 'sell'
+                                ? 'rgba(239, 68, 68, 0.2)'
+                                : 'rgba(16, 185, 129, 0.2)'
+                              : isDark
+                              ? 'rgba(255, 255, 255, 0.06)'
+                              : '#F1F5F9',
+                            borderColor: isActiveMax
+                              ? allocationType === 'sell'
+                                ? '#EF4444'
+                                : '#10B981'
+                              : isDark
+                              ? 'rgba(255, 255, 255, 0.08)'
+                              : '#E2E8F0',
+                          },
+                        ]}
+                      >
+                        <Text
+                          color={
+                            isActiveMax
+                              ? allocationType === 'sell'
+                                ? '#EF4444'
+                                : '#10B981'
+                              : textColor
+                          }
+                          fontSize={11}
+                          fontFamily={Fonts.bold}
+                        >
+                          {pct === 1.0
+                            ? allocationType === 'sell'
+                              ? 'SELL ALL'
+                              : 'MAX'
+                            : `${pct * 100}%`}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </XStack>
 
                 {/* Order Summary */}
@@ -1096,7 +1190,7 @@ export default function InvestDetailsScreen() {
                 >
                   <XStack justifyContent="space-between">
                     <Text color={textMuted} fontSize={11.5} fontFamily={Fonts.medium}>
-                      {allocationType === 'buy' ? 'Estimated Shares' : 'Gross Proceeds'}
+                      {allocationType === 'buy' ? 'Estimated Shares' : 'Net Proceeds'}
                     </Text>
                     <Text color={textColor} fontSize={12.5} fontFamily={Fonts.bold}>
                       {allocationType === 'buy'
@@ -1137,7 +1231,11 @@ export default function InvestDetailsScreen() {
                     fontSize={14}
                     fontFamily={Fonts.bold}
                   >
-                    {allocationType === 'buy' ? 'Confirm Purchase' : 'Confirm Sale'}
+                    {allocationType === 'buy'
+                      ? 'Confirm Purchase'
+                      : isMaxOrder
+                      ? 'Confirm Sell All'
+                      : 'Confirm Sale'}
                   </Text>
                 </TouchableOpacity>
               </View>

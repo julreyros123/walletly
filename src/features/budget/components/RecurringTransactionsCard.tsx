@@ -50,9 +50,7 @@ export interface RecurringTransactionsCardProps {
 const EXPENSE_CATEGORIES = [
   'Food',
   'Transportation',
-  'School',
-  'Bills',
-  'Shopping',
+  'Miscellaneous',
   'Entertainment',
   'Savings',
 ];
@@ -300,7 +298,7 @@ export function RecurringTransactionsCard({
                           { color: active ? '#FFFFFF' : theme.textSecondary },
                         ]}
                       >
-                        {t === 'income' ? 'Recurring Income' : 'Recurring Expense'}
+                        {t === 'income' ? 'Recurring Allowance' : 'Recurring Expense'}
                       </Text>
                     </TouchableOpacity>
                   );

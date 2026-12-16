@@ -521,7 +521,87 @@ REVOKE EXECUTE ON FUNCTION public.delete_user() FROM anon;
 GRANT EXECUTE ON FUNCTION public.delete_user() TO authenticated, service_role;
 
 -- ==============================================================================
--- 10. LEAST-PRIVILEGE ROLE PERMISSIONS (Zero anon access to private user tables)
+-- 11. SAVINGS VAULT HISTORY (Daily / Weekly / Monthly Separation + Expense Link)
+-- ==============================================================================
+CREATE TABLE IF NOT EXISTS public.savings_vault_history (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    amount NUMERIC(12, 2) NOT NULL CHECK (amount > 0),
+    cycle TEXT NOT NULL DEFAULT 'monthly',
+    note TEXT,
+    source TEXT NOT NULL DEFAULT 'rollover',
+    transaction_id UUID,
+    rolled_over_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+ALTER TABLE public.savings_vault_history ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'rollover';
+ALTER TABLE public.savings_vault_history ADD COLUMN IF NOT EXISTS transaction_id UUID;
+
+-- Normalize legacy cycle/source values before adding constraints
+UPDATE public.savings_vault_history
+SET cycle = 'monthly'
+WHERE cycle IS NULL OR cycle NOT IN ('daily', 'weekly', 'monthly');
+
+UPDATE public.savings_vault_history
+SET source = 'rollover'
+WHERE source IS NULL OR source NOT IN ('logged_expense', 'rollover', 'allocation');
+
+DELETE FROM public.savings_vault_history WHERE user_id IS NULL OR amount <= 0;
+ALTER TABLE public.savings_vault_history ALTER COLUMN user_id SET NOT NULL;
+
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'savings_vault_history_cycle_check') THEN
+        ALTER TABLE public.savings_vault_history
+            ADD CONSTRAINT savings_vault_history_cycle_check
+            CHECK (cycle IN ('daily', 'weekly', 'monthly'));
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'savings_vault_history_source_check') THEN
+        ALTER TABLE public.savings_vault_history
+            ADD CONSTRAINT savings_vault_history_source_check
+            CHECK (source IN ('logged_expense', 'rollover', 'allocation'));
+    END IF;
+END $$;
+
+ALTER TABLE public.savings_vault_history ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users can manage their own savings vault history" ON public.savings_vault_history;
+CREATE POLICY "Users can manage their own savings vault history"
+    ON public.savings_vault_history FOR ALL
+    USING (auth.uid() = user_id)
+    WITH CHECK (auth.uid() = user_id);
+
+CREATE INDEX IF NOT EXISTS idx_savings_vault_history_user
+    ON public.savings_vault_history (user_id, rolled_over_at DESC);
+CREATE INDEX IF NOT EXISTS idx_savings_vault_history_user_cycle
+    ON public.savings_vault_history (user_id, cycle, rolled_over_at DESC);
+CREATE INDEX IF NOT EXISTS idx_savings_vault_history_tx
+    ON public.savings_vault_history (transaction_id);
+
+-- ==============================================================================
+-- 12. BUDGET CATEGORY HARMONIZATION (Shopping -> Miscellaneous, Remove School)
+-- ==============================================================================
+DELETE FROM public.budgets b1
+WHERE b1.category = 'Shopping'
+  AND EXISTS (
+      SELECT 1 FROM public.budgets b2
+      WHERE b2.user_id = b1.user_id
+        AND b2.month = b1.month
+        AND b2.category = 'Miscellaneous'
+  );
+
+UPDATE public.budgets
+SET category = 'Miscellaneous', category_id = 'Miscellaneous'
+WHERE category = 'Shopping' OR category_id = 'Shopping';
+
+DELETE FROM public.budgets
+WHERE category = 'School' OR category_id = 'School';
+
+UPDATE public.transactions
+SET category = 'Miscellaneous', category_id = 'Miscellaneous'
+WHERE category = 'Shopping' OR category_id = 'Shopping';
+
+-- ==============================================================================
+-- 13. LEAST-PRIVILEGE ROLE PERMISSIONS (Zero anon access to private user tables)
 -- ==============================================================================
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon;
