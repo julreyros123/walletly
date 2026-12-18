@@ -4,10 +4,29 @@ import type * as GoogleSigninPackage from '@react-native-google-signin/google-si
 export type GoogleSigninModule = typeof GoogleSigninPackage;
 
 let googleSigninConfigured = false;
+let nativeGoogleSigninUnavailable = false;
+
+export function markNativeGoogleSigninUnavailable(): void {
+  nativeGoogleSigninUnavailable = true;
+}
+
+export function resetNativeGoogleSigninState(): void {
+  googleSigninConfigured = false;
+  nativeGoogleSigninUnavailable = false;
+}
 
 export function getGoogleSigninModule(): GoogleSigninModule | null {
   try {
     if (Platform.OS === 'web') return null;
+    if (nativeGoogleSigninUnavailable) return null;
+
+    const webClientId = (process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '').trim();
+    if (!webClientId) {
+      console.warn(
+        '[Auth] EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID is not set; skipping native Google Sign-In to avoid a failed account picker.'
+      );
+      return null;
+    }
 
     // Check if the native binary actually has RNGoogleSignin registered
     // to avoid triggering TurboModuleRegistry.getEnforcing invariant crash
@@ -26,7 +45,7 @@ export function getGoogleSigninModule(): GoogleSigninModule | null {
     const googleSigninModule = require('@react-native-google-signin/google-signin') as GoogleSigninModule;
     if (!googleSigninConfigured && googleSigninModule?.GoogleSignin) {
       googleSigninModule.GoogleSignin.configure({
-        webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '',
+        webClientId,
         scopes: ['email', 'profile'],
         offlineAccess: false,
       });
