@@ -39,13 +39,15 @@ import {
   getAccentLabel,
 } from '@/features/profile/components/SettingsModals';
 import { safeHaptic } from '@/utils/haptics';
+import { useCurrency } from '@/utils/currency';
+import { shareFinancialReport } from '@/utils/exportReport';
 import { Fonts } from '@/constants/theme';
 
 const DEFAULT_AVATAR_EMOJI = '💼';
 const DEFAULT_ACCENT_HEX = '#10B981';
 const AMBER_HEX = '#F59E0B';
 const DANGER_HEX = '#EF4444';
-const FALLBACK_APP_VERSION = '1.0.24';
+const FALLBACK_APP_VERSION = '1.0.25';
 
 interface SettingsRowItem {
   id: string;
@@ -86,6 +88,7 @@ export function SettingsView({ showBackButton = false }: SettingsViewProps) {
     streakDays,
     resetAllData,
   } = useGamificationStore();
+  const { symbol: currencySymbol } = useCurrency();
 
   const {
     currency,
@@ -114,6 +117,7 @@ export function SettingsView({ showBackButton = false }: SettingsViewProps) {
     syncQueue.getPendingCount()
   );
   const [isSyncingNow, setIsSyncingNow] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
 
   useEffect(() => {
     const unsubscribe = syncQueue.subscribe((count) => {
@@ -231,6 +235,33 @@ export function SettingsView({ showBackButton = false }: SettingsViewProps) {
       Alert.alert('Sync Failed', 'Could not reach the cloud right now. Please try again when online.');
     } finally {
       setIsSyncingNow(false);
+    }
+  };
+
+  const handleExportReport = async () => {
+    if (isExporting) return;
+    safeHaptic('light');
+    setIsExporting(true);
+    try {
+      const state = useGamificationStore.getState();
+      await shareFinancialReport({
+        userName: user?.name || 'Student',
+        currencyCode: currency || 'PHP',
+        currencySymbol,
+        budgetCycle: state.budgetType || 'Monthly',
+        totalBudget: state.totalBudget || 0,
+        unspentSavingsVault: state.unspentSavingsVault || 0,
+        loggedExpenses: state.loggedExpenses || [],
+        recurringSchedules: state.recurringSchedules || [],
+        savingsGoals: state.savingsGoals || [],
+        savingsRecords: state.savingsRecords || [],
+        investmentOrders: state.investmentOrders || [],
+      });
+    } catch (err) {
+      console.warn('[Settings] Export report failed:', err);
+      Alert.alert('Export Failed', 'Could not generate your financial report right now.');
+    } finally {
+      setIsExporting(false);
     }
   };
 
@@ -384,6 +415,16 @@ export function SettingsView({ showBackButton = false }: SettingsViewProps) {
       detail: syncDetail,
       type: 'navigation',
       onPress: handleCloudSync,
+    },
+    {
+      id: 'export-data',
+      title: 'Export Data (CSV / Summary)',
+      subtitle: 'Share expenses, savings & trade history',
+      icon: 'FileText',
+      iconBgColor: '#10B981',
+      detail: isExporting ? 'Exporting...' : 'CSV',
+      type: 'navigation',
+      onPress: handleExportReport,
     },
   ];
 

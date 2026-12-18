@@ -68,6 +68,11 @@ export function HelpSupportModal({
       onRequestClose={onClose}
     >
       <View style={styles.backdrop}>
+        <TouchableOpacity
+          style={StyleSheet.absoluteFill}
+          activeOpacity={1}
+          onPress={onClose}
+        />
         <View
           style={[
             styles.sheet,
@@ -81,7 +86,7 @@ export function HelpSupportModal({
           <View style={styles.sheetHandle} />
 
           <View style={styles.headerRow}>
-            <View>
+            <View style={styles.headerTitleCol}>
               <Text style={[styles.title, { color: textColor }]}>Help & FAQ</Text>
               <Text style={[styles.subtitle, { color: textSecondaryColor }]}>
                 Quick answers for getting the most out of CBudget
@@ -178,7 +183,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 10,
     marginBottom: 14,
+  },
+  headerTitleCol: {
+    flex: 1,
   },
   title: {
     fontSize: 18,

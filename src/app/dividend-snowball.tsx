@@ -11,6 +11,7 @@ import { CelebrationFX } from '@/features/arcade/components/CelebrationFX';
 import { useGamificationStore } from '@/store/gamificationStore';
 import { soundFX } from '@/utils/soundEffects';
 import { safeHaptic } from '@/utils/haptics';
+import { useCurrency } from '@/utils/currency';
 import Svg, { Circle, Rect, Path, Defs, LinearGradient, Stop, Line, G } from 'react-native-svg';
 
 const Text = (props: any) => <TamaguiText {...props} />;
@@ -32,6 +33,7 @@ interface DividendItem {
 export default function DividendSnowballScreen() {
   const router = useRouter();
   const store = useGamificationStore();
+  const { symbol: currencySymbol } = useCurrency();
 
   const [gameState, setGameState] = useState<'ready' | 'playing' | 'summary'>('ready');
   const [timeLeft, setTimeLeft] = useState(ROUND_TIME);
@@ -176,7 +178,7 @@ export default function DividendSnowballScreen() {
       setComboStreak(0);
 
       const penalty = Math.abs(item.amount);
-      const label = item.trapType === 'debt' ? '-₱100 DEBT!' : item.trapType === 'decoy' ? '-₱60 SCAM!' : '-₱75 HYPE FEE!';
+      const label = item.trapType === 'debt' ? `-${currencySymbol}100 DEBT!` : item.trapType === 'decoy' ? `-${currencySymbol}60 SCAM!` : `-${currencySymbol}75 HYPE FEE!`;
       setFloatText(label);
       setTotalDividends((d) => {
         const next = Math.max(0, d - penalty);
@@ -198,7 +200,7 @@ export default function DividendSnowballScreen() {
         peakStreakRef.current = Math.max(peakStreakRef.current, next);
         return next;
       });
-      setFloatText(isFever ? `🔥 +₱${gain} 2x FEVER!` : `+₱${gain} DRIP!`);
+      setFloatText(isFever ? `🔥 +${currencySymbol}${gain} 2x FEVER!` : `+${currencySymbol}${gain} DRIP!`);
 
       setTotalDividends((d) => {
         const next = d + gain;
@@ -321,7 +323,7 @@ export default function DividendSnowballScreen() {
                 REINVESTED DRIP
               </Text>
               <Text color="#10B981" fontSize={16} fontFamily={Fonts.bold}>
-                ₱{totalDividends}
+                {currencySymbol}{totalDividends}
               </Text>
             </YStack>
 
@@ -418,7 +420,7 @@ export default function DividendSnowballScreen() {
                       fontSize={11}
                       fontFamily={Fonts.bold}
                     >
-                      {isDecoy ? '+₱150?' : isTrap ? `-₱${Math.abs(item.amount)}` : `+₱${item.amount}`}
+                      {isDecoy ? `+${currencySymbol}150?` : isTrap ? `-${currencySymbol}${Math.abs(item.amount)}` : `+${currencySymbol}${item.amount}`}
                     </Text>
                     <Text color="#94A3B8" fontSize={8.5} fontFamily={Fonts.medium} numberOfLines={1}>
                       {item.company}
@@ -462,7 +464,7 @@ export default function DividendSnowballScreen() {
                   Snowball Finished!
                 </Text>
                 <Text color="#10B981" fontSize={30} fontFamily={Fonts.bold}>
-                  ₱{totalDividends} Reinvested
+                  {currencySymbol}{totalDividends} Reinvested
                 </Text>
                 <Text color="#94A3B8" fontSize={13} fontFamily={Fonts.medium} textAlign="center" lineHeight={18}>
                   You tapped {reinvestCount} dividend payouts!
@@ -557,9 +559,9 @@ export default function DividendSnowballScreen() {
                     Avoid 3 Dangerous Traps!
                   </Text>
                   <Text color="#94A3B8" fontSize={12} fontFamily={Fonts.medium} lineHeight={17}>
-                    • 🛍️ Hype Drop Fee: -₱75 penalty{'\n'}
-                    • 💳 Credit Debt Trap: -₱100 penalty{'\n'}
-                    • ⚠️ Fake Dividend Scam: Decoy bubble that steals -₱60!
+                    • 🛍️ Hype Drop Fee: -{currencySymbol}75 penalty{'\n'}
+                    • 💳 Credit Debt Trap: -{currencySymbol}100 penalty{'\n'}
+                    • ⚠️ Fake Dividend Scam: Decoy bubble that steals -{currencySymbol}60!
                   </Text>
                 </YStack>
               </XStack>

@@ -22,6 +22,7 @@ import { RiskAssessmentModal } from '@/features/invest/components/RiskAssessment
 import { DepositFundsModal } from '@/features/invest/components/DepositFundsModal';
 import { CompoundForecastView } from '@/features/invest/components/CompoundForecastView';
 import { RuleBasedSimulatorCard } from '@/features/invest/components/RuleBasedSimulatorCard';
+import { TradeHistoryCard } from '@/features/invest/components/TradeHistoryCard';
 import { useCurrency } from '@/utils/currency';
 import { useExchangeRateStore } from '@/store/exchangeRateStore';
 import Svg, { Path, Defs, LinearGradient, Stop, Line, Circle } from 'react-native-svg';
@@ -94,104 +95,6 @@ export default function InvestScreen() {
       { name: 'BDO', val: '₱158.40', chg: '+0.60%', up: true },
     ];
   }, [exchangeData]);
-
-  // Live Feed & Moving Ticker Tape Animations
-  const tickerTranslateX = useRef(new Animated.Value(0)).current;
-  const eqBar1 = useRef(new Animated.Value(0.4)).current;
-  const eqBar2 = useRef(new Animated.Value(0.85)).current;
-  const eqBar3 = useRef(new Animated.Value(0.5)).current;
-  const eqBar4 = useRef(new Animated.Value(0.75)).current;
-  const rippleScale = useRef(new Animated.Value(1)).current;
-  const rippleOpacity = useRef(new Animated.Value(0.8)).current;
-  const [tickerTrackWidth, setTickerTrackWidth] = useState(0);
-
-  useEffect(() => {
-    // 1. Equalizer Bar 1 Loop
-    const anim1 = Animated.loop(
-      Animated.sequence([
-        Animated.timing(eqBar1, { toValue: 1.0, duration: 240, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-        Animated.timing(eqBar1, { toValue: 0.3, duration: 200, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-        Animated.timing(eqBar1, { toValue: 0.75, duration: 220, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-        Animated.timing(eqBar1, { toValue: 0.45, duration: 180, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-      ])
-    );
-
-    // 2. Equalizer Bar 2 Loop
-    const anim2 = Animated.loop(
-      Animated.sequence([
-        Animated.timing(eqBar2, { toValue: 0.35, duration: 190, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-        Animated.timing(eqBar2, { toValue: 1.0, duration: 260, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-        Animated.timing(eqBar2, { toValue: 0.5, duration: 210, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-        Animated.timing(eqBar2, { toValue: 0.85, duration: 230, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-      ])
-    );
-
-    // 3. Equalizer Bar 3 Loop
-    const anim3 = Animated.loop(
-      Animated.sequence([
-        Animated.timing(eqBar3, { toValue: 0.9, duration: 230, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-        Animated.timing(eqBar3, { toValue: 0.4, duration: 220, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-        Animated.timing(eqBar3, { toValue: 1.0, duration: 250, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-        Animated.timing(eqBar3, { toValue: 0.3, duration: 180, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-      ])
-    );
-
-    // 4. Equalizer Bar 4 Loop
-    const anim4 = Animated.loop(
-      Animated.sequence([
-        Animated.timing(eqBar4, { toValue: 0.45, duration: 210, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-        Animated.timing(eqBar4, { toValue: 0.95, duration: 240, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-        Animated.timing(eqBar4, { toValue: 0.35, duration: 190, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-        Animated.timing(eqBar4, { toValue: 0.75, duration: 230, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-      ])
-    );
-
-    // 5. Radar Ripple Pulse Loop
-    const rippleAnim = Animated.loop(
-      Animated.sequence([
-        Animated.parallel([
-          Animated.timing(rippleScale, { toValue: 2.2, duration: 1100, easing: Easing.out(Easing.ease), useNativeDriver: true }),
-          Animated.timing(rippleOpacity, { toValue: 0, duration: 1100, easing: Easing.out(Easing.ease), useNativeDriver: true }),
-        ]),
-        Animated.parallel([
-          Animated.timing(rippleScale, { toValue: 1, duration: 0, useNativeDriver: true }),
-          Animated.timing(rippleOpacity, { toValue: 0.8, duration: 0, useNativeDriver: true }),
-        ]),
-      ])
-    );
-
-    anim1.start();
-    anim2.start();
-    anim3.start();
-    anim4.start();
-    rippleAnim.start();
-
-    return () => {
-      anim1.stop();
-      anim2.stop();
-      anim3.stop();
-      anim4.stop();
-      rippleAnim.stop();
-    };
-  }, []);
-
-  // 4. Sideward Moving Marquee Ticker Tape Animation
-  useEffect(() => {
-    if (tickerTrackWidth <= 0) return;
-
-    tickerTranslateX.setValue(0);
-    const marqueeAnimation = Animated.loop(
-      Animated.timing(tickerTranslateX, {
-        toValue: -tickerTrackWidth,
-        duration: Math.max(14000, tickerTrackWidth * 26),
-        easing: Easing.linear,
-        useNativeDriver: true,
-      })
-    );
-
-    marqueeAnimation.start();
-    return () => marqueeAnimation.stop();
-  }, [tickerTrackWidth]);
 
   const isDark = theme.mode === 'dark';
 
@@ -1491,6 +1394,15 @@ export default function InvestScreen() {
                   </CbudgetCard>
                 )}
               </YStack>
+
+              {/* ==================== TRADE HISTORY & REALIZED P/L ==================== */}
+              <View marginBottom={24}>
+                <TradeHistoryCard
+                  orders={store.investmentOrders || []}
+                  currencySymbol={currencySymbol}
+                  onSelectTicker={(ticker) => navigateToDetails(ticker)}
+                />
+              </View>
             </>
           )}
 
