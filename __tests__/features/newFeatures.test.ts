@@ -104,4 +104,17 @@ describe('New Features — Trade History & Custom Expense Categories', () => {
       expect(matching[0].amount).toBe(120);
     });
   });
+
+  describe('Per-Category Spending Limits (setCategoryLimit)', () => {
+    test('setCategoryLimit sets, updates, and clears a custom category cap', () => {
+      useGamificationStore.getState().setCategoryLimit('Food', 1500);
+      expect(useGamificationStore.getState().categoryLimits['Food']).toBe(1500);
+
+      useGamificationStore.getState().setCategoryLimit('Food', 1200.5);
+      expect(useGamificationStore.getState().categoryLimits['Food']).toBe(1200.5);
+
+      useGamificationStore.getState().setCategoryLimit('Food', null);
+      expect(useGamificationStore.getState().categoryLimits['Food']).toBeUndefined();
+    });
+  });
 });

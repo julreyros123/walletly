@@ -698,6 +698,7 @@ interface GamificationState {
     limits: Record<string, number>
   ) => void;
   setBudgetType: (type: 'daily' | 'weekly' | 'monthly', amount?: number) => void;
+  setCategoryLimit: (category: string, limit: number | null) => void;
   addExpense: (name: string, category: string, amount: number, date?: string, notes?: string, time?: string) => void;
   editExpense: (id: string, updated: Partial<Omit<Expense, 'id'>>) => void;
   deleteExpense: (id: string) => void;
@@ -1536,6 +1537,54 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
           }
         })();
       }
+
+      return next;
+    });
+  },
+
+  setCategoryLimit: (category, limit) => {
+    const cleanCat = (category || '').trim();
+    if (!cleanCat) return;
+
+    set((state) => {
+      const nextLimits: Record<string, number> = { ...(state.categoryLimits || {}) };
+      if (limit === null || !Number.isFinite(limit) || limit <= 0) {
+        delete nextLimits[cleanCat];
+      } else {
+        nextLimits[cleanCat] = Math.round(limit * 100) / 100;
+      }
+
+      const next = { categoryLimits: nextLimits };
+      persistState({ ...state, ...next });
+
+      (async () => {
+        try {
+          const { data: { session } } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+          if (session?.user?.id && session.user.id !== 'guest') {
+            const currentMonth = getLocalDateString().slice(0, 7);
+            if (nextLimits[cleanCat] !== undefined) {
+              await syncQueue.enqueue({
+                table: 'budgets',
+                action: 'upsert',
+                payload: {
+                  user_id: session.user.id,
+                  owner_id: session.user.id,
+                  category: cleanCat,
+                  category_id: cleanCat,
+                  allocated_amount: nextLimits[cleanCat],
+                  limit_amount: nextLimits[cleanCat],
+                  month: currentMonth,
+                  period: currentMonth,
+                  updated_at: new Date().toISOString(),
+                },
+                options: { onConflict: 'user_id,category,month' },
+              });
+            }
+          }
+        } catch (err) {
+          console.warn('[GamificationStore] setCategoryLimit sync error:', err);
+        }
+      })();
 
       return next;
     });

@@ -1,4 +1,4 @@
-import { computeSavingsGoalPace, evaluateBudgetAlert } from '@/utils/budgetAlerts';
+import { computeMonthlyRecap, computeSavingsGoalPace, evaluateBudgetAlert } from '@/utils/budgetAlerts';
 
 describe('budgetAlerts & savingsGoalPace', () => {
   describe('evaluateBudgetAlert', () => {
@@ -72,6 +72,56 @@ describe('budgetAlerts & savingsGoalPace', () => {
       expect(pace.isComplete).toBe(false);
       expect(pace.isOverdue).toBe(false);
       expect(pace.summaryText).toContain('3,500');
+    });
+  });
+
+  describe('computeMonthlyRecap', () => {
+    const fixedNow = new Date(2026, 11, 18); // Dec 18, 2026
+
+    test('aggregates current month spending, savings, top category, and vs-last-month delta', () => {
+      const recap = computeMonthlyRecap({
+        loggedExpenses: [
+          { category: 'Food', amount: 300, date: '2026-12-05', type: 'expense' },
+          { category: 'Food', amount: 200, date: '2026-12-12', type: 'expense' },
+          { category: 'Transportation', amount: 100, date: '2026-12-15', type: 'expense' },
+          { category: 'Allowance', amount: 2000, date: '2026-12-01', type: 'income' },
+          // Previous month (November 2026): 1000 spent -> Dec 600 is -40%
+          { category: 'Food', amount: 1000, date: '2026-11-10', type: 'expense' },
+        ],
+        savingsRecords: [
+          { amount: 400, date: 'Dec 10, 2026', createdAtISO: '2026-12-10T10:00:00.000Z' },
+          { amount: 250, date: 'Nov 20, 2026', createdAtISO: '2026-11-20T10:00:00.000Z' },
+        ],
+        monthOffset: 0,
+        currencySymbol: '₱',
+        now: fixedNow,
+      });
+
+      expect(recap.monthLabel).toBe('December 2026');
+      expect(recap.totalSpent).toBe(600);
+      expect(recap.totalIncome).toBe(2000);
+      expect(recap.totalSaved).toBe(400);
+      expect(recap.prevMonthSpent).toBe(1000);
+      expect(recap.deltaPct).toBe(-40);
+      expect(recap.topCategory).toEqual({ name: 'Food', amount: 500 });
+      expect(recap.txCount).toBe(4);
+      expect(recap.summaryLine).toContain('40% less');
+    });
+
+    test('supports monthOffset=-1 for Last Month recap and empty months gracefully', () => {
+      const recap = computeMonthlyRecap({
+        loggedExpenses: [],
+        savingsRecords: [],
+        monthOffset: -1,
+        currencySymbol: '₱',
+        now: fixedNow,
+      });
+
+      expect(recap.monthLabel).toBe('November 2026');
+      expect(recap.totalSpent).toBe(0);
+      expect(recap.deltaPct).toBeNull();
+      expect(recap.topCategory).toBeNull();
+      expect(recap.summaryLine).toContain('No spending logged');
     });
   });
 });

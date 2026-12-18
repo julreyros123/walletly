@@ -5,6 +5,7 @@ import { PhosphorCategoryIcon } from '@/components/ui/PhosphorCategoryIcon';
 import { PhosphorIcon, PhosphorIconName } from '@/components/ui/PhosphorIcon';
 import { Fonts } from '@/constants/theme';
 import { BudgetInsightsCard } from '@/features/budget/components/BudgetInsightsCard';
+import { MonthlyRecapCard } from '@/features/budget/components/MonthlyRecapCard';
 import { RecurringTransactionsCard } from '@/features/budget/components/RecurringTransactionsCard';
 import { SetBudgetModal } from '@/features/budget/components/SetBudgetModal';
 import { DecisionSupportCard } from '@/features/dashboard/components/DecisionSupportCard';
@@ -27,6 +28,7 @@ import { toast } from '@/store/toastStore';
 import { computeSavingsGoalPace, evaluateBudgetAlert } from '@/utils/budgetAlerts';
 import { formatNumberMask, parseMaskedNumber, useCurrency } from '@/utils/currency';
 import { safeHaptic } from '@/utils/haptics';
+import { NOTIFICATION_CHANNELS, sendPhoneNotificationAsync } from '@/utils/notifications';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -111,6 +113,44 @@ export default function BudgetScreen() {
   // Custom Category Modal states
   const [showCustomCategoryModal, setShowCustomCategoryModal] = useState(false);
   const [customCategoryInput, setCustomCategoryInput] = useState('');
+
+  // Per-Category Spending Limit Modal states
+  const [editingLimitCategory, setEditingLimitCategory] = useState<string | null>(null);
+  const [categoryLimitInput, setCategoryLimitInput] = useState('');
+
+  const handleOpenCategoryLimit = (cat: string) => {
+    safeHaptic('light');
+    const existing = store.categoryLimits?.[cat];
+    setEditingLimitCategory(cat);
+    setCategoryLimitInput(
+      existing && existing > 0 && existing !== effectiveBudget
+        ? formatNumberMask(existing.toString())
+        : ''
+    );
+  };
+
+  const handleSaveCategoryLimit = () => {
+    if (!editingLimitCategory) return;
+    const raw = categoryLimitInput.trim();
+    if (!raw) {
+      store.setCategoryLimit(editingLimitCategory, null);
+      toast.info('Limit Cleared', `"${editingLimitCategory}" now uses your flexible allowance.`);
+      setEditingLimitCategory(null);
+      return;
+    }
+    const parsed = parseMaskedNumber(raw);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      Alert.alert('Invalid Limit', 'Enter a positive amount, or tap "Use Flexible" to remove the cap.');
+      return;
+    }
+    safeHaptic('medium');
+    store.setCategoryLimit(editingLimitCategory, parsed);
+    toast.success(
+      'Category Limit Saved',
+      `"${editingLimitCategory}" capped at ${currencySymbol}${parsed.toLocaleString()}.`
+    );
+    setEditingLimitCategory(null);
+  };
 
   // 5-second Undo Delete Banner state
   const [pendingUndoExpense, setPendingUndoExpense] = useState<Expense | null>(null);
@@ -538,6 +578,12 @@ export default function BudgetScreen() {
           } else {
             toast.warning(thresholdAlert.title, thresholdAlert.message);
           }
+          sendPhoneNotificationAsync({
+            title: thresholdAlert.title,
+            body: thresholdAlert.message,
+            channelId: NOTIFICATION_CHANNELS.BUDGET_GUARD,
+            data: { type: 'budget_alert', level: thresholdAlert.level },
+          }).catch((err) => console.warn('[Budget] Phone budget alert failed:', err));
         }
         Alert.alert('Expense Logged!', `Simulated purchase of ${currencySymbol}${amt.toLocaleString()} recorded. (+10 XP)`);
       }
@@ -1494,6 +1540,15 @@ export default function BudgetScreen() {
                 currencySymbol={currencySymbol}
               />
 
+              {/* Monthly Recap Summary Card */}
+              <MonthlyRecapCard
+                loggedExpenses={store.loggedExpenses || []}
+                savingsRecords={store.savingsRecords || []}
+                currencySymbol={currencySymbol}
+                xp={store.xp || 0}
+                streakDays={store.streakDays || 0}
+              />
+
               {/* RB-PFDSE Decision Support & Investment Gate */}
               <DecisionSupportCard
                 compact={true}
@@ -1932,7 +1987,13 @@ export default function BudgetScreen() {
                   )}
                   {filteredCategories.map((cat) => {
                     const spent = getCycleSpentForCategory(cat);
-                    const allowanceCap = effectiveBudget > 0 ? effectiveBudget : 0;
+                    const rawCustomCap = store.categoryLimits?.[cat] ?? 0;
+                    const hasCustomCap = rawCustomCap > 0 && rawCustomCap !== effectiveBudget;
+                    const allowanceCap = hasCustomCap
+                      ? rawCustomCap
+                      : effectiveBudget > 0
+                      ? effectiveBudget
+                      : 0;
                     const ratio = allowanceCap > 0 ? spent / allowanceCap : 0;
                     const isOver = allowanceCap > 0 && spent > allowanceCap;
                     const isWarn = !isOver && allowanceCap > 0 && ratio >= 0.8;
@@ -1976,7 +2037,9 @@ export default function BudgetScreen() {
                                   )}
                                 </XStack>
                                 <Text color={theme.textSecondary} fontSize={11} fontFamily={Fonts.medium} numberOfLines={1} ellipsizeMode="tail">
-                                  {allowanceCap > 0
+                                  {hasCustomCap
+                                    ? `${currencySymbol}${spent.toLocaleString()} of ${currencySymbol}${allowanceCap.toLocaleString()} cap`
+                                    : allowanceCap > 0
                                     ? `${currencySymbol}${spent.toLocaleString()} spent • Flexible within ${currencySymbol}${allowanceCap.toLocaleString()}`
                                     : `${currencySymbol}${spent.toLocaleString()} spent`}
                                 </Text>
@@ -1991,9 +2054,23 @@ export default function BudgetScreen() {
                                 numberOfLines={1}
                               >
                                 {isOver
-                                  ? 'OVER ALLOWANCE'
+                                  ? hasCustomCap
+                                    ? 'OVER CAP'
+                                    : 'OVER ALLOWANCE'
                                   : `${Math.round(ratio * 100)}%`}
                               </Text>
+                              <TouchableOpacity
+                                onPress={() => handleOpenCategoryLimit(cat)}
+                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                accessibilityLabel={`Set spending cap for ${cat}`}
+                              >
+                                <PhosphorIcon
+                                  name="FunnelSimple"
+                                  size={15}
+                                  color={hasCustomCap ? '#10B981' : theme.textSecondary}
+                                  weight={hasCustomCap ? 'bold' : 'regular'}
+                                />
+                              </TouchableOpacity>
                               {isCustomCat && (
                                 <TouchableOpacity
                                   onPress={() => handleConfirmRemoveCustomCategory(cat)}
@@ -3199,6 +3276,89 @@ export default function BudgetScreen() {
               </View>
             );
           })()}
+        </View>
+      </Modal>
+
+      {/* ==================== MODAL: PER-CATEGORY SPENDING LIMIT ==================== */}
+      <Modal
+        visible={editingLimitCategory !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setEditingLimitCategory(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View
+            style={[
+              styles.modalCard,
+              {
+                backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
+                borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : '#E2E8F0',
+              },
+            ]}
+          >
+            <XStack
+              justifyContent="space-between"
+              alignItems="center"
+              borderBottomWidth={1}
+              borderBottomColor={isDark ? '#334155' : '#E2E8F0'}
+              paddingBottom={12}
+            >
+              <XStack alignItems="center" gap={10} flex={1}>
+                <View
+                  style={[
+                    styles.modalHeaderIconBadge,
+                    { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.15)' : '#E6F9F3' },
+                  ]}
+                >
+                  <PhosphorIcon name="FunnelSimple" size={18} color="#10B981" weight="bold" />
+                </View>
+                <Text color={isDark ? '#FFFFFF' : '#0F172A'} fontSize={16} fontFamily={Fonts.bold} numberOfLines={1} flexShrink={1}>
+                  {editingLimitCategory} Cap
+                </Text>
+              </XStack>
+              <TouchableOpacity
+                onPress={() => setEditingLimitCategory(null)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <PhosphorIcon name="XCircle" size={22} color={isDark ? '#94A3B8' : '#64748B'} weight="fill" />
+              </TouchableOpacity>
+            </XStack>
+
+            <YStack gap={12} paddingTop={14}>
+              <Text color={isDark ? '#94A3B8' : '#64748B'} fontSize={12} fontFamily={Fonts.medium}>
+                Set a personal spending limit for {editingLimitCategory} per {currentCycle} cycle, or clear it to stay flexible within your total allowance.
+              </Text>
+              <FormInput
+                variant="default"
+                label={`Spending Cap (${currencySymbol})`}
+                placeholder="e.g. 1500"
+                keyboardType="numeric"
+                value={categoryLimitInput}
+                onChangeText={setCategoryLimitInput}
+              />
+              <XStack gap={10} marginTop={4}>
+                <TouchableOpacity
+                  onPress={() => {
+                    if (editingLimitCategory) {
+                      store.setCategoryLimit(editingLimitCategory, null);
+                      toast.info('Limit Cleared', `"${editingLimitCategory}" now uses your flexible allowance.`);
+                    }
+                    setEditingLimitCategory(null);
+                  }}
+                  style={[styles.modalCancelBtn, { backgroundColor: isDark ? '#0F172A' : '#F5F5F5' }]}
+                >
+                  <Text color={isDark ? '#94A3B8' : '#64748B'} fontSize={12.5} fontFamily={Fonts.bold}>
+                    Use Flexible
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={handleSaveCategoryLimit} style={styles.modalSubmitBtn}>
+                  <Text color="#FFFFFF" fontSize={13} fontFamily={Fonts.bold}>
+                    Save Cap
+                  </Text>
+                </TouchableOpacity>
+              </XStack>
+            </YStack>
+          </View>
         </View>
       </Modal>
 

@@ -182,3 +182,130 @@ export function computeSavingsGoalPace(
     summaryText: `Save ${fmtAmt(dailyNeeded)}/day to hit goal by ${targetDateLabel} (${diffDays}d left)`,
   };
 }
+
+export interface MonthlyRecapData {
+  monthLabel: string;
+  totalSpent: number;
+  totalIncome: number;
+  totalSaved: number;
+  prevMonthSpent: number;
+  deltaPct: number | null;
+  topCategory: { name: string; amount: number } | null;
+  txCount: number;
+  summaryLine: string;
+}
+
+function parseSimpleDate(dateStr: string | undefined): Date | null {
+  if (!dateStr) return null;
+  const trimmed = dateStr.trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+    const [y, m, d] = trimmed.slice(0, 10).split('-').map(Number);
+    if (!isNaN(y) && !isNaN(m) && !isNaN(d)) return new Date(y, m - 1, d);
+  }
+  const parsed = Date.parse(trimmed);
+  if (!isNaN(parsed)) {
+    const d = new Date(parsed);
+    if (d.getFullYear() < 2000) d.setFullYear(new Date().getFullYear());
+    return d;
+  }
+  return null;
+}
+
+/**
+ * Computes a Monthly Recap summary for either the current month (monthOffset = 0)
+ * or a previous month (monthOffset = -1 for last month).
+ */
+export function computeMonthlyRecap(params: {
+  loggedExpenses: ReadonlyArray<{
+    category: string;
+    amount: number;
+    date: string;
+    type?: 'expense' | 'income';
+  }>;
+  savingsRecords: ReadonlyArray<{ amount: number; date: string; createdAtISO?: string }>;
+  monthOffset?: number;
+  currencySymbol: string;
+  now?: Date;
+}): MonthlyRecapData {
+  const { loggedExpenses, savingsRecords, monthOffset = 0, currencySymbol, now = new Date() } = params;
+  const targetDate = new Date(now.getFullYear(), now.getMonth() + monthOffset, 1);
+  const prevDate = new Date(targetDate.getFullYear(), targetDate.getMonth() - 1, 1);
+
+  const targetY = targetDate.getFullYear();
+  const targetM = targetDate.getMonth();
+  const prevY = prevDate.getFullYear();
+  const prevM = prevDate.getMonth();
+
+  const monthLabel = targetDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
+  let totalSpent = 0;
+  let totalIncome = 0;
+  let prevMonthSpent = 0;
+  let txCount = 0;
+  const categoryTotals: Record<string, number> = {};
+
+  for (const tx of loggedExpenses) {
+    const parsed = parseSimpleDate(tx.date);
+    if (!parsed) continue;
+    const y = parsed.getFullYear();
+    const m = parsed.getMonth();
+    const amt = Number(tx.amount || 0);
+
+    if (y === targetY && m === targetM) {
+      txCount += 1;
+      if (tx.type === 'income') {
+        totalIncome += amt;
+      } else {
+        totalSpent += amt;
+        const cat = tx.category || 'Miscellaneous';
+        categoryTotals[cat] = (categoryTotals[cat] || 0) + amt;
+      }
+    } else if (y === prevY && m === prevM && tx.type !== 'income') {
+      prevMonthSpent += amt;
+    }
+  }
+
+  let totalSaved = 0;
+  for (const rec of savingsRecords) {
+    const parsed = parseSimpleDate(rec.createdAtISO || rec.date);
+    if (!parsed) continue;
+    if (parsed.getFullYear() === targetY && parsed.getMonth() === targetM) {
+      totalSaved += Number(rec.amount || 0);
+    }
+  }
+
+  let topCategory: { name: string; amount: number } | null = null;
+  for (const [name, amount] of Object.entries(categoryTotals)) {
+    if (!topCategory || amount > topCategory.amount) {
+      topCategory = { name, amount };
+    }
+  }
+
+  const deltaPct =
+    prevMonthSpent > 0 ? Math.round(((totalSpent - prevMonthSpent) / prevMonthSpent) * 100) : null;
+
+  let summaryLine = `No spending logged in ${monthLabel} yet.`;
+  if (totalSpent > 0) {
+    if (deltaPct !== null && deltaPct < 0) {
+      summaryLine = `You spent ${Math.abs(deltaPct)}% less than the month before${totalSaved > 0 ? ` and saved ${currencySymbol}${totalSaved.toLocaleString(undefined, { maximumFractionDigits: 0 })}` : ''}!`;
+    } else if (deltaPct !== null && deltaPct > 0) {
+      summaryLine = `Spending was ${deltaPct}% higher than the prior month${topCategory ? `, led by ${topCategory.name}` : ''}.`;
+    } else if (topCategory) {
+      summaryLine = `Top spend was ${topCategory.name} (${currencySymbol}${topCategory.amount.toLocaleString(undefined, { maximumFractionDigits: 0 })}).`;
+    }
+  } else if (totalSaved > 0) {
+    summaryLine = `Great start — ${currencySymbol}${totalSaved.toLocaleString(undefined, { maximumFractionDigits: 0 })} saved in ${monthLabel}!`;
+  }
+
+  return {
+    monthLabel,
+    totalSpent,
+    totalIncome,
+    totalSaved,
+    prevMonthSpent,
+    deltaPct,
+    topCategory,
+    txCount,
+    summaryLine,
+  };
+}
