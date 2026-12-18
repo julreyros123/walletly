@@ -5,6 +5,7 @@ import { PhosphorCategoryIcon } from '@/components/ui/PhosphorCategoryIcon';
 import { PhosphorIcon, PhosphorIconName } from '@/components/ui/PhosphorIcon';
 import { Fonts } from '@/constants/theme';
 import { BudgetInsightsCard } from '@/features/budget/components/BudgetInsightsCard';
+import { EmergencyFundPlannerCard } from '@/features/budget/components/EmergencyFundPlannerCard';
 import { MonthlyRecapCard } from '@/features/budget/components/MonthlyRecapCard';
 import { RecurringTransactionsCard } from '@/features/budget/components/RecurringTransactionsCard';
 import { SetBudgetModal } from '@/features/budget/components/SetBudgetModal';
@@ -335,6 +336,51 @@ export default function BudgetScreen() {
 
   const getCycleSpentForCategory = (cat: string) =>
     cycleExpenses.filter((e) => e.category === cat).reduce((s, e) => s + e.amount, 0);
+
+  // Current vs. previous comparable period category totals for explainable spike detection
+  const { currentCycleCategoryTotals, previousCycleCategoryTotals } = useMemo(() => {
+    const curr: Record<string, number> = {};
+    const prev: Record<string, number> = {};
+    const now = new Date();
+    const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const prevMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+
+    for (const e of store.loggedExpenses) {
+      if (e.type === 'income') continue;
+      const cat = e.category || 'Miscellaneous';
+      const amt = Number(e.amount || 0);
+      if (amt <= 0) continue;
+
+      const isCurr =
+        currentCycle === 'daily'
+          ? isTodayDate(e.date)
+          : currentCycle === 'weekly'
+          ? isThisWeekDate(e.date)
+          : isThisMonthDate(e.date);
+
+      if (isCurr) {
+        curr[cat] = (curr[cat] || 0) + amt;
+        continue;
+      }
+
+      const parsed = parseExpenseDate(e.date);
+      const itemMidnight = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate()).getTime();
+      const diffDays = Math.round((todayMidnight - itemMidnight) / 86400000);
+      const isPrev =
+        currentCycle === 'daily'
+          ? diffDays === 1
+          : currentCycle === 'weekly'
+          ? diffDays >= 7 && diffDays < 14
+          : parsed.getFullYear() === prevMonthDate.getFullYear() &&
+            parsed.getMonth() === prevMonthDate.getMonth();
+
+      if (isPrev) {
+        prev[cat] = (prev[cat] || 0) + amt;
+      }
+    }
+
+    return { currentCycleCategoryTotals: curr, previousCycleCategoryTotals: prev };
+  }, [store.loggedExpenses, currentCycle]);
 
   // Spending Analytics Breakdown for Donut/Pie Chart (matches active cycleMetrics period)
   const categoryAnalytics = useMemo(() => {
@@ -1557,6 +1603,10 @@ export default function BudgetScreen() {
                 isBudgetSetupComplete={store.isBudgetSetupComplete}
                 assets={Object.values(marketAssets)}
                 currencySymbol={currencySymbol}
+                currentCategoryTotals={currentCycleCategoryTotals}
+                previousCategoryTotals={previousCycleCategoryTotals}
+                recurringSchedules={store.recurringSchedules || []}
+                savingsGoals={store.savingsGoals || []}
                 onPressSetBudget={() => {
                   setAllowanceAmountInput(Number(effectiveBudget.toFixed(2)).toString());
                   setShowEditAllowanceModal(true);
@@ -2579,6 +2629,52 @@ export default function BudgetScreen() {
                   </Text>
                 </YStack>
               </View>
+
+              {/* Phase 4: Emergency Fund Planner & Feasibility Calculator */}
+              {(() => {
+                const existingEF =
+                  store.savingsGoals.find(
+                    (g) =>
+                      g.category === 'Emergency Fund' ||
+                      g.name.toLowerCase().includes('emergency')
+                  ) || null;
+                const suggestedMonthly =
+                  currentCycle === 'daily'
+                    ? effectiveBudget * 30
+                    : currentCycle === 'weekly'
+                    ? effectiveBudget * 4
+                    : effectiveBudget;
+                return (
+                  <EmergencyFundPlannerCard
+                    currencySymbol={currencySymbol}
+                    suggestedMonthlyExpenses={suggestedMonthly > 0 ? suggestedMonthly : 5000}
+                    existingEmergencyGoal={existingEF}
+                    onApplyGoal={({ existingId, targetAmount, targetDateISO }) => {
+                      if (existingId) {
+                        store.updateSavingsGoal(existingId, {
+                          targetAmount,
+                          targetDate: targetDateISO,
+                        });
+                        toast.success(
+                          'Emergency Fund Updated',
+                          `Target updated to ${currencySymbol}${targetAmount.toLocaleString()} by ${targetDateISO}.`
+                        );
+                      } else {
+                        store.addSavingsGoal(
+                          'Emergency Fund',
+                          targetAmount,
+                          targetDateISO,
+                          'Emergency Fund'
+                        );
+                        toast.success(
+                          'Emergency Fund Created',
+                          `New ${currencySymbol}${targetAmount.toLocaleString()} goal added to your Goals list.`
+                        );
+                      }
+                    }}
+                  />
+                );
+              })()}
 
               <TouchableOpacity
                 onPress={() => setShowAddGoalModal(true)}

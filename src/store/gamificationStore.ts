@@ -18,6 +18,7 @@ import { safeHaptic } from '@/utils/haptics';
 import { getTrustedTime, updateHighWaterMark } from '@/utils/timeService';
 import { computeInvestmentAllocation, evaluateBudget } from '@/utils/decisionEngine';
 import { useExchangeRateStore } from './exchangeRateStore';
+import type { StoredAssessmentResult } from '@/features/learn/assessment';
 
 export const CURRENT_GAMIFICATION_VERSION = 2;
 const BASE_GAMIFICATION_KEY = 'cbudget_gamification_state';
@@ -673,8 +674,10 @@ interface GamificationState {
   riskProfile: 'Conservative' | 'Moderate' | 'Aggressive' | null;
   spareChangeAccumulated: number;
 
-  // Completed Lessons Tracking (prevents duplicate XP exploits)
+  // Completed Lessons & Literacy Assessment Tracking (prevents duplicate XP exploits)
   completedLessonIds: string[];
+  preAssessment: StoredAssessmentResult | null;
+  postAssessment: StoredAssessmentResult | null;
   lastDividendClaimDates: Record<string, string>; // ticker -> YYYY-MM-DD
   lastRolloverCycleKey?: string | null;
   guestSessionDate?: string;
@@ -746,6 +749,12 @@ interface GamificationState {
 
   // Learning & General
   completeLesson: (moduleName: string, lessonId?: string) => void;
+  recordAssessmentResult: (
+    kind: 'pre' | 'post',
+    score: number,
+    total: number,
+    weakTopics: string[]
+  ) => void;
   setCustomAvatar: (avatar: string) => void;
   getFinancialHealthScore: () => number;
   checkMidnightGuestReset: () => void;
@@ -1010,6 +1019,8 @@ async function executePersistState(
       riskProfile: state.riskProfile,
       spareChangeAccumulated: state.spareChangeAccumulated,
       completedLessonIds: state.completedLessonIds,
+      preAssessment: state.preAssessment ?? null,
+      postAssessment: state.postAssessment ?? null,
       lastDividendClaimDates: state.lastDividendClaimDates,
       lastRolloverCycleKey: state.lastRolloverCycleKey ?? null,
       guestSessionDate: state.guestSessionDate,
@@ -1109,6 +1120,8 @@ export type GamificationDataState = {
   riskProfile: 'Conservative' | 'Moderate' | 'Aggressive' | null;
   spareChangeAccumulated: number;
   completedLessonIds: string[];
+  preAssessment: StoredAssessmentResult | null;
+  postAssessment: StoredAssessmentResult | null;
   lastDividendClaimDates: Record<string, string>;
   lastRolloverCycleKey?: string | null;
   guestSessionDate?: string;
@@ -1148,6 +1161,8 @@ export const DEFAULT_GAMIFICATION_DATA: GamificationDataState = {
   riskProfile: null,
   spareChangeAccumulated: 0,
   completedLessonIds: [],
+  preAssessment: null,
+  postAssessment: null,
   lastDividendClaimDates: {},
   lastRolloverCycleKey: null,
   guestSessionDate: undefined,
@@ -3321,6 +3336,30 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
     return success;
   },
 
+  recordAssessmentResult: (kind, score, total, weakTopics) => {
+    const safeTotal = Math.max(1, Math.round(total));
+    const safeScore = Math.max(0, Math.min(safeTotal, Math.round(score)));
+    const pct = Math.round((safeScore / safeTotal) * 100);
+    const result: StoredAssessmentResult = {
+      score: safeScore,
+      total: safeTotal,
+      pct,
+      weakTopics: Array.from(new Set(weakTopics)),
+      completedAt: new Date().toISOString(),
+    };
+
+    set((state) => {
+      const isFirstTime = kind === 'pre' ? !state.preAssessment : !state.postAssessment;
+      const xpUpdate = applyXpGain(state, isFirstTime ? 30 : 10);
+      const next =
+        kind === 'pre'
+          ? { preAssessment: result, ...xpUpdate }
+          : { postAssessment: result, ...xpUpdate };
+      persistState({ ...state, ...next });
+      return next;
+    });
+  },
+
   completeLesson: (moduleName, lessonId) => {
     set((state) => {
       const id = lessonId || moduleName;
@@ -4268,6 +4307,14 @@ function buildStateFromSnapshot(
     customCategories: Array.isArray(parsed.customCategories)
       ? parsed.customCategories.filter((c: unknown): c is string => typeof c === 'string' && c.trim().length > 0)
       : [],
+    preAssessment:
+      parsed.preAssessment && typeof parsed.preAssessment === 'object'
+        ? parsed.preAssessment
+        : null,
+    postAssessment:
+      parsed.postAssessment && typeof parsed.postAssessment === 'object'
+        ? parsed.postAssessment
+        : null,
     riskProfile: parsed.riskProfile ?? null,
     spareChangeAccumulated: parsed.spareChangeAccumulated ?? 0,
     completedLessonIds: parsed.completedLessonIds ?? [],

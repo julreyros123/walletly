@@ -1,4 +1,10 @@
-import { computeMonthlyRecap, computeSavingsGoalPace, evaluateBudgetAlert } from '@/utils/budgetAlerts';
+import {
+  calculateEmergencyFundPlan,
+  computeMonthlyRecap,
+  computeSavingsGoalPace,
+  computeSavingsRate,
+  evaluateBudgetAlert,
+} from '@/utils/budgetAlerts';
 
 describe('budgetAlerts & savingsGoalPace', () => {
   describe('evaluateBudgetAlert', () => {
@@ -105,6 +111,8 @@ describe('budgetAlerts & savingsGoalPace', () => {
       expect(recap.deltaPct).toBe(-40);
       expect(recap.topCategory).toEqual({ name: 'Food', amount: 500 });
       expect(recap.txCount).toBe(4);
+      expect(recap.savingsRate.hasIncome).toBe(true);
+      expect(recap.savingsRate.ratePct).toBe(70);
       expect(recap.summaryLine).toContain('40% less');
     });
 
@@ -121,7 +129,110 @@ describe('budgetAlerts & savingsGoalPace', () => {
       expect(recap.totalSpent).toBe(0);
       expect(recap.deltaPct).toBeNull();
       expect(recap.topCategory).toBeNull();
+      expect(recap.savingsRate.hasIncome).toBe(false);
+      expect(recap.savingsRate.ratePct).toBeNull();
       expect(recap.summaryLine).toContain('No spending logged');
+    });
+  });
+
+  describe('computeSavingsRate', () => {
+    test('calculates positive, zero, and negative savings rates accurately', () => {
+      const healthy = computeSavingsRate(5000, 3500);
+      expect(healthy.hasIncome).toBe(true);
+      expect(healthy.ratePct).toBe(30);
+      expect(healthy.netSavings).toBe(1500);
+
+      const breakEven = computeSavingsRate(2000, 2000);
+      expect(breakEven.ratePct).toBe(0);
+
+      const deficit = computeSavingsRate(1000, 1250);
+      expect(deficit.ratePct).toBe(-25);
+      expect(deficit.netSavings).toBe(-250);
+    });
+
+    test('handles zero, negative, or NaN income safely without division by zero', () => {
+      expect(computeSavingsRate(0, 500).hasIncome).toBe(false);
+      expect(computeSavingsRate(0, 500).ratePct).toBeNull();
+      expect(computeSavingsRate(-100, 200).ratePct).toBeNull();
+      expect(computeSavingsRate(Number.NaN, 100).ratePct).toBeNull();
+    });
+  });
+
+  describe('calculateEmergencyFundPlan', () => {
+    const fixedNow = new Date(2026, 11, 18); // Dec 18, 2026
+
+    test('matches roadmap example: ₱5,000 × 3 months = ₱15,000, built in 6 months = ₱2,500/mo', () => {
+      const plan = calculateEmergencyFundPlan(
+        {
+          monthlyEssentialExpenses: 5000,
+          monthsCoverage: 3,
+          targetMonthsToBuild: 6,
+          currencySymbol: '₱',
+        },
+        fixedNow
+      );
+
+      expect(plan.isValid).toBe(true);
+      expect(plan.targetAmount).toBe(15000);
+      expect(plan.remainingAmount).toBe(15000);
+      expect(plan.requiredMonthly).toBe(2500);
+      expect(plan.targetDateISO).toBe('2027-06-18');
+    });
+
+    test('evaluates feasibility: achievable vs shortfall with realistic projected timeline', () => {
+      const feasible = calculateEmergencyFundPlan(
+        {
+          monthlyEssentialExpenses: 5000,
+          monthsCoverage: 3,
+          targetMonthsToBuild: 6,
+          plannedMonthlyContribution: 3000,
+          currencySymbol: '₱',
+        },
+        fixedNow
+      );
+      expect(feasible.feasibility.isFeasible).toBe(true);
+      expect(feasible.feasibility.projectedMonths).toBe(5);
+      expect(feasible.feasibility.feedbackText).toContain('Achievable');
+
+      const tight = calculateEmergencyFundPlan(
+        {
+          monthlyEssentialExpenses: 5000,
+          monthsCoverage: 3,
+          targetMonthsToBuild: 6,
+          plannedMonthlyContribution: 1500,
+          currencySymbol: '₱',
+        },
+        fixedNow
+      );
+      expect(tight.feasibility.isFeasible).toBe(false);
+      expect(tight.feasibility.shortfallPerMonth).toBe(1000);
+      expect(tight.feasibility.projectedMonths).toBe(10);
+      expect(tight.feasibility.feedbackText).toContain('10 months');
+    });
+
+    test('handles already-funded target and invalid zero monthly expenses safely', () => {
+      const funded = calculateEmergencyFundPlan(
+        {
+          monthlyEssentialExpenses: 4000,
+          monthsCoverage: 3,
+          targetMonthsToBuild: 6,
+          currentSaved: 15000,
+        },
+        fixedNow
+      );
+      expect(funded.remainingAmount).toBe(0);
+      expect(funded.feasibility.isFeasible).toBe(true);
+
+      const invalid = calculateEmergencyFundPlan(
+        {
+          monthlyEssentialExpenses: 0,
+          monthsCoverage: 3,
+          targetMonthsToBuild: 6,
+        },
+        fixedNow
+      );
+      expect(invalid.isValid).toBe(false);
+      expect(invalid.targetAmount).toBe(0);
     });
   });
 });

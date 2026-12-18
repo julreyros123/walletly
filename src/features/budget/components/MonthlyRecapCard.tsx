@@ -157,6 +157,36 @@ export function MonthlyRecapCard({
         </View>
       </View>
 
+      {/* Income vs Expenses & Savings Rate Row */}
+      <View style={[styles.savingsRateRow, { backgroundColor: tileBg }]}>
+        <View style={styles.savingsRateCol}>
+          <Text style={[styles.tileLabel, { color: theme.textSecondary }]}>Income vs. Expenses</Text>
+          <Text style={[styles.savingsRateSub, { color: theme.text }]} numberOfLines={1}>
+            +{fmt(recap.totalIncome)} in · -{fmt(recap.totalSpent)} out
+          </Text>
+        </View>
+        <View style={styles.savingsRateBadgeCol}>
+          <Text style={[styles.tileLabel, { color: theme.textSecondary }]}>Savings Rate</Text>
+          <Text
+            style={[
+              styles.savingsRateVal,
+              {
+                color: !recap.savingsRate.hasIncome
+                  ? theme.textSecondary
+                  : (recap.savingsRate.ratePct ?? 0) >= 0
+                  ? '#10B981'
+                  : '#EF4444',
+              },
+            ]}
+            numberOfLines={1}
+          >
+            {recap.savingsRate.hasIncome && recap.savingsRate.ratePct !== null
+              ? `${recap.savingsRate.ratePct.toFixed(1)}%`
+              : '—'}
+          </Text>
+        </View>
+      </View>
+
       {/* Summary & XP/Streak Footer */}
       <View style={[styles.footerBox, { backgroundColor: tileBg }]}>
         <Text style={[styles.summaryText, { color: theme.textSecondary }]}>
@@ -257,6 +287,33 @@ const styles = StyleSheet.create({
   tileDelta: {
     fontSize: 10,
     fontFamily: Fonts.medium,
+  },
+  savingsRateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 8,
+  },
+  savingsRateCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  savingsRateSub: {
+    fontSize: 11.5,
+    fontFamily: Fonts.bold,
+  },
+  savingsRateBadgeCol: {
+    alignItems: 'flex-end',
+    flexShrink: 0,
+    gap: 2,
+  },
+  savingsRateVal: {
+    fontSize: 13.5,
+    fontFamily: Fonts.extraBold,
   },
   footerBox: {
     borderRadius: 12,

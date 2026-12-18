@@ -12,18 +12,72 @@ export interface SyncQueueItem {
   options?: { onConflict?: string; ignoreDuplicates?: boolean };
   createdAt: number;
   retryCount: number;
+  lastError?: string;
+}
+
+export type SyncStatusState = 'synced' | 'syncing' | 'pending' | 'failed' | 'offline';
+
+export interface SyncStatusSnapshot {
+  pendingCount: number;
+  failedCount: number;
+  isProcessing: boolean;
+  isOnline: boolean;
+  lastSyncedAt: number | null;
+  state: SyncStatusState;
 }
 
 const SYNC_QUEUE_KEY = 'cbudget_offline_sync_queue';
+const SYNC_FAILED_QUEUE_KEY = 'cbudget_offline_sync_failed_queue';
 const MAX_RETRIES = 5;
 
 let isProcessing = false;
 let activeProcessPromise: Promise<void> | null = null;
 let memoryQueue: SyncQueueItem[] = [];
+let failedQueue: SyncQueueItem[] = [];
 let queueLoaded = false;
 let loadQueuePromise: Promise<SyncQueueItem[]> | null = null;
+let isOnlineState =
+  typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean'
+    ? navigator.onLine
+    : true;
+let lastSyncedAt: number | null = null;
 const listeners = new Set<(count: number) => void>();
+const statusListeners = new Set<(status: SyncStatusSnapshot) => void>();
 let heartbeatTimer: any = null;
+
+function sanitizeSyncError(err: unknown): string {
+  const raw =
+    typeof err === 'string'
+      ? err
+      : err && typeof err === 'object' && 'message' in err
+      ? String((err as { message?: unknown }).message ?? '')
+      : 'Sync error';
+  // Never include sensitive financial payloads in stored or logged error strings
+  return raw.replace(/\s+/g, ' ').trim().slice(0, 140) || 'Sync error';
+}
+
+function buildStatusSnapshot(): SyncStatusSnapshot {
+  const pendingCount = memoryQueue.length;
+  const failedCount = failedQueue.length;
+  let state: SyncStatusState = 'synced';
+  if (!isOnlineState) {
+    state = 'offline';
+  } else if (isProcessing) {
+    state = 'syncing';
+  } else if (failedCount > 0) {
+    state = 'failed';
+  } else if (pendingCount > 0) {
+    state = 'pending';
+  }
+  return {
+    pendingCount,
+    failedCount,
+    isProcessing,
+    isOnline: isOnlineState,
+    lastSyncedAt,
+    state,
+  };
+}
 
 function scheduleHeartbeat() {
   if (heartbeatTimer) return;
@@ -55,6 +109,14 @@ function notifyListeners() {
       console.warn('[SyncQueue] Listener error:', e);
     }
   });
+  const snapshot = buildStatusSnapshot();
+  statusListeners.forEach((listener) => {
+    try {
+      listener(snapshot);
+    } catch (e) {
+      console.warn('[SyncQueue] Status listener error:', e);
+    }
+  });
 }
 
 async function loadQueue(): Promise<SyncQueueItem[]> {
@@ -63,7 +125,10 @@ async function loadQueue(): Promise<SyncQueueItem[]> {
 
   loadQueuePromise = (async () => {
     try {
-      const stored = await storage.getItem(SYNC_QUEUE_KEY);
+      const [stored, storedFailed] = await Promise.all([
+        storage.getItem(SYNC_QUEUE_KEY),
+        storage.getItem(SYNC_FAILED_QUEUE_KEY),
+      ]);
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed)) {
@@ -74,6 +139,16 @@ async function loadQueue(): Promise<SyncQueueItem[]> {
           if (memoryQueue.length > 0) {
             scheduleHeartbeat();
           }
+        }
+      }
+      if (storedFailed) {
+        const parsedFailed = JSON.parse(storedFailed);
+        if (Array.isArray(parsedFailed)) {
+          const existingFailedIds = new Set(failedQueue.map((i) => i.id));
+          failedQueue = [
+            ...parsedFailed.filter((i: SyncQueueItem) => !existingFailedIds.has(i.id)),
+            ...failedQueue,
+          ];
         }
       }
     } catch (err) {
@@ -90,7 +165,10 @@ async function loadQueue(): Promise<SyncQueueItem[]> {
 
 async function persistQueue(): Promise<void> {
   try {
-    await storage.setItem(SYNC_QUEUE_KEY, JSON.stringify(memoryQueue));
+    await Promise.all([
+      storage.setItem(SYNC_QUEUE_KEY, JSON.stringify(memoryQueue)),
+      storage.setItem(SYNC_FAILED_QUEUE_KEY, JSON.stringify(failedQueue)),
+    ]);
     notifyListeners();
   } catch (err) {
     console.warn('[SyncQueue] Failed to persist offline queue:', err);
@@ -106,10 +184,57 @@ export const syncQueue = {
     };
   },
 
+  subscribeStatus: (callback: (status: SyncStatusSnapshot) => void) => {
+    statusListeners.add(callback);
+    callback(buildStatusSnapshot());
+    return () => {
+      statusListeners.delete(callback);
+    };
+  },
+
   getPendingCount: (): number => memoryQueue.length,
+
+  getFailedCount: (): number => failedQueue.length,
+
+  getSyncStatus: (): SyncStatusSnapshot => buildStatusSnapshot(),
+
+  setOnline: (online: boolean): void => {
+    if (isOnlineState !== online) {
+      isOnlineState = online;
+      notifyListeners();
+      if (online && memoryQueue.length > 0) {
+        syncQueue.process().catch((err) => {
+          console.warn('[SyncQueue] Online reconnect sync error:', sanitizeSyncError(err));
+        });
+      }
+    }
+  },
+
+  retryFailed: async (): Promise<void> => {
+    await loadQueue();
+    if (failedQueue.length === 0) return;
+    const restored = failedQueue.map((item) => ({
+      ...item,
+      retryCount: 0,
+      lastError: undefined,
+    }));
+    const existingIds = new Set(memoryQueue.map((i) => i.id));
+    memoryQueue = [...memoryQueue, ...restored.filter((i) => !existingIds.has(i.id))];
+    failedQueue = [];
+    isOnlineState = true;
+    await persistQueue();
+    scheduleHeartbeat();
+    await syncQueue.process();
+  },
 
   clear: async (): Promise<void> => {
     memoryQueue = [];
+    failedQueue = [];
+    isOnlineState =
+      typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean'
+        ? navigator.onLine
+        : true;
+    lastSyncedAt = null;
     queueLoaded = true;
     stopHeartbeatIfEmpty();
     await persistQueue();
@@ -155,6 +280,7 @@ export const syncQueue = {
 
     // Claim the lock before any await so concurrent callers can't run in parallel
     isProcessing = true;
+    notifyListeners();
 
     const runProcess = async () => {
       try {
@@ -164,7 +290,7 @@ export const syncQueue = {
         const {
           data: { session },
         } = await supabase.auth.getSession().catch((err) => {
-          console.warn('[SyncQueue] Failed to read session:', err);
+          console.warn('[SyncQueue] Failed to read session:', sanitizeSyncError(err));
           return { data: { session: null } };
         });
 
@@ -174,12 +300,13 @@ export const syncQueue = {
           return;
         }
 
-        console.log(`[SyncQueue] Processing ${memoryQueue.length} queued item(s) for user ${session.user.id}...`);
+        console.log(`[SyncQueue] Processing ${memoryQueue.length} queued item(s)...`);
 
         // Work on a snapshot; items enqueued during processing stay in memoryQueue untouched
         const snapshot = [...memoryQueue];
         const completedIds = new Set<string>();
         const completedItems: SyncQueueItem[] = [];
+        const newlyFailedItems: SyncQueueItem[] = [];
         const retriedItems = new Map<string, SyncQueueItem>();
 
         for (const item of snapshot) {
@@ -212,13 +339,15 @@ export const syncQueue = {
               // Idempotent duplicate check: if row already exists in database, mark complete AND mark local mirror synced
               if (error.code === '23505') {
                 console.log(`[SyncQueue] Record in ${item.table} already exists (idempotent 23505), marking completed.`);
+                isOnlineState = true;
                 completedIds.add(item.id);
                 completedItems.push(item);
                 continue;
               }
 
-              console.warn(`[SyncQueue] Operation failed for ${item.table}.${item.action}:`, error.message);
-              const errMsg = (error.message || '').toLowerCase();
+              const cleanErr = sanitizeSyncError(error.message);
+              console.warn(`[SyncQueue] Operation failed for ${item.table}.${item.action}: ${cleanErr}`);
+              const errMsg = cleanErr.toLowerCase();
               const isTransientNetworkError =
                 errMsg.includes('network') ||
                 errMsg.includes('failed to fetch') ||
@@ -237,10 +366,12 @@ export const syncQueue = {
 
               if (isTransientNetworkError) {
                 // Offline / transient transport error: preserve item without burning retries and pause batch
+                isOnlineState = false;
                 console.warn('[SyncQueue] Transient network failure, preserving queue until online.');
                 break;
               }
 
+              isOnlineState = true;
               const isSchemaMismatch =
                 error.code === '42703' ||
                 error.code === 'PGRST204' ||
@@ -252,21 +383,32 @@ export const syncQueue = {
                 retriedItems.set(item.id, {
                   ...item,
                   retryCount: item.retryCount + 1,
+                  lastError: cleanErr,
                 });
               } else {
-                if (isSchemaMismatch) {
-                  console.warn(`[SyncQueue] Dropping un-retryable schema mismatch item for ${item.table}.${item.action}`);
-                } else {
-                  console.error(`[SyncQueue] Item exceeded max retries (${MAX_RETRIES}), dropping:`, item);
-                }
+                // Move to failedQueue so user can see failed state and manually retry without silent data loss
+                console.warn(
+                  `[SyncQueue] Moving item ${item.id} (${item.table}.${item.action}) to failed queue: ${cleanErr}`
+                );
+                newlyFailedItems.push({
+                  ...item,
+                  retryCount: item.retryCount + 1,
+                  lastError: cleanErr,
+                });
                 completedIds.add(item.id);
               }
             } else {
+              isOnlineState = true;
+              lastSyncedAt = Date.now();
               completedIds.add(item.id);
               completedItems.push(item);
             }
           } catch (execErr) {
-            console.warn('[SyncQueue] Network/execution error during sync, preserving in queue without burning retries:', execErr);
+            isOnlineState = false;
+            console.warn(
+              '[SyncQueue] Network/execution error during sync, preserving queue:',
+              sanitizeSyncError(execErr)
+            );
             // Stop queue iteration on network drop without incrementing retryCount so offline periods never delete data.
             break;
           }
@@ -276,6 +418,13 @@ export const syncQueue = {
         memoryQueue = memoryQueue
           .filter((q) => !completedIds.has(q.id))
           .map((q) => retriedItems.get(q.id) ?? q);
+        if (newlyFailedItems.length > 0) {
+          const existingFailedIds = new Set(failedQueue.map((f) => f.id));
+          failedQueue = [
+            ...failedQueue,
+            ...newlyFailedItems.filter((f) => !existingFailedIds.has(f.id)),
+          ].slice(-50);
+        }
         await persistQueue();
         stopHeartbeatIfEmpty();
 
@@ -284,13 +433,14 @@ export const syncQueue = {
           const stillPendingInMemory = memoryQueue.some((q) => q.table === doneItem.table);
           if (!stillPendingInMemory) {
             markSynced(doneItem.table, doneItem.payload, doneItem.match, 0).catch((err) => {
-              console.warn('[SyncQueue] markSynced error:', err);
+              console.warn('[SyncQueue] markSynced error:', sanitizeSyncError(err));
             });
           }
         }
       } finally {
         isProcessing = false;
         activeProcessPromise = null;
+        notifyListeners();
       }
     };
 
@@ -308,11 +458,15 @@ const syncQueueAppStateSub = AppState.addEventListener('change', (nextState) => 
 
 // Auto-sync trigger for Web platforms
 const handleWebOnline = () => {
-  syncQueue.process().catch((err) => console.warn('[SyncQueue] Web online sync error:', err));
+  syncQueue.setOnline(true);
+};
+const handleWebOffline = () => {
+  syncQueue.setOnline(false);
 };
 
 if (Platform.OS === 'web' && typeof window !== 'undefined') {
   window.addEventListener('online', handleWebOnline);
+  window.addEventListener('offline', handleWebOffline);
 }
 
 /** Disposes module-level AppState/online listeners and heartbeat timers. */
@@ -324,5 +478,6 @@ export function disposeSyncQueueListeners(): void {
   syncQueueAppStateSub?.remove?.();
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     window.removeEventListener('online', handleWebOnline);
+    window.removeEventListener('offline', handleWebOffline);
   }
 }

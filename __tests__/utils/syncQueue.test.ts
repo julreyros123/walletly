@@ -50,4 +50,34 @@ describe('syncQueue utils', () => {
     // Calling process when unauthenticated should not crash
     await expect(syncQueue.process()).resolves.not.toThrow();
   });
+
+  test('getSyncStatus and subscribeStatus track online, offline, and pending states', async () => {
+    const snapshots: string[] = [];
+    const unsubscribe = syncQueue.subscribeStatus((s) => snapshots.push(s.state));
+
+    expect(syncQueue.getSyncStatus().state).toBe('synced');
+
+    await syncQueue.enqueue({
+      table: 'transactions',
+      action: 'upsert',
+      payload: { transaction_id: 'tx-3', amount: 75 },
+    });
+    expect(syncQueue.getSyncStatus().pendingCount).toBe(1);
+
+    syncQueue.setOnline(false);
+    expect(syncQueue.getSyncStatus().state).toBe('offline');
+    expect(syncQueue.getSyncStatus().isOnline).toBe(false);
+
+    syncQueue.setOnline(true);
+    expect(syncQueue.getSyncStatus().isOnline).toBe(true);
+
+    expect(snapshots).toContain('offline');
+    unsubscribe();
+  });
+
+  test('retryFailed is a safe no-op when failedCount is 0', async () => {
+    expect(syncQueue.getFailedCount()).toBe(0);
+    await expect(syncQueue.retryFailed()).resolves.not.toThrow();
+    expect(syncQueue.getFailedCount()).toBe(0);
+  });
 });

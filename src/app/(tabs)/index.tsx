@@ -23,6 +23,7 @@ import { DailyRewardModal } from '@/components/ui/DailyRewardModal';
 import { BackgroundSystem } from '@/components/ui/BackgroundSystem';
 import { CbudgetCard } from '@/components/ui/CbudgetCard';
 import { MotionIcon } from '@/components/ui/MotionIcon';
+import { SyncStatusPill } from '@/components/ui/SyncStatusPill';
 import { PhosphorCategoryIcon } from '@/components/ui/PhosphorCategoryIcon';
 import { DashboardMascot } from '@/components/ui/DashboardMascot';
 import { EducationalPromoCard } from '@/components/ui/EducationalPromoCard';
@@ -260,20 +261,23 @@ export default function DashboardScreen() {
               </View>
             </View>
 
-            {/* Notification Bell */}
-            <InteractivePressable
-              onPress={() => toast.info('Notifications', 'You are all caught up! ✨')}
-              style={[
-                styles.headerNotificationBtn,
-                {
-                  backgroundColor: theme.surface,
-                  borderColor: theme.border,
-                },
-              ]}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <MotionIcon name="bell" size={19} autoPlay={true} loop={true} color={theme.text} />
-            </InteractivePressable>
+            {/* Sync Status Pill + Notification Bell */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <SyncStatusPill compact />
+              <InteractivePressable
+                onPress={() => toast.info('Notifications', 'You are all caught up! ✨')}
+                style={[
+                  styles.headerNotificationBtn,
+                  {
+                    backgroundColor: theme.surface,
+                    borderColor: theme.border,
+                  },
+                ]}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <MotionIcon name="bell" size={19} autoPlay={true} loop={true} color={theme.text} />
+              </InteractivePressable>
+            </View>
           </View>
         </View>
 
