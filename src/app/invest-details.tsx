@@ -431,8 +431,9 @@ export default function InvestDetailsScreen() {
         <XStack
           justifyContent="space-between"
           alignItems="center"
-          paddingHorizontal={16}
-          paddingVertical={12}
+          paddingHorizontal={12}
+          paddingVertical={10}
+          gap={6}
           borderBottomWidth={1}
           borderBottomColor={dividerColor}
         >
@@ -442,18 +443,19 @@ export default function InvestDetailsScreen() {
               router.back();
             }}
             activeOpacity={0.7}
+            style={{ flexShrink: 0 }}
           >
             <XStack
-              gap={6}
+              gap={4}
               alignItems="center"
               backgroundColor={isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.04)'}
-              paddingHorizontal={14}
-              paddingVertical={8}
+              paddingHorizontal={10}
+              paddingVertical={7}
               borderRadius={999}
               borderWidth={1}
               borderColor={dividerColor}
             >
-              <PhosphorIcon name="CaretLeft" size={15} color={textColor} weight="bold" />
+              <PhosphorIcon name="CaretLeft" size={14} color={textColor} weight="bold" />
               <Text color={textColor} fontSize={12} fontFamily={Fonts.bold}>
                 Back
               </Text>
@@ -462,26 +464,29 @@ export default function InvestDetailsScreen() {
 
           <View
             backgroundColor={market.isLive ? 'rgba(16, 185, 129, 0.12)' : 'rgba(56, 189, 248, 0.12)'}
-            paddingHorizontal={12}
-            paddingVertical={6}
+            paddingHorizontal={10}
+            paddingVertical={5}
             borderRadius={999}
             borderWidth={1}
             borderColor={market.isLive ? 'rgba(16, 185, 129, 0.28)' : 'rgba(56, 189, 248, 0.28)'}
             flexDirection="row"
             alignItems="center"
-            gap={6}
+            gap={5}
+            flexShrink={1}
           >
             <View
               width={6}
               height={6}
               borderRadius={3}
               backgroundColor={market.isLive ? '#10B981' : '#38BDF8'}
+              flexShrink={0}
             />
             <Text
               color={market.isLive ? '#10B981' : '#38BDF8'}
-              fontSize={10.5}
+              fontSize={10}
               fontFamily={Fonts.bold}
-              letterSpacing={0.6}
+              letterSpacing={0.5}
+              numberOfLines={1}
             >
               {market.isLive ? 'LIVE QUOTE' : 'SANDBOX SIM'}
             </Text>
@@ -493,18 +498,19 @@ export default function InvestDetailsScreen() {
               setShowJargonModal(true);
             }}
             activeOpacity={0.7}
+            style={{ flexShrink: 0 }}
           >
             <XStack
-              gap={5}
+              gap={4}
               alignItems="center"
               backgroundColor="rgba(59, 130, 246, 0.12)"
-              paddingHorizontal={12}
-              paddingVertical={8}
+              paddingHorizontal={10}
+              paddingVertical={7}
               borderRadius={999}
               borderWidth={1}
               borderColor="rgba(59, 130, 246, 0.28)"
             >
-              <PhosphorIcon name="Lightbulb" size={14} color="#60A5FA" weight="fill" />
+              <PhosphorIcon name="Lightbulb" size={13} color="#60A5FA" weight="fill" />
               <Text color="#60A5FA" fontSize={11} fontFamily={Fonts.bold}>
                 Glossary
               </Text>
@@ -692,6 +698,7 @@ export default function InvestDetailsScreen() {
               onChangePrice={setScrubbedPrice}
               theme={theme}
               forceDark={isDark}
+              isLive={market.isLive}
             />
           </View>
 

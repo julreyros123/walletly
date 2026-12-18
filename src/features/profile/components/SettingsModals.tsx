@@ -347,7 +347,7 @@ export function AchievementsModal({
           <View style={styles.sheetHandle} />
 
           <View style={styles.modalHeaderRow}>
-            <View>
+            <View style={{ flex: 1, marginRight: 8 }}>
               <Text style={[styles.modalTitle, { color: textColor }]}>Badges & Milestones</Text>
               <Text style={[styles.modalSubtitle, { color: textSecondaryColor, marginBottom: 0 }]}>
                 {unlockedCount} of {ALL_ACHIEVEMENTS.length} unlocked in your journey
@@ -518,15 +518,18 @@ export function CurrencyModal({
   textColor,
   textSecondaryColor,
 }: CurrencyModalProps) {
+  const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} animationType="slide" transparent={true} onRequestClose={onClose}>
       <View style={styles.modalBackdrop}>
+        <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onClose} />
         <View
           style={[
             styles.optionSheetCard,
             {
               backgroundColor: isDark ? '#131D31' : '#FFFFFF',
               borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : '#E2E8F0',
+              paddingBottom: Math.max(insets.bottom, 24) + 16,
             },
           ]}
         >
@@ -625,15 +628,18 @@ export function LanguageModal({
   textColor,
   textSecondaryColor,
 }: LanguageModalProps) {
+  const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} animationType="slide" transparent={true} onRequestClose={onClose}>
       <View style={styles.modalBackdrop}>
+        <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onClose} />
         <View
           style={[
             styles.optionSheetCard,
             {
               backgroundColor: isDark ? '#131D31' : '#FFFFFF',
               borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : '#E2E8F0',
+              paddingBottom: Math.max(insets.bottom, 24) + 16,
             },
           ]}
         >
@@ -729,15 +735,18 @@ export function AccentColorModal({
   textColor,
   textSecondaryColor,
 }: AccentColorModalProps) {
+  const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} animationType="slide" transparent={true} onRequestClose={onClose}>
       <View style={styles.modalBackdrop}>
+        <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onClose} />
         <View
           style={[
             styles.optionSheetCard,
             {
               backgroundColor: isDark ? '#131D31' : '#FFFFFF',
               borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : '#E2E8F0',
+              paddingBottom: Math.max(insets.bottom, 24) + 16,
             },
           ]}
         >

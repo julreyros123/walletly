@@ -13,6 +13,7 @@ interface InteractiveChartProps {
   onChangePrice: (val: number | null) => void;
   theme: any;
   forceDark?: boolean;
+  isLive?: boolean;
 }
 
 // Catmull-Rom spline converted to cubic bezier curves
@@ -51,6 +52,7 @@ export function InteractiveChart({
   onChangePrice,
   theme,
   forceDark = false,
+  isLive = true,
 }: InteractiveChartProps) {
   const isDark = forceDark || theme.mode === 'dark';
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
@@ -303,9 +305,9 @@ export function InteractiveChart({
             💡 Touch & drag chart to scrub
           </Text>
           <XStack alignItems="center" gap={5} flexShrink={0}>
-            <View width={6} height={6} borderRadius={3} backgroundColor="#10B981" />
-            <Text color="#10B981" fontSize={10} fontFamily={Fonts.bold}>
-              LIVE REAL-TIME
+            <View width={6} height={6} borderRadius={3} backgroundColor={isLive ? '#10B981' : '#38BDF8'} />
+            <Text color={isLive ? '#10B981' : '#38BDF8'} fontSize={10} fontFamily={Fonts.bold}>
+              {isLive ? 'LIVE REAL-TIME' : 'SANDBOX SIM'}
             </Text>
           </XStack>
         </XStack>

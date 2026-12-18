@@ -11,6 +11,7 @@ import { CelebrationFX } from '@/features/arcade/components/CelebrationFX';
 import { useGamificationStore } from '@/store/gamificationStore';
 import { soundFX } from '@/utils/soundEffects';
 import { safeHaptic } from '@/utils/haptics';
+import { useCurrency } from '@/utils/currency';
 import Svg, { Path, Rect, Circle, Line, Defs, LinearGradient, Stop, G } from 'react-native-svg';
 
 const Text = (props: any) => <TamaguiText {...props} />;
@@ -19,6 +20,7 @@ const BET_OPTIONS = [100, 250, 500, 1000];
 export default function CryptoRocketScreen() {
   const router = useRouter();
   const store = useGamificationStore();
+  const { symbol: currencySymbol } = useCurrency();
 
   const [gameState, setGameState] = useState<'idle' | 'flying' | 'cashed_out' | 'crashed'>('idle');
   const [betAmount, setBetAmount] = useState(500);
@@ -75,7 +77,7 @@ export default function CryptoRocketScreen() {
       isFlyingRef.current = false;
       Alert.alert(
         'Insufficient Balance',
-        `You need at least ₱${betAmount.toLocaleString()} in your simulation balance to launch the rocket.`
+        `You need at least ${currencySymbol}${betAmount.toLocaleString()} in your simulation balance to launch the rocket.`
       );
       return;
     }
@@ -366,7 +368,7 @@ export default function CryptoRocketScreen() {
               <XStack justifyContent="space-between" alignItems="center" width="100%">
                 <YStack gap={2}>
                   <Text color="#10B981" fontSize={16} fontFamily={Fonts.bold}>
-                    +₱{profit} Profit Won!
+                    +{currencySymbol}{profit} Profit Won!
                   </Text>
                   <Text color="#94A3B8" fontSize={12} fontFamily={Fonts.medium}>
                     +{xpWon} XP added to your wallet
@@ -386,7 +388,7 @@ export default function CryptoRocketScreen() {
               <XStack justifyContent="space-between" alignItems="center" width="100%">
                 <YStack gap={2}>
                   <Text color="#EF4444" fontSize={16} fontFamily={Fonts.bold}>
-                    -₱{betAmount} Bet Lost
+                    -{currencySymbol}{betAmount} Bet Lost
                   </Text>
                   <Text color="#94A3B8" fontSize={12} fontFamily={Fonts.medium}>
                     Crashed before cash out! Manage greed!
@@ -426,7 +428,7 @@ export default function CryptoRocketScreen() {
                       fontSize={13}
                       fontFamily={Fonts.bold}
                     >
-                      ₱{amt}
+                      {currencySymbol}{amt}
                     </Text>
                   </TouchableOpacity>
                 ))}
@@ -443,7 +445,7 @@ export default function CryptoRocketScreen() {
                 activeOpacity={0.85}
               >
                 <Text color="#FFFFFF" fontSize={17} fontFamily={Fonts.bold}>
-                  🚀 LAUNCH ROCKET (₱{betAmount})
+                  🚀 LAUNCH ROCKET ({currencySymbol}{betAmount})
                 </Text>
               </TouchableOpacity>
             )}
@@ -456,7 +458,7 @@ export default function CryptoRocketScreen() {
               >
                 <YStack alignItems="center" gap={2}>
                   <Text color="#FFFFFF" fontSize={18} fontFamily={Fonts.bold}>
-                    💰 CASH OUT ₱{Math.round(betAmount * multiplier)}
+                    💰 CASH OUT {currencySymbol}{Math.round(betAmount * multiplier)}
                   </Text>
                   <Text color="rgba(255, 255, 255, 0.9)" fontSize={12} fontFamily={Fonts.medium}>
                     Lock in {multiplier.toFixed(2)}x Profit
@@ -516,7 +518,7 @@ export default function CryptoRocketScreen() {
                     Select Your Bet
                   </Text>
                   <Text color="#94A3B8" fontSize={12} fontFamily={Fonts.medium} lineHeight={17}>
-                    Pick a virtual bet amount (₱100 to ₱1,000) before launch.
+                    Pick a virtual bet amount ({currencySymbol}100 to {currencySymbol}1,000) before launch.
                   </Text>
                 </YStack>
               </XStack>

@@ -127,21 +127,27 @@ describe('Critical Bug Regression Suite (C-01 to C-07)', () => {
   });
 
   test('C-05: checkMidnightGuestReset rolls over unspent balance at most once per cycle using UUID', () => {
-    const store = useGamificationStore.getState();
-    store.addExpense('Lunch', 'Food', 200);
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date(2026, 11, 18, 22, 30, 0));
+    try {
+      const store = useGamificationStore.getState();
+      store.addExpense('Lunch', 'Food', 200);
 
-    // Call checkMidnightGuestReset multiple times (simulating repeated foreground resumes)
-    useGamificationStore.getState().checkMidnightGuestReset();
-    useGamificationStore.getState().checkMidnightGuestReset();
-    useGamificationStore.getState().checkMidnightGuestReset();
+      // Call checkMidnightGuestReset multiple times near end-of-day (simulating repeated foreground resumes)
+      useGamificationStore.getState().checkMidnightGuestReset();
+      useGamificationStore.getState().checkMidnightGuestReset();
+      useGamificationStore.getState().checkMidnightGuestReset();
 
-    const after = useGamificationStore.getState();
-    expect(after.unspentSavingsVault).toBe(800);
-    expect(after.savingsRecords).toHaveLength(1);
-    expect(after.lastRolloverCycleKey).toMatch(/^daily:\d{4}-\d{2}-\d{2}$/);
-    expect(after.savingsRecords[0].id).toMatch(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
-    );
+      const after = useGamificationStore.getState();
+      expect(after.unspentSavingsVault).toBe(800);
+      expect(after.savingsRecords).toHaveLength(1);
+      expect(after.lastRolloverCycleKey).toMatch(/^daily:\d{4}-\d{2}-\d{2}$/);
+      expect(after.savingsRecords[0].id).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+      );
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test('C-06: spread-adjusted MAX buy succeeds and invalid/non-positive trades are rejected', () => {

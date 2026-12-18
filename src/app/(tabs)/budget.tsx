@@ -4,6 +4,7 @@ import { FormInput } from '@/components/ui/FormInput';
 import { PhosphorCategoryIcon } from '@/components/ui/PhosphorCategoryIcon';
 import { PhosphorIcon, PhosphorIconName } from '@/components/ui/PhosphorIcon';
 import { Fonts } from '@/constants/theme';
+import { BudgetInsightsCard } from '@/features/budget/components/BudgetInsightsCard';
 import { RecurringTransactionsCard } from '@/features/budget/components/RecurringTransactionsCard';
 import { SetBudgetModal } from '@/features/budget/components/SetBudgetModal';
 import { DecisionSupportCard } from '@/features/dashboard/components/DecisionSupportCard';
@@ -21,11 +22,14 @@ import {
 } from '@/store/gamificationStore';
 import type { Expense, SavingsGoal } from '@/store/gamificationStore';
 import { useMarketStore } from '@/store/marketStore';
+import { usePreferencesStore } from '@/store/preferencesStore';
+import { toast } from '@/store/toastStore';
+import { computeSavingsGoalPace, evaluateBudgetAlert } from '@/utils/budgetAlerts';
 import { formatNumberMask, parseMaskedNumber, useCurrency } from '@/utils/currency';
 import { safeHaptic } from '@/utils/haptics';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Modal, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
@@ -103,6 +107,92 @@ export default function BudgetScreen() {
   const [expenseAmount, setExpenseAmount] = useState('');
   const [expenseCategory, setExpenseCategory] = useState('Food');
   const [expenseNotes, setExpenseNotes] = useState('');
+
+  // Custom Category Modal states
+  const [showCustomCategoryModal, setShowCustomCategoryModal] = useState(false);
+  const [customCategoryInput, setCustomCategoryInput] = useState('');
+
+  // 5-second Undo Delete Banner state
+  const [pendingUndoExpense, setPendingUndoExpense] = useState<Expense | null>(null);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current) {
+        clearTimeout(undoTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleDeleteWithUndo = (exp: Expense) => {
+    safeHaptic('medium');
+    store.deleteExpense(exp.id);
+    if (undoTimerRef.current) {
+      clearTimeout(undoTimerRef.current);
+    }
+    setPendingUndoExpense(exp);
+    undoTimerRef.current = setTimeout(() => {
+      setPendingUndoExpense(null);
+      undoTimerRef.current = null;
+    }, 5000);
+  };
+
+  const handleUndoDelete = () => {
+    if (!pendingUndoExpense) return;
+    safeHaptic('light');
+    if (undoTimerRef.current) {
+      clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    const restored = pendingUndoExpense;
+    setPendingUndoExpense(null);
+    store.restoreExpense(restored);
+    toast.success('Transaction Restored', `"${restored.name}" is back in your history.`);
+  };
+
+  const allExpenseCategories = useMemo(() => {
+    const builtIn = Object.keys(CATEGORY_ICONS).filter((c) => c !== 'Custom');
+    const custom = store.customCategories || [];
+    return Array.from(new Set([...builtIn, ...custom]));
+  }, [store.customCategories]);
+
+  const handleCreateCustomCategory = () => {
+    const trimmed = customCategoryInput.trim();
+    if (trimmed.length < 2) {
+      Alert.alert('Too Short', 'Category name must be at least 2 characters.');
+      return;
+    }
+    const added = store.addCustomCategory(trimmed);
+    if (!added) {
+      Alert.alert('Cannot Add Category', 'That category already exists or is invalid.');
+      return;
+    }
+    safeHaptic('medium');
+    setExpenseCategory(trimmed);
+    setCustomCategoryInput('');
+    setShowCustomCategoryModal(false);
+  };
+
+  const handleConfirmRemoveCustomCategory = (catName: string) => {
+    safeHaptic('light');
+    Alert.alert(
+      'Remove Custom Category',
+      `Remove "${catName}" from your category list? Existing expenses logged under this category will remain in your history.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: () => {
+            store.removeCustomCategory(catName);
+            if (expenseCategory === catName) {
+              setExpenseCategory('Food');
+            }
+          },
+        },
+      ]
+    );
+  };
 
   // Edit Expense Modal states
   const [showEditExpenseModal, setShowEditExpenseModal] = useState(false);
@@ -427,12 +517,28 @@ export default function BudgetScreen() {
     } else {
       const isSavingsCategory = expenseCategory.trim().toLowerCase() === 'savings';
       const finalExpenseName = expenseName.trim() || (isSavingsCategory ? 'Savings Deposit' : `${expenseCategory} Purchase`);
+      const prevSpent = effectiveSpent;
       store.addExpense(finalExpenseName, expenseCategory, amt, todayStr, expenseNotes.trim());
       if (isSavingsCategory) {
         const cycleLabel = currentCycle.charAt(0).toUpperCase() + currentCycle.slice(1);
         setSavingsCycleFilter(currentCycle as 'daily' | 'weekly' | 'monthly');
         Alert.alert('Saved to Savings History!', `${currencySymbol}${amt.toLocaleString()} added straight to your ${cycleLabel} Savings History. (+10 XP)`);
       } else {
+        const thresholdAlert = evaluateBudgetAlert(
+          prevSpent,
+          prevSpent + amt,
+          effectiveBudget,
+          currentCycle,
+          currencySymbol
+        );
+        const alertsEnabled = usePreferencesStore.getState().notificationsEnabled !== false;
+        if (thresholdAlert && alertsEnabled) {
+          if (thresholdAlert.level === 'exceeded') {
+            toast.error(thresholdAlert.title, thresholdAlert.message);
+          } else {
+            toast.warning(thresholdAlert.title, thresholdAlert.message);
+          }
+        }
         Alert.alert('Expense Logged!', `Simulated purchase of ${currencySymbol}${amt.toLocaleString()} recorded. (+10 XP)`);
       }
     }
@@ -1380,6 +1486,14 @@ export default function BudgetScreen() {
                 </XStack>
               </View>
 
+              {/* Period-over-Period Budget Insights */}
+              <BudgetInsightsCard
+                loggedExpenses={store.loggedExpenses || []}
+                cycle={(store.budgetType || 'monthly') as 'daily' | 'weekly' | 'monthly'}
+                currentSpent={effectiveSpent}
+                currencySymbol={currencySymbol}
+              />
+
               {/* RB-PFDSE Decision Support & Investment Gate */}
               <DecisionSupportCard
                 compact={true}
@@ -1441,23 +1555,48 @@ export default function BudgetScreen() {
                     </View>
                   </XStack>
 
-                  {(categoryFilter !== 'all' || categorySearchQuery.length > 0) && (
+                  <XStack alignItems="center" gap={8}>
+                    {(categoryFilter !== 'all' || categorySearchQuery.length > 0) && (
+                      <TouchableOpacity
+                        onPress={() => {
+                          safeHaptic('light');
+                          setCategorySearchQuery('');
+                          setCategoryFilter('all');
+                          setShowCategoryDropdown(false);
+                        }}
+                        activeOpacity={0.7}
+                        style={styles.resetFilterBtn}
+                      >
+                        <PhosphorIcon name="ArrowClockwise" size={11} color="#EF4444" />
+                        <Text color="#EF4444" fontSize={11} fontFamily={Fonts.bold}>
+                          Reset
+                        </Text>
+                      </TouchableOpacity>
+                    )}
                     <TouchableOpacity
                       onPress={() => {
                         safeHaptic('light');
-                        setCategorySearchQuery('');
-                        setCategoryFilter('all');
-                        setShowCategoryDropdown(false);
+                        setShowCustomCategoryModal(true);
                       }}
-                      activeOpacity={0.7}
-                      style={styles.resetFilterBtn}
+                      activeOpacity={0.75}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 4,
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 12,
+                        backgroundColor: isDark ? 'rgba(16, 185, 129, 0.14)' : '#ECFDF5',
+                        borderWidth: 1,
+                        borderColor: isDark ? 'rgba(16, 185, 129, 0.28)' : '#A7F3D0',
+                      }}
                     >
-                      <PhosphorIcon name="ArrowClockwise" size={11} color="#EF4444" />
-                      <Text color="#EF4444" fontSize={11} fontFamily={Fonts.bold}>
-                        Reset
+                      <PhosphorIcon name="Plus" size={12} color="#10B981" weight="bold" />
+                      <Text color="#10B981" fontSize={11.5} fontFamily={Fonts.bold}>
+                        Category
                       </Text>
                     </TouchableOpacity>
-                  )}
+                  </XStack>
                 </XStack>
 
                 {/* Budgets Sub-Tab Switcher: Spending vs Recommended Split */}
@@ -1797,8 +1936,9 @@ export default function BudgetScreen() {
                     const ratio = allowanceCap > 0 ? spent / allowanceCap : 0;
                     const isOver = allowanceCap > 0 && spent > allowanceCap;
                     const isWarn = !isOver && allowanceCap > 0 && ratio >= 0.8;
-                    const catColor = CATEGORY_COLORS[cat] || '#64748B';
+                    const catColor = CATEGORY_COLORS[cat] || '#10B981';
                     const statusColor = isOver ? '#EF4444' : isWarn ? '#F59E0B' : '#10B981';
+                    const isCustomCat = (store.customCategories || []).includes(cat);
 
                     return (
                       <TouchableOpacity
@@ -1816,9 +1956,25 @@ export default function BudgetScreen() {
                                 accentColor="#10B981"
                               />
                               <YStack gap={2} flex={1}>
-                                <Text color={theme.text} fontSize={14.5} fontFamily={Fonts.bold} numberOfLines={1} ellipsizeMode="tail">
-                                  {cat}
-                                </Text>
+                                <XStack alignItems="center" gap={6}>
+                                  <Text color={theme.text} fontSize={14.5} fontFamily={Fonts.bold} numberOfLines={1} ellipsizeMode="tail" flexShrink={1}>
+                                    {cat}
+                                  </Text>
+                                  {isCustomCat && (
+                                    <View
+                                      style={{
+                                        paddingHorizontal: 6,
+                                        paddingVertical: 1,
+                                        borderRadius: 6,
+                                        backgroundColor: isDark ? 'rgba(16, 185, 129, 0.14)' : '#ECFDF5',
+                                      }}
+                                    >
+                                      <Text color="#10B981" fontSize={9.5} fontFamily={Fonts.bold}>
+                                        Custom
+                                      </Text>
+                                    </View>
+                                  )}
+                                </XStack>
                                 <Text color={theme.textSecondary} fontSize={11} fontFamily={Fonts.medium} numberOfLines={1} ellipsizeMode="tail">
                                   {allowanceCap > 0
                                     ? `${currencySymbol}${spent.toLocaleString()} spent • Flexible within ${currencySymbol}${allowanceCap.toLocaleString()}`
@@ -1827,17 +1983,27 @@ export default function BudgetScreen() {
                               </YStack>
                             </XStack>
 
-                            <Text
-                              color={statusColor}
-                              fontSize={12}
-                              fontFamily={Fonts.bold}
-                              numberOfLines={1}
-                              flexShrink={0}
-                            >
-                              {isOver
-                                ? 'OVER ALLOWANCE'
-                                : `${Math.round(ratio * 100)}%`}
-                            </Text>
+                            <XStack alignItems="center" gap={8} flexShrink={0}>
+                              <Text
+                                color={statusColor}
+                                fontSize={12}
+                                fontFamily={Fonts.bold}
+                                numberOfLines={1}
+                              >
+                                {isOver
+                                  ? 'OVER ALLOWANCE'
+                                  : `${Math.round(ratio * 100)}%`}
+                              </Text>
+                              {isCustomCat && (
+                                <TouchableOpacity
+                                  onPress={() => handleConfirmRemoveCustomCategory(cat)}
+                                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                  accessibilityLabel={`Remove custom category ${cat}`}
+                                >
+                                  <PhosphorIcon name="Trash" size={15} color="#EF4444" weight="regular" />
+                                </TouchableOpacity>
+                              )}
+                            </XStack>
                           </XStack>
 
                           {/* Progress Meter Bar */}
@@ -2131,7 +2297,7 @@ export default function BudgetScreen() {
                                       `Delete "${exp.name}"?`,
                                       [
                                         { text: 'Cancel', style: 'cancel' },
-                                        { text: 'Delete', style: 'destructive', onPress: () => store.deleteExpense(exp.id) },
+                                        { text: 'Delete', style: 'destructive', onPress: () => handleDeleteWithUndo(exp) },
                                       ]
                                     );
                                   }}
@@ -2163,7 +2329,7 @@ export default function BudgetScreen() {
               .filter((r) => r.cycle === 'weekly')
               .reduce((sum, r) => sum + r.amount, 0);
             const monthlyTotal = allSavingsRecords
-              .filter((r) => r.cycle === 'monthly')
+              .filter((r) => (r.cycle || 'monthly') === 'monthly')
               .reduce((sum, r) => sum + r.amount, 0);
             const filteredSavingsRecords = allSavingsRecords.filter(
               (r) => (r.cycle || 'monthly') === savingsCycleFilter
@@ -2359,6 +2525,12 @@ export default function BudgetScreen() {
                   store.savingsGoals.map((g) => {
                     const ratio = g.targetAmount > 0 ? g.currentSavings / g.targetAmount : 0;
                     const progress = Math.min(100, Math.round(ratio * 100));
+                    const pace = computeSavingsGoalPace(
+                      g.targetAmount,
+                      g.currentSavings,
+                      g.targetDate,
+                      currencySymbol
+                    );
 
                     return (
                       <View key={g.id} style={[styles.categoryCard, { backgroundColor: theme.mode === 'hybrid' || theme.mode === 'light' ? '#FFFFFF' : '#131D31' }]}>
@@ -2404,6 +2576,40 @@ export default function BudgetScreen() {
                         <View style={[styles.catProgressBg, { backgroundColor: theme.mode === 'hybrid' || theme.mode === 'light' ? '#E2E8F0' : '#1E293B' }]}>
                           <View style={[styles.catProgressBar, { width: `${progress}%`, backgroundColor: '#10B981' }]} />
                         </View>
+
+                        {/* Savings Goal Pace Indicator */}
+                        <XStack
+                          alignItems="center"
+                          gap={6}
+                          paddingHorizontal={10}
+                          paddingVertical={6}
+                          borderRadius={10}
+                          backgroundColor={
+                            pace.isComplete
+                              ? 'rgba(16, 185, 129, 0.12)'
+                              : pace.isOverdue
+                              ? 'rgba(245, 158, 11, 0.12)'
+                              : isDark
+                              ? 'rgba(255, 255, 255, 0.04)'
+                              : '#F8FAFC'
+                          }
+                        >
+                          <PhosphorIcon
+                            name={pace.isComplete ? 'CheckCircle' : pace.isOverdue ? 'Warning' : 'Clock'}
+                            size={13}
+                            color={pace.isComplete ? '#10B981' : pace.isOverdue ? '#F59E0B' : '#10B981'}
+                            weight="bold"
+                          />
+                          <Text
+                            color={pace.isComplete ? '#10B981' : pace.isOverdue ? '#F59E0B' : theme.textSecondary}
+                            fontSize={11}
+                            fontFamily={Fonts.medium}
+                            flex={1}
+                            numberOfLines={2}
+                          >
+                            {pace.summaryText}
+                          </Text>
+                        </XStack>
 
                         <XStack gap={8} marginTop={4}>
                           {g.currentSavings < g.targetAmount && (
@@ -2485,6 +2691,7 @@ export default function BudgetScreen() {
                       onPress={() => {
                         safeHaptic('light');
                         setTransactionType(txKind);
+                        setExpenseCategory(txKind === 'income' ? 'Allowance' : 'Food');
                       }}
                       activeOpacity={0.8}
                       style={{
@@ -2523,10 +2730,26 @@ export default function BudgetScreen() {
                   </Text>
                 </XStack>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
-                  {Object.keys(CATEGORY_ICONS).filter(c => c !== 'Custom').map((cat) => {
+                  {(transactionType === 'income'
+                    ? ['Allowance', 'Part-Time', 'Scholarship', 'Gift', 'Miscellaneous']
+                    : allExpenseCategories
+                  ).map((cat) => {
                     const isSel = expenseCategory === cat;
-                    const iconName = CATEGORY_ICONS[cat] || 'Question';
-                    const catColor = CATEGORY_COLORS[cat] || '#10B981';
+                    const incomeIconMap: Record<string, PhosphorIconName> = {
+                      Allowance: 'Wallet',
+                      'Part-Time': 'Briefcase',
+                      Scholarship: 'GraduationCap',
+                      Gift: 'Sparkle',
+                      Miscellaneous: 'Tag',
+                    };
+                    const iconName: PhosphorIconName =
+                      transactionType === 'income'
+                        ? incomeIconMap[cat] || 'Coins'
+                        : CATEGORY_ICONS[cat] || 'Tag';
+                    const catColor =
+                      transactionType === 'income'
+                        ? '#10B981'
+                        : CATEGORY_COLORS[cat] || '#10B981';
                     const displayName = CATEGORY_DISPLAY_NAMES[cat] || cat;
                     return (
                       <TouchableOpacity
@@ -2574,13 +2797,45 @@ export default function BudgetScreen() {
                       </TouchableOpacity>
                     );
                   })}
+                  {transactionType === 'expense' && (
+                    <TouchableOpacity
+                      onPress={() => {
+                        safeHaptic('light');
+                        setShowCustomCategoryModal(true);
+                      }}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        paddingVertical: 7,
+                        paddingHorizontal: 12,
+                        borderRadius: 20,
+                        gap: 5,
+                        backgroundColor: isDark ? 'rgba(16, 185, 129, 0.12)' : '#ECFDF5',
+                        borderWidth: 1,
+                        borderStyle: 'dashed',
+                        borderColor: '#10B981',
+                      }}
+                      activeOpacity={0.75}
+                    >
+                      <PhosphorIcon name="Plus" size={14} color="#10B981" weight="bold" />
+                      <Text
+                        style={{
+                          color: '#10B981',
+                          fontFamily: Fonts.bold,
+                          fontSize: 12,
+                        }}
+                      >
+                        Custom
+                      </Text>
+                    </TouchableOpacity>
+                  )}
                 </ScrollView>
               </YStack>
 
               <FormInput
                 variant="default"
-                label="Item Name / Merchant"
-                placeholder="e.g. Jollibee, Jeepney"
+                label={transactionType === 'income' ? 'Income Source / Label' : 'Item Name / Merchant'}
+                placeholder={transactionType === 'income' ? 'e.g. Weekly Allowance, Gift' : 'e.g. Jollibee, Jeepney'}
                 value={expenseName}
                 onChangeText={handleExpenseNameChange}
               />
@@ -2595,7 +2850,7 @@ export default function BudgetScreen() {
               <FormInput
                 variant="default"
                 label="Notes (Optional)"
-                placeholder="e.g. Lunch with friends"
+                placeholder={transactionType === 'income' ? 'e.g. Allowance from parents' : 'e.g. Lunch with friends'}
                 value={expenseNotes}
                 onChangeText={setExpenseNotes}
               />
@@ -2606,7 +2861,7 @@ export default function BudgetScreen() {
                 </TouchableOpacity>
                 <TouchableOpacity onPress={handleLogExpense} style={styles.modalSubmitBtn}>
                   <Text color="#FFFFFF" fontSize={13} fontFamily={Fonts.bold}>
-                    Log Purchase
+                    {transactionType === 'income' ? 'Log Income' : 'Log Purchase'}
                   </Text>
                 </TouchableOpacity>
               </XStack>
@@ -2645,9 +2900,9 @@ export default function BudgetScreen() {
                   </Text>
                 </XStack>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
-                  {Object.keys(CATEGORY_ICONS).filter(c => c !== 'Custom').map((cat) => {
+                  {allExpenseCategories.map((cat) => {
                     const isSel = editExpenseCategory === cat;
-                    const iconName = CATEGORY_ICONS[cat] || 'Question';
+                    const iconName = CATEGORY_ICONS[cat] || 'Tag';
                     const catColor = CATEGORY_COLORS[cat] || '#10B981';
                     const displayName = CATEGORY_DISPLAY_NAMES[cat] || cat;
                     return (
@@ -2696,6 +2951,38 @@ export default function BudgetScreen() {
                       </TouchableOpacity>
                     );
                   })}
+                  {transactionType === 'expense' && (
+                    <TouchableOpacity
+                      onPress={() => {
+                        safeHaptic('light');
+                        setShowCustomCategoryModal(true);
+                      }}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        paddingVertical: 7,
+                        paddingHorizontal: 12,
+                        borderRadius: 20,
+                        gap: 5,
+                        backgroundColor: isDark ? 'rgba(16, 185, 129, 0.12)' : '#ECFDF5',
+                        borderWidth: 1,
+                        borderStyle: 'dashed',
+                        borderColor: '#10B981',
+                      }}
+                      activeOpacity={0.75}
+                    >
+                      <PhosphorIcon name="Plus" size={14} color="#10B981" weight="bold" />
+                      <Text
+                        style={{
+                          color: '#10B981',
+                          fontFamily: Fonts.bold,
+                          fontSize: 12,
+                        }}
+                      >
+                        Custom
+                      </Text>
+                    </TouchableOpacity>
+                  )}
                 </ScrollView>
               </YStack>
 
@@ -2914,6 +3201,135 @@ export default function BudgetScreen() {
           })()}
         </View>
       </Modal>
+
+      {/* ==================== MODAL: ADD CUSTOM EXPENSE CATEGORY ==================== */}
+      <Modal
+        visible={showCustomCategoryModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowCustomCategoryModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View
+            style={[
+              styles.modalCard,
+              {
+                backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
+                borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : '#E2E8F0',
+              },
+            ]}
+          >
+            <XStack
+              justifyContent="space-between"
+              alignItems="center"
+              borderBottomWidth={1}
+              borderBottomColor={isDark ? '#334155' : '#E2E8F0'}
+              paddingBottom={12}
+            >
+              <XStack alignItems="center" gap={10} flex={1}>
+                <View
+                  style={[
+                    styles.modalHeaderIconBadge,
+                    { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.15)' : '#E6F9F3' },
+                  ]}
+                >
+                  <PhosphorIcon name="Tag" size={18} color="#10B981" weight="bold" />
+                </View>
+                <Text color={isDark ? '#FFFFFF' : '#0F172A'} fontSize={16} fontFamily={Fonts.bold}>
+                  New Expense Category
+                </Text>
+              </XStack>
+              <TouchableOpacity
+                onPress={() => setShowCustomCategoryModal(false)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <PhosphorIcon name="XCircle" size={22} color={isDark ? '#94A3B8' : '#64748B'} weight="fill" />
+              </TouchableOpacity>
+            </XStack>
+
+            <YStack gap={12} paddingTop={14}>
+              <Text color={isDark ? '#94A3B8' : '#64748B'} fontSize={12} fontFamily={Fonts.medium}>
+                Create a personal category (e.g. Mobile Load, Coffee, Printing, Pets) to track your spending your way.
+              </Text>
+              <FormInput
+                variant="default"
+                label="Category Name"
+                placeholder="e.g. Mobile Load"
+                value={customCategoryInput}
+                onChangeText={setCustomCategoryInput}
+                maxLength={24}
+              />
+              <XStack gap={10} marginTop={4}>
+                <TouchableOpacity
+                  onPress={() => {
+                    setCustomCategoryInput('');
+                    setShowCustomCategoryModal(false);
+                  }}
+                  style={[styles.modalCancelBtn, { backgroundColor: isDark ? '#0F172A' : '#F5F5F5' }]}
+                >
+                  <Text color={isDark ? '#94A3B8' : '#64748B'} fontSize={13} fontFamily={Fonts.bold}>
+                    Cancel
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={handleCreateCustomCategory} style={styles.modalSubmitBtn}>
+                  <Text color="#FFFFFF" fontSize={13} fontFamily={Fonts.bold}>
+                    Add Category
+                  </Text>
+                </TouchableOpacity>
+              </XStack>
+            </YStack>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ==================== FLOATING 5-SECOND UNDO DELETE BANNER ==================== */}
+      {pendingUndoExpense && (
+        <View
+          style={{
+            position: 'absolute',
+            left: 16,
+            right: 16,
+            bottom: Math.max(insets.bottom + 84, 96),
+            backgroundColor: isDark ? '#0F172A' : '#1E293B',
+            borderRadius: 14,
+            paddingHorizontal: 14,
+            paddingVertical: 12,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            borderWidth: 1,
+            borderColor: 'rgba(16, 185, 129, 0.35)',
+            shadowColor: '#000',
+            shadowOffset: { width: 0, height: 6 },
+            shadowOpacity: 0.25,
+            shadowRadius: 12,
+            elevation: 8,
+            zIndex: 50,
+          }}
+        >
+          <XStack alignItems="center" gap={8} flex={1}>
+            <PhosphorIcon name="Trash" size={16} color="#F87171" weight="fill" />
+            <Text color="#FFFFFF" fontSize={12.5} fontFamily={Fonts.medium} numberOfLines={1} flex={1}>
+              Deleted "{pendingUndoExpense.name}"
+            </Text>
+          </XStack>
+          <TouchableOpacity
+            onPress={handleUndoDelete}
+            activeOpacity={0.8}
+            style={{
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+              borderRadius: 8,
+              backgroundColor: '#10B981',
+            }}
+          >
+            <Text color="#FFFFFF" fontSize={12} fontFamily={Fonts.bold}>
+              Undo
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* ==================== MODAL: SET BUDGET / ALLOWANCE ==================== */}
       <SetBudgetModal

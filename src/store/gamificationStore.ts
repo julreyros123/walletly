@@ -407,6 +407,17 @@ export interface SavingsRecord {
   createdAtISO: string;
 }
 
+export interface InvestmentOrder {
+  id: string;
+  ticker: string;
+  side: 'buy' | 'sell';
+  shares: number;
+  price: number;
+  totalAmount: number;
+  realizedPnl?: number;
+  executedAt: string;
+}
+
 export interface RecurringSchedule {
   id: string;
   name: string;
@@ -657,6 +668,8 @@ interface GamificationState {
   virtualBalance: number;
   portfolioAllocations: Record<string, number>;
   portfolioAverageBuyPrices?: Record<string, number>;
+  investmentOrders: InvestmentOrder[];
+  customCategories: string[];
   riskProfile: 'Conservative' | 'Moderate' | 'Aggressive' | null;
   spareChangeAccumulated: number;
 
@@ -688,6 +701,7 @@ interface GamificationState {
   addExpense: (name: string, category: string, amount: number, date?: string, notes?: string, time?: string) => void;
   editExpense: (id: string, updated: Partial<Omit<Expense, 'id'>>) => void;
   deleteExpense: (id: string) => void;
+  restoreExpense: (expense: Expense) => void;
   addIncome: (name: string, category: string, amount: number, date?: string, notes?: string, time?: string) => void;
   addRecurringSchedule: (
     schedule: Omit<RecurringSchedule, 'id' | 'isActive' | 'createdAt'>
@@ -700,6 +714,8 @@ interface GamificationState {
   toggleRecurringSchedule: (id: string) => void;
   deleteRecurringSchedule: (id: string) => void;
   processDueRecurringTransactions: (referenceDateISO?: string) => number;
+  addCustomCategory: (name: string) => boolean;
+  removeCustomCategory: (name: string) => void;
   resetBudget: () => void;
   resetAllData: (defaultVirtualBalance?: number) => void;
 
@@ -988,6 +1004,8 @@ async function executePersistState(
       virtualBalance: state.virtualBalance,
       portfolioAllocations: state.portfolioAllocations,
       portfolioAverageBuyPrices: state.portfolioAverageBuyPrices || {},
+      investmentOrders: (state.investmentOrders || []).slice(0, 100),
+      customCategories: state.customCategories || [],
       riskProfile: state.riskProfile,
       spareChangeAccumulated: state.spareChangeAccumulated,
       completedLessonIds: state.completedLessonIds,
@@ -1085,6 +1103,8 @@ export type GamificationDataState = {
   virtualBalance: number;
   portfolioAllocations: Record<string, number>;
   portfolioAverageBuyPrices?: Record<string, number>;
+  investmentOrders: InvestmentOrder[];
+  customCategories: string[];
   riskProfile: 'Conservative' | 'Moderate' | 'Aggressive' | null;
   spareChangeAccumulated: number;
   completedLessonIds: string[];
@@ -1122,6 +1142,8 @@ export const DEFAULT_GAMIFICATION_DATA: GamificationDataState = {
   virtualBalance: 0,
   portfolioAllocations: {},
   portfolioAverageBuyPrices: {},
+  investmentOrders: [],
+  customCategories: [],
   riskProfile: null,
   spareChangeAccumulated: 0,
   completedLessonIds: [],
@@ -1361,6 +1383,13 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         nextAverageBuyPrices[ticker] = convertFn(avgPrice);
       });
 
+      const nextOrders = (state.investmentOrders || []).map((o) => ({
+        ...o,
+        price: convertFn(o.price),
+        totalAmount: convertFn(o.totalAmount),
+        realizedPnl: o.realizedPnl !== undefined ? convertFn(o.realizedPnl) : undefined,
+      }));
+
       const nextUnspent = convertFn(state.unspentSavingsVault);
       const nextBalance = convertFn(state.virtualBalance);
       const nextSpare = convertFn(state.spareChangeAccumulated);
@@ -1375,6 +1404,7 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         unspentSavingsVault: nextUnspent,
         virtualBalance: nextBalance,
         portfolioAverageBuyPrices: nextAverageBuyPrices,
+        investmentOrders: nextOrders,
         spareChangeAccumulated: nextSpare,
         currency: toCurrency,
       };
@@ -1428,7 +1458,7 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         try {
           const { data: { session } } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
           if (session?.user?.id && session.user.id !== 'guest') {
-            const currentMonth = new Date().toISOString().slice(0, 7); // 'YYYY-MM'
+            const currentMonth = getLocalDateString().slice(0, 7); // 'YYYY-MM' (local timezone)
             const rowsToUpsert = [
               {
                 user_id: session.user.id,
@@ -1483,7 +1513,7 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
           try {
             const { data: { session } } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
             if (session?.user?.id && session.user.id !== 'guest') {
-              const currentMonth = new Date().toISOString().slice(0, 7);
+              const currentMonth = getLocalDateString().slice(0, 7);
               await syncQueue.enqueue({
                 table: 'budgets',
                 action: 'upsert',
@@ -1596,9 +1626,9 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         nextSavingScore = Math.min(100, state.savingScore + 5);
       }
 
-      const cents = amount % 100;
-      const roundUp = isSavingsEntry || cents === 0 ? 0 : 100 - cents;
-      const nextSpareChange = state.spareChangeAccumulated + roundUp;
+      const fractionalPart = Number((amount - Math.floor(amount)).toFixed(2));
+      const roundUp = isSavingsEntry || fractionalPart <= 0 ? 0 : Number((1 - fractionalPart).toFixed(2));
+      const nextSpareChange = Number((state.spareChangeAccumulated + roundUp).toFixed(2));
       const xpUpdate = applyXpGain(state, 10);
 
       const next = {
@@ -1873,6 +1903,92 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
     });
   },
 
+  restoreExpense: (expense) => {
+    if (!expense || !expense.id || !Number.isFinite(expense.amount) || expense.amount <= 0) {
+      return;
+    }
+
+    set((state) => {
+      if (state.loggedExpenses.some((e) => e.id === expense.id)) {
+        return {};
+      }
+
+      const updatedExpenses = [expense, ...state.loggedExpenses];
+      const nextCycleMetrics = getCycleMetrics(
+        { ...state, loggedExpenses: updatedExpenses },
+        state.currency || 'PHP'
+      );
+      const nextBudgetingScore = computeBudgetingScore(state.totalBudget, nextCycleMetrics.spent);
+
+      let nextSavingsRecords = state.savingsRecords || [];
+      let nextUnspentSavingsVault = state.unspentSavingsVault || 0;
+      let nextSavingsGoals = state.savingsGoals || [];
+
+      if (expense.type !== 'income' && isSavingsExpenseCategory(expense.category)) {
+        if (expense.name?.startsWith('Savings: ')) {
+          const goalName = expense.name.slice('Savings: '.length).trim();
+          nextSavingsGoals = nextSavingsGoals.map((g) =>
+            g.name === goalName
+              ? { ...g, currentSavings: g.currentSavings + expense.amount }
+              : g
+          );
+        } else {
+          const restoredRecord: SavingsRecord = {
+            id: expense.id,
+            amount: expense.amount,
+            date: formatShortDate(parseExpenseDate(expense.date)),
+            time: expense.time || format12HourTime(),
+            note: buildSavingsRecordNote(expense.name, expense.notes),
+            cycle: (state.budgetType as 'daily' | 'weekly' | 'monthly') || 'monthly',
+            source: 'logged_expense',
+            transactionId: expense.id,
+            createdAtISO: new Date().toISOString(),
+          };
+          nextSavingsRecords = [restoredRecord, ...nextSavingsRecords];
+          nextUnspentSavingsVault = nextUnspentSavingsVault + expense.amount;
+        }
+      }
+
+      const next = {
+        loggedExpenses: updatedExpenses,
+        budgetingScore: nextBudgetingScore,
+        savingsRecords: nextSavingsRecords,
+        unspentSavingsVault: nextUnspentSavingsVault,
+        savingsGoals: nextSavingsGoals,
+      };
+      persistState({ ...state, ...next });
+
+      (async () => {
+        try {
+          const { data: { session } } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+          if (session?.user?.id && session.user.id !== 'guest') {
+            await syncQueue.enqueue({
+              table: 'transactions',
+              action: 'upsert',
+              payload: {
+                transaction_id: expense.id,
+                user_id: session.user.id,
+                owner_id: session.user.id,
+                type: expense.type === 'income' ? 'income' : 'expense',
+                category: expense.category,
+                category_id: expense.category || 'Other',
+                amount: expense.amount,
+                description: expense.notes ? `${expense.name} - ${expense.notes}` : expense.name,
+                transaction_date: toISODate(expense.date),
+                date: toISODate(expense.date),
+              },
+              options: { onConflict: 'transaction_id' },
+            });
+          }
+        } catch (err) {
+          console.warn('[GamificationStore] restore expense sync enqueue error:', err);
+        }
+      })();
+
+      return next;
+    });
+  },
+
   addIncome: (name, category, amount, date, notes, time) => {
     if (!amount || !Number.isFinite(amount) || amount <= 0) {
       console.warn('[GamificationStore] addIncome ignored invalid or non-positive amount:', amount);
@@ -1926,6 +2042,65 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         }
       })();
 
+      return next;
+    });
+  },
+
+  addCustomCategory: (rawName) => {
+    const cleaned = rawName.trim().replace(/\s+/g, ' ');
+    if (cleaned.length < 2 || cleaned.length > 24) return false;
+    const builtInLower = new Set([
+      'food',
+      'transportation',
+      'miscellaneous',
+      'entertainment',
+      'savings',
+      'emergency',
+      'custom',
+    ]);
+    const lower = cleaned.toLowerCase();
+    if (builtInLower.has(lower)) return false;
+
+    let added = false;
+    set((state) => {
+      const existingCustom = state.customCategories || [];
+      if (existingCustom.some((c) => c.toLowerCase() === lower)) {
+        return state;
+      }
+      added = true;
+      const nextCustom = [...existingCustom, cleaned];
+      const nextSelected = state.selectedCategories.some((c) => c.toLowerCase() === lower)
+        ? state.selectedCategories
+        : [...state.selectedCategories, cleaned];
+      const next = {
+        customCategories: nextCustom,
+        selectedCategories: nextSelected,
+      };
+      persistState({ ...state, ...next });
+      return next;
+    });
+    return added;
+  },
+
+  removeCustomCategory: (name) => {
+    const lower = name.trim().toLowerCase();
+    set((state) => {
+      const nextCustom = (state.customCategories || []).filter(
+        (c) => c.toLowerCase() !== lower
+      );
+      const nextSelected = (state.selectedCategories || []).filter(
+        (c) => c.toLowerCase() !== lower
+      );
+      const nextLimits = { ...(state.categoryLimits || {}) };
+      Object.keys(nextLimits).forEach((k) => {
+        if (k.toLowerCase() === lower) delete nextLimits[k];
+      });
+      const next = {
+        customCategories: nextCustom,
+        selectedCategories: nextSelected,
+        categoryLimits: nextLimits,
+      };
+      persistState({ ...state, ...next });
       return next;
     });
   },
@@ -2975,10 +3150,20 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
 
         const xpUpdate = applyXpGain(state, 15);
         const remainingCash = state.virtualBalance - totalCost;
+        const buyOrder: InvestmentOrder = {
+          id: generateUUID(),
+          ticker,
+          side: 'buy',
+          shares: qty,
+          price: effectivePrice,
+          totalAmount: totalCost,
+          executedAt: new Date().toISOString(),
+        };
         const next = {
           virtualBalance: remainingCash <= 1e-6 ? 0 : remainingCash,
           portfolioAllocations: newAllocations,
           portfolioAverageBuyPrices: newAverageBuyPrices,
+          investmentOrders: [buyOrder, ...(state.investmentOrders || [])].slice(0, 100),
           investingScore: nextInvestingScore,
           achievements: updatedAchievements,
           ...xpUpdate,
@@ -2994,6 +3179,10 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         const executedQty = Math.min(qty, currentOwned);
         const remainingOwned = currentOwned - executedQty;
         const sellProceeds = executedQty * effectivePrice;
+        const avgBuy = currentAvgPrices[ticker] && currentAvgPrices[ticker] > 0
+          ? currentAvgPrices[ticker]
+          : effectivePrice;
+        const realizedPnl = Number(((effectivePrice - avgBuy) * executedQty).toFixed(2));
         const newAllocations = { ...state.portfolioAllocations };
         const newAverageBuyPrices = { ...currentAvgPrices };
 
@@ -3005,11 +3194,22 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
           // Preserve cost basis on partial sells
         }
 
+        const sellOrder: InvestmentOrder = {
+          id: generateUUID(),
+          ticker,
+          side: 'sell',
+          shares: executedQty,
+          price: effectivePrice,
+          totalAmount: sellProceeds,
+          realizedPnl,
+          executedAt: new Date().toISOString(),
+        };
         const xpUpdate = applyXpGain(state, 10);
         const next = {
           virtualBalance: state.virtualBalance + sellProceeds,
           portfolioAllocations: newAllocations,
           portfolioAverageBuyPrices: newAverageBuyPrices,
+          investmentOrders: [sellOrder, ...(state.investmentOrders || [])].slice(0, 100),
           ...xpUpdate,
         };
         persistState({ ...state, ...next });
@@ -3744,7 +3944,7 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
             const currentTotal = get().totalBudget || 0;
             const currentLimits = get().categoryLimits || {};
             if (currentTotal > 0 || Object.keys(currentLimits).length > 0) {
-              const currentMonth = new Date().toISOString().slice(0, 7);
+              const currentMonth = getLocalDateString().slice(0, 7);
               const bRows = [
                 {
                   user_id: userId,
@@ -4015,6 +4215,10 @@ function buildStateFromSnapshot(
       parsed.portfolioAverageBuyPrices && typeof parsed.portfolioAverageBuyPrices === 'object'
         ? parsed.portfolioAverageBuyPrices
         : {},
+    investmentOrders: Array.isArray(parsed.investmentOrders) ? parsed.investmentOrders : [],
+    customCategories: Array.isArray(parsed.customCategories)
+      ? parsed.customCategories.filter((c: unknown): c is string => typeof c === 'string' && c.trim().length > 0)
+      : [],
     riskProfile: parsed.riskProfile ?? null,
     spareChangeAccumulated: parsed.spareChangeAccumulated ?? 0,
     completedLessonIds: parsed.completedLessonIds ?? [],

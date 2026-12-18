@@ -11,6 +11,7 @@ import { CelebrationFX } from '@/features/arcade/components/CelebrationFX';
 import { useGamificationStore } from '@/store/gamificationStore';
 import { soundFX } from '@/utils/soundEffects';
 import { safeHaptic } from '@/utils/haptics';
+import { useCurrency } from '@/utils/currency';
 import Svg, { Circle, G, Path, Line, Defs, LinearGradient, Stop } from 'react-native-svg';
 
 const Text = (props: any) => <TamaguiText {...props} />;
@@ -78,6 +79,7 @@ const SCENARIOS: MarketScenario[] = [
 export default function PortfolioBalancerScreen() {
   const router = useRouter();
   const store = useGamificationStore();
+  const { symbol: currencySymbol } = useCurrency();
 
   const [currentRound, setCurrentRound] = useState(0);
   const [gameState, setGameState] = useState<'allocating' | 'simulating' | 'outcome' | 'summary'>('allocating');
@@ -251,7 +253,7 @@ export default function PortfolioBalancerScreen() {
               </View>
 
               <Text color="#94A3B8" fontSize={11} fontFamily={Fonts.bold}>
-                PORTFOLIO: ₱{VIRTUAL_PORTFOLIO.toLocaleString()}
+                PORTFOLIO: {currencySymbol}{VIRTUAL_PORTFOLIO.toLocaleString()}
               </Text>
             </XStack>
 
@@ -485,7 +487,7 @@ export default function PortfolioBalancerScreen() {
                   {roundReturnPct >= 0 ? `+${roundReturnPct}%` : `${roundReturnPct}%`}
                 </Text>
                 <Text color={roundProfit >= 0 ? '#10B981' : '#EF4444'} fontSize={16} fontFamily={Fonts.bold}>
-                  {roundProfit >= 0 ? `+₱${roundProfit} Virtual Gain` : `-₱${Math.abs(roundProfit)} Net Loss`}
+                  {roundProfit >= 0 ? `+${currencySymbol}${roundProfit} Virtual Gain` : `-${currencySymbol}${Math.abs(roundProfit)} Net Loss`}
                 </Text>
               </View>
 
@@ -526,7 +528,7 @@ export default function PortfolioBalancerScreen() {
                 fontSize={20}
                 fontFamily={Fonts.bold}
               >
-                {totalSimulatedProfit >= 0 ? `+₱${totalSimulatedProfit} Total Profits` : `-₱${Math.abs(totalSimulatedProfit)} Loss`}
+                {totalSimulatedProfit >= 0 ? `+${currencySymbol}${totalSimulatedProfit} Total Profits` : `-${currencySymbol}${Math.abs(totalSimulatedProfit)} Loss`}
               </Text>
 
               <TouchableOpacity

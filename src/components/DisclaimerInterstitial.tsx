@@ -165,7 +165,7 @@ export function DisclaimerInterstitial({ theme }: DisclaimerInterstitialProps) {
                 { color: theme.textSecondary, fontFamily: Fonts.medium },
               ]}
             >
-              Walletly is a risk-free educational environment. Please review these essential terms before entering.
+              CBudget is a risk-free educational environment. Please review these essential terms before entering.
             </Text>
           </YStack>
 
