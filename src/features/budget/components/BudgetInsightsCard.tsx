@@ -100,7 +100,7 @@ export function BudgetInsightsCard({
     insights.pctDiff === null
       ? '#64748B'
       : isSpendingLower
-      ? '#10B981'
+      ? theme.primary
       : insights.pctDiff >= 25
       ? '#EF4444'
       : '#F59E0B';

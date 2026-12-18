@@ -1933,11 +1933,15 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
       let nextSavingsRecords = state.savingsRecords || [];
       let nextUnspentSavingsVault = state.unspentSavingsVault || 0;
       let nextSavingsGoals = state.savingsGoals || [];
+      let deletedLinkedRecordId: string | null = null;
+      let updatedGoalForSync: SavingsGoal | null = null;
+
       if (deletedExpense && deletedExpense.type !== 'income' && isSavingsExpenseCategory(deletedExpense.category)) {
         const linkedRecord = nextSavingsRecords.find(
           (r) => r.id === id || r.transactionId === id
         );
         if (linkedRecord) {
+          deletedLinkedRecordId = linkedRecord.id;
           nextSavingsRecords = nextSavingsRecords.filter(
             (r) => r.id !== linkedRecord.id
           );
@@ -1950,6 +1954,7 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
               ? { ...g, currentSavings: Math.max(0, g.currentSavings - deletedExpense.amount) }
               : g
           );
+          updatedGoalForSync = nextSavingsGoals.find((g) => g.name === goalName) ?? null;
         }
       }
 
@@ -1972,11 +1977,25 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
               match: { transaction_id: id, user_id: session.user.id },
             });
             if (deletedExpense && deletedExpense.type !== 'income' && isSavingsExpenseCategory(deletedExpense.category)) {
-              await syncQueue.enqueue({
-                table: 'savings_vault_history',
-                action: 'delete',
-                match: { id, user_id: session.user.id },
-              });
+              if (deletedLinkedRecordId) {
+                await syncQueue.enqueue({
+                  table: 'savings_vault_history',
+                  action: 'delete',
+                  match: { id: deletedLinkedRecordId, user_id: session.user.id },
+                });
+              }
+              if (updatedGoalForSync) {
+                await syncQueue.enqueue({
+                  table: 'saving_challenges',
+                  action: 'update',
+                  payload: {
+                    current_amount: updatedGoalForSync.currentSavings,
+                    is_completed: updatedGoalForSync.currentSavings >= updatedGoalForSync.targetAmount,
+                    updated_at: new Date().toISOString(),
+                  },
+                  match: { challenge_id: updatedGoalForSync.id, user_id: session.user.id },
+                });
+              }
             }
           }
         } catch (err) {
@@ -4213,8 +4232,11 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
                 id: r.id,
                 user_id: userId,
                 amount: r.amount,
-                cycle: r.cycle || 'daily',
+                cycle: r.cycle || 'monthly',
                 note: r.note || 'Unspent allowance rollover',
+                source: r.source || 'rollover',
+                transaction_id:
+                  r.transactionId && uuidRegex.test(r.transactionId) ? r.transactionId : null,
                 rolled_over_at: r.createdAtISO || new Date().toISOString(),
               }));
               await supabase.from('savings_vault_history').upsert(vaultRows, { onConflict: 'id' });

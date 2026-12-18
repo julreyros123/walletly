@@ -821,7 +821,7 @@ export default function BudgetScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.background }}>
-      <BackgroundSystem />
+      <BackgroundSystem mode="tabs" />
       <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
         {/* ==================== EXECUTIVE TOP SCREEN HEADER ==================== */}
         <View style={styles.topHeaderBar}>
@@ -1183,12 +1183,12 @@ export default function BudgetScreen() {
                                       backgroundColor:
                                         isOverBudget
                                           ? 'rgba(239, 68, 68, 0.12)'
-                                          : 'rgba(16, 185, 129, 0.12)',
+                                          : theme.primaryTint,
                                     },
                                   ]}
                                 >
                                   <Text
-                                    color={isOverBudget ? '#EF4444' : '#10B981'}
+                                    color={isOverBudget ? '#EF4444' : theme.primary}
                                     fontSize={10.5}
                                     fontFamily={Fonts.bold}
                                     numberOfLines={1}
@@ -1518,7 +1518,7 @@ export default function BudgetScreen() {
                               backgroundColor={
                                 weeklyAnalytics.days[selectedDayBarIndex].amount > weeklyAnalytics.dailyLimit
                                   ? '#EF4444'
-                                  : '#10B981'
+                                  : theme.primary
                               }
                             />
                             <Text color={theme.text} fontSize={12} fontFamily={Fonts.bold}>
@@ -1529,7 +1529,7 @@ export default function BudgetScreen() {
                             color={
                               weeklyAnalytics.days[selectedDayBarIndex].amount > weeklyAnalytics.dailyLimit
                                 ? '#EF4444'
-                                : '#10B981'
+                                : theme.primary
                             }
                             fontSize={12}
                             fontFamily={Fonts.bold}
@@ -1569,7 +1569,7 @@ export default function BudgetScreen() {
                       width={6}
                       height={6}
                       borderRadius={3}
-                      backgroundColor={effectiveSpent > effectiveBudget ? '#EF4444' : '#10B981'}
+                      backgroundColor={effectiveSpent > effectiveBudget ? '#EF4444' : theme.primary}
                       flexShrink={0}
                     />
                     <Text
@@ -1579,12 +1579,12 @@ export default function BudgetScreen() {
                       numberOfLines={1}
                       ellipsizeMode="tail"
                     >
-                      Remaining: <Text color={effectiveSpent > effectiveBudget ? '#EF4444' : '#10B981'} fontFamily={Fonts.bold}>{currencySymbol}{effectiveRemaining.toLocaleString()}</Text>
+                      Remaining: <Text color={effectiveSpent > effectiveBudget ? '#EF4444' : theme.primary} fontFamily={Fonts.bold}>{currencySymbol}{effectiveRemaining.toLocaleString()}</Text>
                     </Text>
                   </XStack>
 
                   <Text
-                    color={effectiveSpent > effectiveBudget ? '#EF4444' : '#10B981'}
+                    color={effectiveSpent > effectiveBudget ? '#EF4444' : theme.primary}
                     fontSize={11.5}
                     fontFamily={Fonts.bold}
                     numberOfLines={1}
@@ -1936,7 +1936,7 @@ export default function BudgetScreen() {
                         label: 'Within Budget',
                         sublabel: 'Safe spending below warning threshold (<80%)',
                         icon: 'CheckCircle' as const,
-                        color: '#10B981',
+                        color: theme.primary,
                       },
                     ].map((option, idx, arr) => {
                       const isSelected = categoryFilter === option.id;
@@ -1952,7 +1952,7 @@ export default function BudgetScreen() {
                           style={[
                             styles.dropdownOption,
                             isSelected && {
-                              backgroundColor: 'rgba(16, 185, 129, 0.08)',
+                              backgroundColor: theme.primaryTint,
                             },
                             idx < arr.length - 1 && {
                               borderBottomWidth: 1,
@@ -1967,7 +1967,7 @@ export default function BudgetScreen() {
                                   styles.dropdownIconCircle,
                                   {
                                     backgroundColor: isSelected
-                                      ? 'rgba(16, 185, 129, 0.15)'
+                                      ? theme.primaryTint
                                       : (theme.mode === 'hybrid' || theme.mode === 'light' ? '#F8FAFC' : 'rgba(255, 255, 255, 0.05)'),
                                   },
                                 ]}
@@ -1975,13 +1975,13 @@ export default function BudgetScreen() {
                                 <PhosphorIcon
                                   name={option.icon}
                                   size={16}
-                                  color={isSelected ? '#10B981' : option.color}
+                                  color={isSelected ? theme.primary : option.color}
                                   weight={isSelected ? 'bold' : 'regular'}
                                 />
                               </View>
                               <YStack flex={1}>
                                 <Text
-                                  color={isSelected ? '#10B981' : theme.text}
+                                  color={isSelected ? theme.primary : theme.text}
                                   fontSize={13}
                                   fontFamily={Fonts.bold}
                                 >
@@ -1997,7 +1997,7 @@ export default function BudgetScreen() {
                               </YStack>
                             </XStack>
                             {isSelected && (
-                              <PhosphorIcon name="Check" size={16} color="#10B981" weight="bold" />
+                              <PhosphorIcon name="Check" size={16} color={theme.primary} weight="bold" />
                             )}
                           </XStack>
                         </TouchableOpacity>
@@ -2048,7 +2048,7 @@ export default function BudgetScreen() {
                           setCategoryFilter('all');
                         }}
                         activeOpacity={0.8}
-                        style={styles.emptyResetBtn}
+                        style={[styles.emptyResetBtn, { backgroundColor: theme.primary }]}
                       >
                         <Text color="#FFFFFF" fontSize={12} fontFamily={Fonts.bold}>
                           Reset Filter & Search
@@ -2071,8 +2071,8 @@ export default function BudgetScreen() {
                     const ratio = allowanceCap > 0 ? spent / allowanceCap : 0;
                     const isOver = allowanceCap > 0 && spent > allowanceCap;
                     const isWarn = !isOver && allowanceCap > 0 && ratio >= 0.8;
-                    const catColor = CATEGORY_COLORS[cat] || '#10B981';
-                    const statusColor = isOver ? '#EF4444' : isWarn ? '#F59E0B' : '#10B981';
+                    const catColor = CATEGORY_COLORS[cat] || theme.primary;
+                    const statusColor = isOver ? '#EF4444' : isWarn ? '#F59E0B' : theme.primary;
                     const isCustomCat = (store.customCategories || []).includes(cat);
 
                     return (
@@ -2177,13 +2177,13 @@ export default function BudgetScreen() {
                 </>
                 )}
 
-                {/* Primary Main Emerald Log Purchase Button */}
+                {/* Primary Log Purchase Button */}
                 <TouchableOpacity
                   onPress={() => {
                     safeHaptic('medium');
                     setShowExpenseForm(true);
                   }}
-                  style={styles.mainLogPurchaseBtn}
+                  style={[styles.mainLogPurchaseBtn, { backgroundColor: theme.primary, shadowColor: theme.primary }]}
                   activeOpacity={0.85}
                 >
                   <XStack alignItems="center" justifyContent="center" gap={8}>
@@ -2420,7 +2420,7 @@ export default function BudgetScreen() {
                               <XStack alignItems="center" gap={10}>
                                 <YStack alignItems="flex-end" gap={1}>
                                   <Text
-                                    color={exp.type === 'income' ? '#10B981' : '#EF4444'}
+                                    color={exp.type === 'income' ? theme.primary : '#EF4444'}
                                     fontSize={14.5}
                                     fontFamily={Fonts.bold}
                                   >
@@ -2611,7 +2611,7 @@ export default function BudgetScreen() {
                             </Text>
                           </YStack>
                         </XStack>
-                        <Text color="#10B981" fontSize={15} fontFamily={Fonts.bold}>
+                        <Text color={theme.primary} fontSize={15} fontFamily={Fonts.bold}>
                           +{currencySymbol}{record.amount.toLocaleString()}
                         </Text>
                       </XStack>
@@ -2779,24 +2779,24 @@ export default function BudgetScreen() {
                           paddingHorizontal={10}
                           paddingVertical={6}
                           borderRadius={10}
-                          backgroundColor={
-                            pace.isComplete
-                              ? 'rgba(16, 185, 129, 0.12)'
+                          style={{
+                            backgroundColor: pace.isComplete
+                              ? theme.primaryTint
                               : pace.isOverdue
                               ? 'rgba(245, 158, 11, 0.12)'
                               : isDark
                               ? 'rgba(255, 255, 255, 0.04)'
-                              : '#F8FAFC'
-                          }
+                              : '#F8FAFC',
+                          }}
                         >
                           <PhosphorIcon
                             name={pace.isComplete ? 'CheckCircle' : pace.isOverdue ? 'Warning' : 'Clock'}
                             size={13}
-                            color={pace.isComplete ? '#10B981' : pace.isOverdue ? '#F59E0B' : '#10B981'}
+                            color={pace.isComplete ? theme.primary : pace.isOverdue ? '#F59E0B' : theme.primary}
                             weight="bold"
                           />
                           <Text
-                            color={pace.isComplete ? '#10B981' : pace.isOverdue ? '#F59E0B' : theme.textSecondary}
+                            color={pace.isComplete ? theme.primary : pace.isOverdue ? '#F59E0B' : theme.textSecondary}
                             fontSize={11}
                             fontFamily={Fonts.medium}
                             flex={1}
@@ -2994,17 +2994,17 @@ export default function BudgetScreen() {
                         paddingHorizontal: 12,
                         borderRadius: 20,
                         gap: 5,
-                        backgroundColor: isDark ? 'rgba(16, 185, 129, 0.12)' : '#ECFDF5',
+                        backgroundColor: theme.primaryTint,
                         borderWidth: 1,
                         borderStyle: 'dashed',
-                        borderColor: '#10B981',
+                        borderColor: theme.primary,
                       }}
                       activeOpacity={0.75}
                     >
-                      <PhosphorIcon name="Plus" size={14} color="#10B981" weight="bold" />
+                      <PhosphorIcon name="Plus" size={14} color={theme.primary} weight="bold" />
                       <Text
                         style={{
-                          color: '#10B981',
+                          color: theme.primary,
                           fontFamily: Fonts.bold,
                           fontSize: 12,
                         }}
@@ -3060,8 +3060,8 @@ export default function BudgetScreen() {
           <View style={[styles.modalCard, { backgroundColor: isDark ? '#1E293B' : '#FFFFFF', borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : '#E2E8F0' }]}>
             <XStack justifyContent="space-between" alignItems="center" borderBottomWidth={1} borderBottomColor={isDark ? '#334155' : '#E2E8F0'} paddingBottom={12}>
               <XStack alignItems="center" gap={10}>
-                <View style={[styles.modalHeaderIconBadge, { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.15)' : '#E6F9F3' }]}>
-                  <PhosphorIcon name="Pencil" size={18} color="#10B981" weight="bold" />
+                <View style={[styles.modalHeaderIconBadge, { backgroundColor: theme.primaryTint }]}>
+                  <PhosphorIcon name="Pencil" size={18} color={theme.primary} weight="bold" />
                 </View>
                 <Text color={isDark ? '#FFFFFF' : '#0F172A'} fontSize={16} fontFamily={Fonts.bold}>
                   Edit Transaction
@@ -3079,7 +3079,7 @@ export default function BudgetScreen() {
                   <Text color={isDark ? '#94A3B8' : '#64748B'} fontSize={11} fontFamily={Fonts.bold} letterSpacing={0.5}>
                     CATEGORY
                   </Text>
-                  <Text color="#10B981" fontSize={11} fontFamily={Fonts.bold}>
+                  <Text color={theme.primary} fontSize={11} fontFamily={Fonts.bold}>
                     {CATEGORY_DISPLAY_NAMES[editExpenseCategory] || editExpenseCategory}
                   </Text>
                 </XStack>
@@ -3095,8 +3095,8 @@ export default function BudgetScreen() {
                         : CATEGORY_ICONS[cat] || 'Tag';
                     const catColor =
                       editingExpenseType === 'income'
-                        ? '#10B981'
-                        : CATEGORY_COLORS[cat] || '#10B981';
+                        ? theme.primary
+                        : CATEGORY_COLORS[cat] || theme.primary;
                     const displayName = CATEGORY_DISPLAY_NAMES[cat] || cat;
                     return (
                       <TouchableOpacity
@@ -3113,13 +3113,13 @@ export default function BudgetScreen() {
                           borderRadius: 20,
                           gap: 6,
                           backgroundColor: isSel
-                            ? '#10B981'
+                            ? theme.primary
                             : isDark
                               ? '#0F172A'
                               : '#F8FAFC',
                           borderWidth: 1,
                           borderColor: isSel
-                            ? '#10B981'
+                            ? theme.primary
                             : isDark
                               ? '#334155'
                               : '#E2E8F0',
@@ -3157,17 +3157,17 @@ export default function BudgetScreen() {
                         paddingHorizontal: 12,
                         borderRadius: 20,
                         gap: 5,
-                        backgroundColor: isDark ? 'rgba(16, 185, 129, 0.12)' : '#ECFDF5',
+                        backgroundColor: theme.primaryTint,
                         borderWidth: 1,
                         borderStyle: 'dashed',
-                        borderColor: '#10B981',
+                        borderColor: theme.primary,
                       }}
                       activeOpacity={0.75}
                     >
-                      <PhosphorIcon name="Plus" size={14} color="#10B981" weight="bold" />
+                      <PhosphorIcon name="Plus" size={14} color={theme.primary} weight="bold" />
                       <Text
                         style={{
-                          color: '#10B981',
+                          color: theme.primary,
                           fontFamily: Fonts.bold,
                           fontSize: 12,
                         }}
@@ -3202,7 +3202,7 @@ export default function BudgetScreen() {
           <View style={[styles.modalCard, { backgroundColor: isDark ? '#1E293B' : '#FFFFFF', borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : '#E2E8F0' }]}>
             <XStack justifyContent="space-between" alignItems="center" borderBottomWidth={1} borderBottomColor={isDark ? '#334155' : '#E2E8F0'} paddingBottom={12}>
               <XStack alignItems="center" gap={8}>
-                <PhosphorCategoryIcon name="savings" size={20} primaryColor={isDark ? '#0F172A' : '#FFFFFF'} accentColor="#10B981" style={{ width: 28, height: 28, borderRadius: 6 }} />
+                <PhosphorCategoryIcon name="savings" size={20} primaryColor={isDark ? '#0F172A' : '#FFFFFF'} accentColor={theme.primary} style={{ width: 28, height: 28, borderRadius: 6 }} />
                 <Text color={isDark ? '#FFFFFF' : '#0F172A'} fontSize={16} fontFamily={Fonts.bold}>
                   Edit Savings Goal
                 </Text>
@@ -3217,7 +3217,7 @@ export default function BudgetScreen() {
                 const goal = store.savingsGoals.find((g) => g.id === editGoalId);
                 return (
                   <Text color={isDark ? '#94A3B8' : '#64748B'} fontSize={12} fontFamily={Fonts.medium}>
-                    Currently saved: <Text color="#10B981" fontFamily={Fonts.bold}>{currencySymbol}{(goal?.currentSavings || 0).toLocaleString()}</Text>
+                    Currently saved: <Text color={theme.primary} fontFamily={Fonts.bold}>{currencySymbol}{(goal?.currentSavings || 0).toLocaleString()}</Text>
                   </Text>
                 );
               })()}
@@ -3255,7 +3255,7 @@ export default function BudgetScreen() {
           <View style={[styles.modalCard, { backgroundColor: isDark ? '#1E293B' : '#FFFFFF', borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : '#E2E8F0' }]}>
             <XStack justifyContent="space-between" alignItems="center" borderBottomWidth={1} borderBottomColor={isDark ? '#334155' : '#E2E8F0'} paddingBottom={12}>
               <XStack alignItems="center" gap={8}>
-                <PhosphorCategoryIcon name="emergency" size={20} primaryColor={isDark ? '#0F172A' : '#FFFFFF'} accentColor="#10B981" style={{ width: 28, height: 28, borderRadius: 6 }} />
+                <PhosphorCategoryIcon name="emergency" size={20} primaryColor={isDark ? '#0F172A' : '#FFFFFF'} accentColor={theme.primary} style={{ width: 28, height: 28, borderRadius: 6 }} />
                 <Text color={isDark ? '#FFFFFF' : '#0F172A'} fontSize={16} fontFamily={Fonts.bold}>
                   Create Savings Goal
                 </Text>
@@ -3295,7 +3295,7 @@ export default function BudgetScreen() {
           <View style={[styles.modalCard, { backgroundColor: isDark ? '#1E293B' : '#FFFFFF', borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : '#E2E8F0' }]}>
             <XStack justifyContent="space-between" alignItems="center" borderBottomWidth={1} borderBottomColor={isDark ? '#334155' : '#E2E8F0'} paddingBottom={12}>
               <XStack alignItems="center" gap={8}>
-                <PhosphorCategoryIcon name="savings" size={20} primaryColor={isDark ? '#0F172A' : '#FFFFFF'} accentColor="#10B981" style={{ width: 28, height: 28, borderRadius: 6 }} />
+                <PhosphorCategoryIcon name="savings" size={20} primaryColor={isDark ? '#0F172A' : '#FFFFFF'} accentColor={theme.primary} style={{ width: 28, height: 28, borderRadius: 6 }} />
                 <Text color={isDark ? '#FFFFFF' : '#0F172A'} fontSize={16} fontFamily={Fonts.bold}>
                   Contribute Savings
                 </Text>
@@ -3307,7 +3307,7 @@ export default function BudgetScreen() {
 
             <YStack gap={14} paddingTop={12}>
               <Text color={isDark ? '#94A3B8' : '#64748B'} fontSize={12} fontFamily={Fonts.medium}>
-                Available {cycleMetrics.cycleName.toLowerCase()} balance: <Text color="#10B981" fontFamily={Fonts.bold}>{currencySymbol}{cycleMetrics.balance.toLocaleString()}</Text>
+                Available {cycleMetrics.cycleName.toLowerCase()} balance: <Text color={theme.primary} fontFamily={Fonts.bold}>{currencySymbol}{cycleMetrics.balance.toLocaleString()}</Text>
               </Text>
               <FormInput
                 variant="default"
@@ -3363,7 +3363,7 @@ export default function BudgetScreen() {
                   </XStack>
                   <XStack justifyContent="space-between">
                     <Text color={isDark ? '#94A3B8' : '#64748B'} fontSize={12} fontFamily={Fonts.medium}>Total Spent in {cat}</Text>
-                    <Text color={allowanceCap > 0 && spentInCat > allowanceCap ? '#EF4444' : '#10B981'} fontSize={14} fontFamily={Fonts.bold}>
+                    <Text color={allowanceCap > 0 && spentInCat > allowanceCap ? '#EF4444' : theme.primary} fontSize={14} fontFamily={Fonts.bold}>
                       {currencySymbol}{spentInCat.toLocaleString()}
                     </Text>
                   </XStack>
@@ -3423,10 +3423,10 @@ export default function BudgetScreen() {
                 <View
                   style={[
                     styles.modalHeaderIconBadge,
-                    { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.15)' : '#E6F9F3' },
+                    { backgroundColor: theme.primaryTint },
                   ]}
                 >
-                  <PhosphorIcon name="FunnelSimple" size={18} color="#10B981" weight="bold" />
+                  <PhosphorIcon name="FunnelSimple" size={18} color={theme.primary} weight="bold" />
                 </View>
                 <Text color={isDark ? '#FFFFFF' : '#0F172A'} fontSize={16} fontFamily={Fonts.bold} numberOfLines={1} flexShrink={1}>
                   {editingLimitCategory} Cap
@@ -3506,10 +3506,10 @@ export default function BudgetScreen() {
                 <View
                   style={[
                     styles.modalHeaderIconBadge,
-                    { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.15)' : '#E6F9F3' },
+                    { backgroundColor: theme.primaryTint },
                   ]}
                 >
-                  <PhosphorIcon name="Tag" size={18} color="#10B981" weight="bold" />
+                  <PhosphorIcon name="Tag" size={18} color={theme.primary} weight="bold" />
                 </View>
                 <Text color={isDark ? '#FFFFFF' : '#0F172A'} fontSize={16} fontFamily={Fonts.bold}>
                   New Expense Category
@@ -3575,7 +3575,7 @@ export default function BudgetScreen() {
             justifyContent: 'space-between',
             gap: 12,
             borderWidth: 1,
-            borderColor: 'rgba(16, 185, 129, 0.35)',
+            borderColor: theme.primaryBorder,
             shadowColor: '#000',
             shadowOffset: { width: 0, height: 6 },
             shadowOpacity: 0.25,

@@ -285,7 +285,13 @@ export default function DashboardScreen() {
         <View style={styles.mascotRow}>
           <InteractivePressable
             onPress={() => setShowDailyReward(true)}
-            style={[styles.streakBadge, isClaimedToday && styles.streakBadgeChecked]}
+            style={[
+              styles.streakBadge,
+              isClaimedToday && [
+                styles.streakBadgeChecked,
+                { backgroundColor: theme.primaryDark, shadowColor: theme.primaryDark },
+              ],
+            ]}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
             <MotionIcon
@@ -293,13 +299,21 @@ export default function DashboardScreen() {
               size={17}
               autoPlay={true}
               loop={true}
-              color={isClaimedToday ? '#34D399' : '#FB923C'}
+              color={isClaimedToday ? theme.primaryLight : '#FB923C'}
             />
             <Text style={[styles.streakText, isClaimedToday && styles.streakTextChecked]}>
               {store.streakDays}d Streak
             </Text>
             {isClaimedToday ? (
-              <View style={styles.streakCheckedTag}>
+              <View
+                style={[
+                  styles.streakCheckedTag,
+                  {
+                    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+                    borderColor: 'rgba(255, 255, 255, 0.35)',
+                  },
+                ]}
+              >
                 <PhosphorIcon name="Check" size={11} color="#FFFFFF" weight="bold" />
               </View>
             ) : (
@@ -479,7 +493,7 @@ export default function DashboardScreen() {
                     </View>
 
                     <View style={{ alignItems: 'flex-end', gap: 1 }}>
-                      <Text style={[styles.expenseAmount, { color: exp.type === 'income' ? '#10B981' : '#EF4444' }]}>
+                      <Text style={[styles.expenseAmount, { color: exp.type === 'income' ? theme.primary : '#EF4444' }]}>
                         {exp.type === 'income' ? '+' : '-'}{currencySymbol}{exp.amount.toLocaleString()}
                       </Text>
                       <Text style={{ fontSize: 10, color: theme.textSecondary, fontFamily: Fonts.medium }}>

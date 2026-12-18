@@ -181,7 +181,7 @@ export function RecurringTransactionsCard({
                       styles.iconDot,
                       {
                         backgroundColor: isIncome
-                          ? 'rgba(16, 185, 129, 0.14)'
+                          ? theme.primaryTint
                           : 'rgba(239, 68, 68, 0.14)',
                       },
                     ]}
@@ -189,7 +189,7 @@ export function RecurringTransactionsCard({
                     <PhosphorIcon
                       name={isIncome ? 'TrendUp' : 'TrendDown'}
                       size={14}
-                      color={isIncome ? '#10B981' : '#EF4444'}
+                      color={isIncome ? theme.primary : '#EF4444'}
                       weight="bold"
                     />
                   </View>
@@ -207,7 +207,7 @@ export function RecurringTransactionsCard({
                   <Text
                     style={[
                       styles.itemAmount,
-                      { color: isIncome ? '#10B981' : '#EF4444' },
+                      { color: isIncome ? theme.primary : '#EF4444' },
                     ]}
                   >
                     {isIncome ? '+' : '-'}
@@ -228,7 +228,7 @@ export function RecurringTransactionsCard({
                     <PhosphorIcon
                       name={item.isActive ? 'CheckCircle' : 'Clock'}
                       size={18}
-                      color={item.isActive ? '#10B981' : theme.textSecondary}
+                      color={item.isActive ? theme.primary : theme.textSecondary}
                       weight="fill"
                     />
                   </TouchableOpacity>
@@ -291,7 +291,7 @@ export function RecurringTransactionsCard({
                       style={[
                         styles.segmentBtn,
                         active && {
-                          backgroundColor: t === 'income' ? '#10B981' : '#EF4444',
+                          backgroundColor: t === 'income' ? theme.primary : '#EF4444',
                         },
                       ]}
                     >

@@ -48,15 +48,22 @@ export function RuleBasedSimulatorCard({
   const theme = useTheme();
   const isDark = theme.mode === 'dark';
 
-  const [selectedTicker, setSelectedTicker] = useState<string>('LITE');
+  const defaultTicker = assets[0]?.ticker || 'LITE';
+  const [selectedTicker, setSelectedTicker] = useState<string>(defaultTicker);
   const [initialAmountStr, setInitialAmountStr] = useState<string>('1000');
   const [simDays, setSimDays] = useState<number>(5);
   const [scenarioId, setScenarioId] = useState<MarketScenarioId>('historical');
   const [historyChanges, setHistoryChanges] = useState<number[]>(
-    BUNDLED_FINNHUB_CHANGES.LITE
+    BUNDLED_FINNHUB_CHANGES[defaultTicker] || BUNDLED_FINNHUB_CHANGES.LITE
   );
   const [historySource, setHistorySource] =
     useState<PriceHistorySource>('bundled_sample');
+
+  useEffect(() => {
+    if (assets.length > 0 && !assets.some((a) => a.ticker === selectedTicker)) {
+      setSelectedTicker(assets[0].ticker);
+    }
+  }, [assets, selectedTicker]);
 
   const effectiveBudget = isBudgetSetupComplete || spent > 0 || budget > 0 ? budget : 0;
 
@@ -127,7 +134,7 @@ export function RuleBasedSimulatorCard({
       : decision.evaluation.status === BUDGET_STATUS.WARNING
       ? '#F59E0B'
       : decision.evaluation.status === BUDGET_STATUS.WITHIN_BUDGET
-      ? '#10B981'
+      ? theme.primary
       : '#64748B';
 
   const statusLabel =
@@ -221,14 +228,14 @@ export function RuleBasedSimulatorCard({
                       {
                         backgroundColor: subBg,
                         borderColor:
-                          selectedTicker === item.ticker ? '#10B981' : cardBorder,
+                          selectedTicker === item.ticker ? theme.primary : cardBorder,
                       },
                     ]}
                   >
                     <Text style={[styles.matchTicker, { color: theme.text }]}>
                       {item.ticker}
                     </Text>
-                    <Text style={styles.matchPrice}>
+                    <Text style={[styles.matchPrice, { color: theme.primary }]}>
                       {currencySymbol}
                       {item.price.toFixed(2)}
                     </Text>
@@ -256,7 +263,7 @@ export function RuleBasedSimulatorCard({
       >
         <View style={styles.headerRow}>
           <View style={styles.titleGroup}>
-            <PhosphorIcon name="ChartLineUp" size={16} color="#10B981" weight="fill" />
+            <PhosphorIcon name="ChartLineUp" size={16} color={theme.primary} weight="fill" />
             <Text style={[styles.cardTitle, { color: theme.text }]}>
               Price Replay Simulator
             </Text>
@@ -265,12 +272,12 @@ export function RuleBasedSimulatorCard({
             style={[
               styles.badge,
               {
-                backgroundColor: 'rgba(56, 189, 248, 0.14)',
-                borderColor: 'rgba(56, 189, 248, 0.3)',
+                backgroundColor: theme.primaryTint,
+                borderColor: theme.primaryBorder,
               },
             ]}
           >
-            <Text style={[styles.badgeText, { color: '#38BDF8' }]}>
+            <Text style={[styles.badgeText, { color: theme.primary }]}>
               {sourceLabel}
             </Text>
           </View>
@@ -281,85 +288,94 @@ export function RuleBasedSimulatorCard({
         </Text>
 
         {/* Stock Ticker Selector */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipsRow}
-        >
-          {assets.map((asset) => {
-            const isSelected = asset.ticker === selectedTicker;
-            return (
-              <TouchableOpacity
-                key={asset.ticker}
-                onPress={() => {
-                  safeHaptic('light');
-                  setSelectedTicker(asset.ticker);
-                }}
-                activeOpacity={0.75}
-                style={[
-                  styles.tickerPill,
-                  {
-                    backgroundColor: isSelected ? '#10B981' : subBg,
-                    borderColor: isSelected ? '#10B981' : cardBorder,
-                  },
-                ]}
-              >
-                <Text
+        <View style={styles.selectorBlock}>
+          <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>
+            SELECT PRACTICE STOCK
+          </Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipsRow}
+          >
+            {assets.map((asset) => {
+              const isSelected = asset.ticker === selectedTicker;
+              return (
+                <TouchableOpacity
+                  key={asset.ticker}
+                  onPress={() => {
+                    safeHaptic('light');
+                    setSelectedTicker(asset.ticker);
+                  }}
+                  activeOpacity={0.75}
                   style={[
-                    styles.tickerPillText,
-                    { color: isSelected ? '#FFFFFF' : theme.text },
+                    styles.tickerPill,
+                    {
+                      backgroundColor: isSelected ? theme.primary : subBg,
+                      borderColor: isSelected ? theme.primary : cardBorder,
+                    },
                   ]}
                 >
-                  {asset.ticker} · {currencySymbol}
-                  {asset.price.toFixed(0)}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+                  <Text
+                    style={[
+                      styles.tickerPillText,
+                      { color: isSelected ? '#FFFFFF' : theme.text },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {asset.ticker} · {currencySymbol}
+                    {asset.price.toFixed(0)}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
 
-        {/* Controlled Positive / Negative Market Scenario Selector */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipsRow}
-        >
-          {MARKET_SCENARIO_PRESETS.map((preset) => {
-            const active = scenarioId === preset.id;
-            const activeColor =
-              preset.id === 'market_dip'
-                ? '#EF4444'
-                : preset.id === 'high_volatility'
-                ? '#F59E0B'
-                : '#10B981';
-            return (
-              <TouchableOpacity
-                key={preset.id}
-                onPress={() => {
-                  safeHaptic('light');
-                  setScenarioId(preset.id);
-                }}
-                activeOpacity={0.75}
-                style={[
-                  styles.tickerPill,
-                  {
-                    backgroundColor: active ? activeColor : subBg,
-                    borderColor: active ? activeColor : cardBorder,
-                  },
-                ]}
-              >
-                <Text
+        {/* Controlled Positive / Negative Market Scenario Selector (2x2 Grid — No Clipping) */}
+        <View style={styles.selectorBlock}>
+          <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>
+            MARKET SCENARIO
+          </Text>
+          <View style={styles.scenarioGrid}>
+            {MARKET_SCENARIO_PRESETS.map((preset) => {
+              const active = scenarioId === preset.id;
+              const activeColor =
+                preset.id === 'market_dip'
+                  ? '#EF4444'
+                  : preset.id === 'high_volatility'
+                  ? '#F59E0B'
+                  : theme.primary;
+              return (
+                <TouchableOpacity
+                  key={preset.id}
+                  onPress={() => {
+                    safeHaptic('light');
+                    setScenarioId(preset.id);
+                  }}
+                  activeOpacity={0.75}
                   style={[
-                    styles.tickerPillText,
-                    { color: active ? '#FFFFFF' : theme.text },
+                    styles.scenarioChip,
+                    {
+                      backgroundColor: active ? activeColor : subBg,
+                      borderColor: active ? activeColor : cardBorder,
+                    },
                   ]}
                 >
-                  {preset.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+                  <Text
+                    style={[
+                      styles.tickerPillText,
+                      { color: active ? '#FFFFFF' : theme.text },
+                    ]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                  >
+                    {preset.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
 
         <Text style={[styles.scenarioNote, { color: theme.textSecondary }]}>
           {activeScenario.description}
@@ -373,7 +389,7 @@ export function RuleBasedSimulatorCard({
               { backgroundColor: subBg, borderColor: cardBorder },
             ]}
           >
-            <Text style={[styles.currencyPrefix, { color: '#10B981' }]}>
+            <Text style={[styles.currencyPrefix, { color: theme.primary }]}>
               {currencySymbol}
             </Text>
             <TextInput
@@ -400,8 +416,8 @@ export function RuleBasedSimulatorCard({
                   style={[
                     styles.periodBtn,
                     {
-                      backgroundColor: active ? '#10B981' : subBg,
-                      borderColor: active ? '#10B981' : cardBorder,
+                      backgroundColor: active ? theme.primary : subBg,
+                      borderColor: active ? theme.primary : cardBorder,
                     },
                   ]}
                 >
@@ -429,18 +445,19 @@ export function RuleBasedSimulatorCard({
               ]}
             >
               <View style={styles.outcomeCol}>
-                <Text style={[styles.outcomeLabel, { color: theme.textSecondary }]}>
+                <Text style={[styles.outcomeLabel, { color: theme.textSecondary }]} numberOfLines={1}>
                   Shares (N)
                 </Text>
-                <Text style={[styles.outcomeValue, { color: theme.text }]}>
+                <Text style={[styles.outcomeValue, { color: theme.text }]} numberOfLines={1} adjustsFontSizeToFit>
                   {replay.shares.toFixed(2)}
                 </Text>
               </View>
+              <View style={[styles.outcomeDivider, { backgroundColor: cardBorder }]} />
               <View style={styles.outcomeCol}>
-                <Text style={[styles.outcomeLabel, { color: theme.textSecondary }]}>
+                <Text style={[styles.outcomeLabel, { color: theme.textSecondary }]} numberOfLines={1}>
                   Day {replay.days} Value
                 </Text>
-                <Text style={[styles.outcomeValue, { color: theme.text }]}>
+                <Text style={[styles.outcomeValue, { color: theme.text }]} numberOfLines={1} adjustsFontSizeToFit>
                   {currencySymbol}
                   {replay.finalValue.toLocaleString(undefined, {
                     minimumFractionDigits: 2,
@@ -448,8 +465,9 @@ export function RuleBasedSimulatorCard({
                   })}
                 </Text>
               </View>
+              <View style={[styles.outcomeDivider, { backgroundColor: cardBorder }]} />
               <View style={styles.outcomeCol}>
-                <Text style={[styles.outcomeLabel, { color: theme.textSecondary }]}>
+                <Text style={[styles.outcomeLabel, { color: theme.textSecondary }]} numberOfLines={1}>
                   Gain / Loss
                 </Text>
                 <Text
@@ -457,10 +475,21 @@ export function RuleBasedSimulatorCard({
                     styles.outcomeValue,
                     { color: isPositiveReturn ? '#10B981' : '#EF4444' },
                   ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
                 >
                   {isPositiveReturn ? '+' : '-'}
                   {currencySymbol}
-                  {Math.abs(replay.totalGainLoss).toFixed(2)} ({isPositiveReturn ? '+' : ''}
+                  {Math.abs(replay.totalGainLoss).toFixed(2)}
+                </Text>
+                <Text
+                  style={[
+                    styles.outcomeSubValue,
+                    { color: isPositiveReturn ? '#10B981' : '#EF4444' },
+                  ]}
+                  numberOfLines={1}
+                >
+                  ({isPositiveReturn ? '+' : ''}
                   {replay.totalReturnPct.toFixed(1)}%)
                 </Text>
               </View>
@@ -474,23 +503,24 @@ export function RuleBasedSimulatorCard({
               ]}
             >
               <View style={[styles.tableHeader, { backgroundColor: subBg }]}>
-                <Text style={[styles.th, { flex: 0.7, color: theme.textSecondary }]}>
+                <Text style={[styles.th, { flex: 0.55, color: theme.textSecondary }]} numberOfLines={1}>
                   Day
                 </Text>
-                <Text style={[styles.th, { flex: 1, color: theme.textSecondary }]}>
+                <Text style={[styles.th, { flex: 0.95, color: theme.textSecondary }]} numberOfLines={1}>
                   Change
                 </Text>
-                <Text style={[styles.th, { flex: 1.1, color: theme.textSecondary }]}>
+                <Text style={[styles.th, { flex: 1.15, color: theme.textSecondary }]} numberOfLines={1}>
                   Price
                 </Text>
-                <Text style={[styles.th, { flex: 1.3, color: theme.textSecondary }]}>
+                <Text style={[styles.th, { flex: 1.25, color: theme.textSecondary }]} numberOfLines={1}>
                   Value
                 </Text>
                 <Text
                   style={[
                     styles.th,
-                    { flex: 1.2, textAlign: 'right', color: theme.textSecondary },
+                    { flex: 1.3, textAlign: 'right', color: theme.textSecondary },
                   ]}
+                  numberOfLines={1}
                 >
                   Gain/Loss
                 </Text>
@@ -510,14 +540,14 @@ export function RuleBasedSimulatorCard({
                       },
                     ]}
                   >
-                    <Text style={[styles.td, { flex: 0.7, color: theme.text }]}>
+                    <Text style={[styles.td, { flex: 0.55, color: theme.text }]} numberOfLines={1}>
                       {step.day}
                     </Text>
                     <Text
                       style={[
                         styles.td,
                         {
-                          flex: 1,
+                          flex: 0.95,
                           color:
                             step.pctChange === null
                               ? theme.textSecondary
@@ -526,16 +556,17 @@ export function RuleBasedSimulatorCard({
                               : '#EF4444',
                         },
                       ]}
+                      numberOfLines={1}
                     >
                       {step.pctChange === null
                         ? '—'
                         : `${chgPos ? '+' : ''}${step.pctChange.toFixed(1)}%`}
                     </Text>
-                    <Text style={[styles.td, { flex: 1.1, color: theme.text }]}>
+                    <Text style={[styles.td, { flex: 1.15, color: theme.text }]} numberOfLines={1} adjustsFontSizeToFit>
                       {currencySymbol}
                       {step.simulatedPrice.toFixed(2)}
                     </Text>
-                    <Text style={[styles.td, { flex: 1.3, color: theme.text }]}>
+                    <Text style={[styles.td, { flex: 1.25, color: theme.text }]} numberOfLines={1} adjustsFontSizeToFit>
                       {currencySymbol}
                       {step.value.toFixed(2)}
                     </Text>
@@ -543,7 +574,7 @@ export function RuleBasedSimulatorCard({
                       style={[
                         styles.td,
                         {
-                          flex: 1.2,
+                          flex: 1.3,
                           textAlign: 'right',
                           color:
                             step.day === 0
@@ -553,6 +584,8 @@ export function RuleBasedSimulatorCard({
                               : '#EF4444',
                         },
                       ]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
                     >
                       {step.day === 0
                         ? `${currencySymbol}0.00`
@@ -656,9 +689,27 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bold,
     letterSpacing: 0.6,
   },
+  selectorBlock: {
+    gap: 6,
+  },
   chipsRow: {
     gap: 8,
     paddingVertical: 2,
+    paddingRight: 12,
+  },
+  scenarioGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  scenarioChip: {
+    width: '48.2%',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   matchChip: {
     flexDirection: 'row',
@@ -745,16 +796,22 @@ const styles = StyleSheet.create({
   },
   outcomeRow: {
     flexDirection: 'row',
-    borderRadius: 10,
+    alignItems: 'center',
+    borderRadius: 12,
     borderWidth: 1,
-    paddingVertical: 9,
-    paddingHorizontal: 10,
-    justifyContent: 'space-between',
+    paddingVertical: 10,
+    paddingHorizontal: 8,
   },
   outcomeCol: {
     flex: 1,
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 2,
+    paddingHorizontal: 4,
+  },
+  outcomeDivider: {
+    width: 1,
+    height: 28,
   },
   outcomeLabel: {
     fontSize: 10,
@@ -763,6 +820,10 @@ const styles = StyleSheet.create({
   outcomeValue: {
     fontSize: 12.5,
     fontFamily: Fonts.bold,
+  },
+  outcomeSubValue: {
+    fontSize: 10,
+    fontFamily: Fonts.semiBold,
   },
   tableContainer: {
     borderWidth: 1,

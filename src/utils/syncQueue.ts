@@ -1,7 +1,13 @@
 import { AppState, Platform } from 'react-native';
 import { supabase, isSupabaseConfigured } from '@/utils/supabase';
 import { storage } from '@/utils/storage';
-import { applyLocalMutation, markSynced, outboxClear } from '@/db/localRepository';
+import {
+  applyLocalMutation,
+  markSynced,
+  outboxClear,
+  outboxList,
+  outboxReplaceAll,
+} from '@/db/localRepository';
 
 export interface SyncQueueItem {
   id: string;
@@ -125,20 +131,41 @@ async function loadQueue(): Promise<SyncQueueItem[]> {
 
   loadQueuePromise = (async () => {
     try {
-      const [stored, storedFailed] = await Promise.all([
+      const [sqliteOutbox, stored, storedFailed] = await Promise.all([
+        outboxList().catch(() => null),
         storage.getItem(SYNC_QUEUE_KEY),
         storage.getItem(SYNC_FAILED_QUEUE_KEY),
       ]);
-      if (stored) {
+      const hydratedItems: SyncQueueItem[] = [];
+      if (sqliteOutbox && sqliteOutbox.length > 0) {
+        for (const row of sqliteOutbox) {
+          try {
+            hydratedItems.push({
+              id: `sql_${row.id}_${row.created_at}`,
+              table: row.table_name,
+              action: row.action,
+              payload: row.payload ? JSON.parse(row.payload) : undefined,
+              match: row.match ? JSON.parse(row.match) : undefined,
+              options: row.options ? JSON.parse(row.options) : undefined,
+              createdAt: row.created_at,
+              retryCount: row.retry_count ?? 0,
+            });
+          } catch (parseErr) {
+            console.warn('[SyncQueue] Skipped corrupt SQLite outbox row:', parseErr);
+          }
+        }
+      } else if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed)) {
-          // Merge with any items enqueued while load was in flight
-          const existingIds = new Set(memoryQueue.map((i) => i.id));
-          const merged = [...parsed.filter((i: SyncQueueItem) => !existingIds.has(i.id)), ...memoryQueue];
-          memoryQueue = merged;
-          if (memoryQueue.length > 0) {
-            scheduleHeartbeat();
-          }
+          hydratedItems.push(...parsed);
+        }
+      }
+      if (hydratedItems.length > 0) {
+        // Merge with any items enqueued while load was in flight
+        const existingIds = new Set(memoryQueue.map((i) => i.id));
+        memoryQueue = [...hydratedItems.filter((i) => !existingIds.has(i.id)), ...memoryQueue];
+        if (memoryQueue.length > 0) {
+          scheduleHeartbeat();
         }
       }
       if (storedFailed) {
@@ -166,6 +193,18 @@ async function loadQueue(): Promise<SyncQueueItem[]> {
 async function persistQueue(): Promise<void> {
   try {
     await Promise.all([
+      outboxReplaceAll(
+        memoryQueue.map((item) => ({
+          table: item.table,
+          action: item.action,
+          payload: item.payload,
+          match: item.match,
+          options: item.options,
+          createdAt: item.createdAt,
+          retryCount: item.retryCount,
+          lastError: item.lastError,
+        }))
+      ),
       storage.setItem(SYNC_QUEUE_KEY, JSON.stringify(memoryQueue)),
       storage.setItem(SYNC_FAILED_QUEUE_KEY, JSON.stringify(failedQueue)),
     ]);

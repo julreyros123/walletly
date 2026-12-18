@@ -408,7 +408,7 @@ export default function InvestScreen() {
     ? ((activePoint.value - startVal) / startVal) * 100 
     : effectiveDailyGainPercent;
   const isDeltaPositive = displayDelta >= 0;
-  const chartAccentColor = isDeltaPositive ? '#10B981' : '#EF4444';
+  const chartAccentColor = isDeltaPositive ? theme.primary : '#EF4444';
 
   const timelineLabels = useMemo(() => {
     if (timeRange === '1D') return ['9:30 AM', '11:30 AM', '1:30 PM', '4:00 PM'];
@@ -532,30 +532,34 @@ export default function InvestScreen() {
               paddingVertical={4.5}
               paddingHorizontal={11}
               borderRadius={999}
-              backgroundColor={
-                market.isSyncing
+              style={{
+                backgroundColor: market.isSyncing
                   ? 'rgba(245, 158, 11, 0.12)'
                   : market.isLive
-                  ? 'rgba(16, 185, 129, 0.12)'
-                  : 'rgba(56, 189, 248, 0.12)'
-              }
-              borderWidth={1}
-              borderColor={
-                market.isSyncing
+                  ? theme.primaryTint
+                  : 'rgba(56, 189, 248, 0.12)',
+                borderColor: market.isSyncing
                   ? 'rgba(245, 158, 11, 0.28)'
                   : market.isLive
-                  ? 'rgba(16, 185, 129, 0.28)'
-                  : 'rgba(56, 189, 248, 0.28)'
-              }
+                  ? theme.primaryBorder
+                  : 'rgba(56, 189, 248, 0.28)',
+              }}
+              borderWidth={1}
             >
               <View
                 width={6}
                 height={6}
                 borderRadius={3}
-                backgroundColor={market.isSyncing ? '#F59E0B' : market.isLive ? '#10B981' : '#38BDF8'}
+                style={{
+                  backgroundColor: market.isSyncing
+                    ? '#F59E0B'
+                    : market.isLive
+                    ? theme.primary
+                    : '#38BDF8',
+                }}
               />
               <Text
-                color={market.isSyncing ? '#F59E0B' : market.isLive ? '#10B981' : '#38BDF8'}
+                color={market.isSyncing ? '#F59E0B' : market.isLive ? theme.primary : '#38BDF8'}
                 fontSize={10.5}
                 style={{ fontFamily: Fonts.bold, letterSpacing: 0.6 }}
                 textTransform="uppercase"
@@ -617,22 +621,22 @@ export default function InvestScreen() {
                       gap: 5,
                       backgroundColor: store.riskProfile
                         ? store.riskProfile === 'Conservative'
-                          ? 'rgba(16, 185, 129, 0.12)'
+                          ? theme.primaryTint
                           : store.riskProfile === 'Moderate'
                           ? 'rgba(245, 158, 11, 0.12)'
                           : 'rgba(239, 68, 68, 0.12)'
-                        : 'rgba(16, 185, 129, 0.15)',
+                        : theme.primaryTint,
                       paddingHorizontal: 9,
                       paddingVertical: 4,
                       borderRadius: 12,
                       borderWidth: 1,
                       borderColor: store.riskProfile
                         ? store.riskProfile === 'Conservative'
-                          ? 'rgba(16, 185, 129, 0.25)'
+                          ? theme.primaryBorder
                           : store.riskProfile === 'Moderate'
                           ? 'rgba(245, 158, 11, 0.25)'
                           : 'rgba(239, 68, 68, 0.25)'
-                        : 'rgba(16, 185, 129, 0.3)',
+                        : theme.primaryBorder,
                     }}
                   >
                     <PhosphorIcon
@@ -640,23 +644,23 @@ export default function InvestScreen() {
                       size={12}
                       color={
                         store.riskProfile === 'Conservative'
-                          ? '#10B981'
+                          ? theme.primary
                           : store.riskProfile === 'Moderate'
                           ? '#F59E0B'
                           : store.riskProfile === 'Aggressive'
                           ? '#EF4444'
-                          : '#10B981'
+                          : theme.primary
                       }
                     />
                     <Text
                       color={
                         store.riskProfile === 'Conservative'
-                          ? '#10B981'
+                          ? theme.primary
                           : store.riskProfile === 'Moderate'
                           ? '#F59E0B'
                           : store.riskProfile === 'Aggressive'
                           ? '#EF4444'
-                          : '#10B981'
+                          : theme.primary
                       }
                       fontSize={10.5}
                       style={{ fontFamily: Fonts.semiBold }}
@@ -677,7 +681,9 @@ export default function InvestScreen() {
 
                   <XStack alignItems="center" gap={6} marginTop={2} flexWrap="wrap">
                     <View 
-                      backgroundColor={isDeltaPositive ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.12)'} 
+                      style={{
+                        backgroundColor: isDeltaPositive ? theme.primaryTint : 'rgba(239, 68, 68, 0.12)',
+                      }}
                       paddingHorizontal={7} 
                       paddingVertical={2.5} 
                       borderRadius={6}
@@ -907,7 +913,7 @@ export default function InvestScreen() {
                                 cx={cPoints[scrubbedIndex].x}
                                 cy={cPoints[scrubbedIndex].y}
                                 r={8}
-                                fill={chartAccentColor === '#10B981' ? 'rgba(16, 185, 129, 0.3)' : 'rgba(239, 68, 68, 0.3)'}
+                                fill={isDeltaPositive ? `${theme.primary}4D` : 'rgba(239, 68, 68, 0.3)'}
                               />
                               <Circle
                                 cx={cPoints[scrubbedIndex].x}
@@ -927,7 +933,7 @@ export default function InvestScreen() {
                                 cx={lastPoint.x}
                                 cy={lastPoint.y}
                                 r={6}
-                                fill={chartAccentColor === '#10B981' ? 'rgba(16, 185, 129, 0.25)' : 'rgba(239, 68, 68, 0.25)'}
+                                fill={isDeltaPositive ? `${theme.primary}40` : 'rgba(239, 68, 68, 0.25)'}
                               />
                               <Circle
                                 cx={lastPoint.x}
@@ -975,15 +981,17 @@ export default function InvestScreen() {
                           top={4}
                           left={highBadgeOnLeft ? 4 : undefined}
                           right={highBadgeOnLeft ? undefined : 26}
-                          backgroundColor={isDark ? 'rgba(16, 185, 129, 0.16)' : '#ECFDF5'}
-                          borderColor="rgba(16, 185, 129, 0.32)"
+                          style={{
+                            backgroundColor: theme.primaryTint,
+                            borderColor: theme.primaryBorder,
+                          }}
                           borderWidth={1}
                           borderRadius={6}
                           paddingHorizontal={7}
                           paddingVertical={2}
                           pointerEvents="none"
                         >
-                          <Text color="#10B981" fontSize={9.5} style={{ fontFamily: Fonts.bold }}>
+                          <Text color={theme.primary} fontSize={9.5} style={{ fontFamily: Fonts.bold }}>
                             ▲ HIGH {currencySymbol}{periodHigh.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </Text>
                         </View>
@@ -1058,7 +1066,7 @@ export default function InvestScreen() {
                             Spread
                           </Text>
                           <Text
-                            color="#10B981"
+                            color={theme.primary}
                             fontSize={10.5}
                             style={{ fontFamily: Fonts.bold }}
                             numberOfLines={1}
@@ -1712,15 +1720,15 @@ export default function InvestScreen() {
                           paddingHorizontal: 9,
                           paddingVertical: 4,
                           borderRadius: 8,
-                          backgroundColor: 'rgba(16, 185, 129, 0.15)',
+                          backgroundColor: theme.primaryTint,
                           borderWidth: 1,
-                          borderColor: 'rgba(16, 185, 129, 0.3)',
+                          borderColor: theme.primaryBorder,
                         }}
                       >
-                        <Text color="#10B981" fontSize={11} style={{ fontFamily: Fonts.semiBold }}>
+                        <Text color={theme.primary} fontSize={11} style={{ fontFamily: Fonts.semiBold }}>
                           Risk: {assetFilter}
                         </Text>
-                        <PhosphorIcon name="X" size={10} color="#10B981" />
+                        <PhosphorIcon name="X" size={10} color={theme.primary} />
                       </TouchableOpacity>
                     )}
                     {sortBy !== 'default' && (
@@ -1736,15 +1744,15 @@ export default function InvestScreen() {
                           paddingHorizontal: 9,
                           paddingVertical: 4,
                           borderRadius: 8,
-                          backgroundColor: 'rgba(16, 185, 129, 0.15)',
+                          backgroundColor: theme.primaryTint,
                           borderWidth: 1,
-                          borderColor: 'rgba(16, 185, 129, 0.3)',
+                          borderColor: theme.primaryBorder,
                         }}
                       >
-                        <Text color="#10B981" fontSize={11} style={{ fontFamily: Fonts.semiBold }}>
+                        <Text color={theme.primary} fontSize={11} style={{ fontFamily: Fonts.semiBold }}>
                           Sort: {sortBy === 'gainers' ? 'Gainers' : sortBy === 'losers' ? 'Losers' : sortBy === 'price_high' ? 'High→Low' : 'Low→High'}
                         </Text>
-                        <PhosphorIcon name="X" size={10} color="#10B981" />
+                        <PhosphorIcon name="X" size={10} color={theme.primary} />
                       </TouchableOpacity>
                     )}
                   </XStack>
@@ -1881,20 +1889,20 @@ export default function InvestScreen() {
                             {ownedUnits > 0 && (
                               <View
                                 style={{
-                                  backgroundColor: isDark ? 'rgba(16, 185, 129, 0.08)' : 'rgba(16, 185, 129, 0.1)',
+                                  backgroundColor: theme.primaryTint,
                                   paddingHorizontal: 8,
                                   paddingVertical: 6,
                                   borderRadius: 10,
                                   borderWidth: 1,
-                                  borderColor: isDark ? 'rgba(16, 185, 129, 0.22)' : 'rgba(16, 185, 129, 0.25)',
+                                  borderColor: theme.primaryBorder,
                                   marginTop: 'auto',
                                 }}
                               >
                                 <YStack gap={2} width="100%">
                                   <XStack alignItems="center" gap={4}>
-                                    <View width={4} height={4} borderRadius={2} backgroundColor="#10B981" />
+                                    <View width={4} height={4} borderRadius={2} backgroundColor={theme.primary} />
                                     <Text
-                                      color={isDark ? '#A7F3D0' : '#065F46'}
+                                      color={isDark ? theme.primaryLight : theme.primaryDark}
                                       fontSize={10}
                                       numberOfLines={1}
                                       style={{ fontFamily: Fonts.semiBold, flexShrink: 1 }}
@@ -1903,7 +1911,7 @@ export default function InvestScreen() {
                                     </Text>
                                   </XStack>
                                   <Text
-                                    color="#10B981"
+                                    color={theme.primary}
                                     fontSize={11}
                                     numberOfLines={1}
                                     style={{ fontFamily: Fonts.bold }}
@@ -2053,24 +2061,24 @@ export default function InvestScreen() {
                               <View
                                 style={{
                                   marginTop: 8,
-                                  backgroundColor: isDark ? 'rgba(16, 185, 129, 0.08)' : 'rgba(16, 185, 129, 0.1)',
+                                  backgroundColor: theme.primaryTint,
                                   paddingHorizontal: 9,
                                   paddingVertical: 5,
                                   borderRadius: 8,
                                   borderWidth: 1,
-                                  borderColor: isDark ? 'rgba(16, 185, 129, 0.2)' : 'rgba(16, 185, 129, 0.25)',
+                                  borderColor: theme.primaryBorder,
                                   flexDirection: 'row',
                                   alignItems: 'center',
                                   justifyContent: 'space-between',
                                 }}
                               >
                                 <XStack alignItems="center" gap={4}>
-                                  <View width={4} height={4} borderRadius={2} backgroundColor="#10B981" />
-                                  <Text color={isDark ? '#A7F3D0' : '#065F46'} fontSize={10.5} style={{ fontFamily: Fonts.medium }}>
-                                    You own: <Text color="#10B981" style={{ fontFamily: Fonts.bold }}>{formatShares(ownedUnits)} shares</Text>
+                                  <View width={4} height={4} borderRadius={2} backgroundColor={theme.primary} />
+                                  <Text color={isDark ? theme.primaryLight : theme.primaryDark} fontSize={10.5} style={{ fontFamily: Fonts.medium }}>
+                                    You own: <Text color={theme.primary} style={{ fontFamily: Fonts.bold }}>{formatShares(ownedUnits)} shares</Text>
                                   </Text>
                                 </XStack>
-                                <Text color="#10B981" fontSize={10.5} style={{ fontFamily: Fonts.bold }}>
+                                <Text color={theme.primary} fontSize={10.5} style={{ fontFamily: Fonts.bold }}>
                                   {currencySymbol}{assetTotalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </Text>
                               </View>
@@ -2097,7 +2105,7 @@ export default function InvestScreen() {
                         setSortBy('default');
                         setShowFilterTray(false);
                       }}
-                      style={{ marginTop: 8, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: '#10B981', borderRadius: 8 }}
+                      style={{ marginTop: 8, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: theme.primary, borderRadius: 8 }}
                     >
                       <Text color="#FFFFFF" fontSize={12} style={{ fontFamily: Fonts.bold }}>Reset Filters</Text>
                     </TouchableOpacity>

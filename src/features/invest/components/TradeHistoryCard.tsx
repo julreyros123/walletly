@@ -35,9 +35,9 @@ export function TradeHistoryCard({
   const [filter, setFilter] = useState<OrderFilter>('all');
   const [expanded, setExpanded] = useState(false);
 
-  const cardBg = isDark ? '#1C2541' : theme.surface;
-  const cardBorder = isDark ? 'rgba(255, 255, 255, 0.08)' : theme.border;
-  const subBg = isDark ? 'rgba(255, 255, 255, 0.04)' : '#F8FAFC';
+  const cardBg = theme.surface;
+  const cardBorder = theme.border;
+  const subBg = theme.backgroundElement;
 
   const totalRealizedPnl = useMemo(
     () =>
@@ -62,7 +62,7 @@ export function TradeHistoryCard({
       <View style={styles.headerRow}>
         <View style={styles.titleCol}>
           <View style={styles.titleRow}>
-            <PhosphorIcon name="Receipt" size={16} color="#10B981" weight="fill" />
+            <PhosphorIcon name="Receipt" size={16} color={theme.primary} weight="fill" />
             <Text style={[styles.title, { color: theme.text }]}>Trade History</Text>
           </View>
           <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
@@ -124,8 +124,8 @@ export function TradeHistoryCard({
                 style={[
                   styles.filterChip,
                   {
-                    backgroundColor: active ? '#10B981' : subBg,
-                    borderColor: active ? '#10B981' : cardBorder,
+                    backgroundColor: active ? theme.primary : subBg,
+                    borderColor: active ? theme.primary : cardBorder,
                   },
                 ]}
               >
@@ -231,7 +231,7 @@ export function TradeHistoryCard({
               activeOpacity={0.75}
               style={styles.expandBtn}
             >
-              <Text style={styles.expandBtnText}>
+              <Text style={[styles.expandBtnText, { color: theme.primary }]}>
                 {expanded ? 'Show Less' : `Show All ${filteredOrders.length} Orders`}
               </Text>
             </TouchableOpacity>

@@ -250,7 +250,7 @@ export function EmergencyFundPlannerCard({
                     backgroundColor: !plan.feasibility.hasPlan
                       ? 'rgba(99, 102, 241, 0.12)'
                       : plan.feasibility.isFeasible
-                      ? 'rgba(16, 185, 129, 0.12)'
+                      ? theme.primaryTint
                       : 'rgba(245, 158, 11, 0.14)',
                   },
                 ]}
@@ -268,7 +268,7 @@ export function EmergencyFundPlannerCard({
                     !plan.feasibility.hasPlan
                       ? '#6366F1'
                       : plan.feasibility.isFeasible
-                      ? '#10B981'
+                      ? theme.primary
                       : '#F59E0B'
                   }
                   weight="bold"
@@ -280,7 +280,7 @@ export function EmergencyFundPlannerCard({
                       color: !plan.feasibility.hasPlan
                         ? theme.text
                         : plan.feasibility.isFeasible
-                        ? '#10B981'
+                        ? theme.primary
                         : '#F59E0B',
                     },
                   ]}
