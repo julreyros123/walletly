@@ -81,7 +81,7 @@ export function DecisionSupportCard({
   const isDark = theme.mode === 'dark';
   const [showRuleDetails, setShowRuleDetails] = useState(false);
 
-  const effectiveBudgetForEngine = isBudgetSetupComplete || spent > 0 ? budget : 0;
+  const effectiveBudgetForEngine = isBudgetSetupComplete || spent > 0 || budget > 0 ? budget : 0;
 
   const summary = useMemo(
     () =>
@@ -119,9 +119,9 @@ export function DecisionSupportCard({
   const { evaluation, allocation, matching } = summary;
   const visuals = getStatusVisuals(evaluation.status);
 
-  const cardBg = isDark ? '#131D31' : '#FFFFFF';
-  const cardBorder = isDark ? 'rgba(255, 255, 255, 0.08)' : '#E2E8F0';
-  const subBg = isDark ? 'rgba(255, 255, 255, 0.04)' : '#F8FAFC';
+  const cardBg = theme.surface;
+  const cardBorder = theme.border;
+  const subBg = theme.backgroundElement;
 
   const formattedRemaining =
     evaluation.remainingBudget < 0

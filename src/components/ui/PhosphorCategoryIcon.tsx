@@ -36,7 +36,14 @@ import {
 function getCategoryIcon(cat: string) {
   const normalized = (cat || '').toLowerCase().trim();
 
-  if (normalized === 'budget' || normalized === 'wallet' || normalized.includes('baon') || normalized === 'daily') {
+  if (
+    normalized === 'budget' ||
+    normalized === 'wallet' ||
+    normalized.includes('baon') ||
+    normalized.includes('pocket') ||
+    normalized.includes('allowance') ||
+    normalized === 'daily'
+  ) {
     return Wallet;
   }
   if (normalized === 'spent' || normalized.includes('flame') || normalized.includes('fire')) {
@@ -54,7 +61,14 @@ function getCategoryIcon(cat: string) {
   if (normalized.includes('travel') || normalized.includes('airplane') || normalized.includes('flight') || normalized.includes('vacation')) {
     return AirplaneTilt;
   }
-  if (normalized.includes('school') || normalized.includes('tuition') || normalized.includes('education') || normalized.includes('book') || normalized.includes('study')) {
+  if (
+    normalized.includes('school') ||
+    normalized.includes('tuition') ||
+    normalized.includes('education') ||
+    normalized.includes('book') ||
+    normalized.includes('study') ||
+    normalized.includes('scholar')
+  ) {
     return GraduationCap;
   }
   if (normalized.includes('bill') || normalized.includes('utilit') || normalized.includes('electr') || normalized.includes('rent') || normalized.includes('water') || normalized.includes('wifi')) {
@@ -75,7 +89,14 @@ function getCategoryIcon(cat: string) {
   if (normalized.includes('phone') || normalized.includes('iphone') || normalized.includes('mobile')) {
     return DeviceMobile;
   }
-  if (normalized.includes('business') || normalized.includes('capital') || normalized.includes('briefcase') || normalized.includes('work')) {
+  if (
+    normalized.includes('business') ||
+    normalized.includes('capital') ||
+    normalized.includes('briefcase') ||
+    normalized.includes('work') ||
+    normalized.includes('part-time') ||
+    normalized.includes('part time')
+  ) {
     return Briefcase;
   }
   if (normalized.includes('health') || normalized.includes('med') || normalized.includes('doctor') || normalized.includes('pharmacy')) {

@@ -14,9 +14,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { PhosphorIcon, PhosphorIconName } from '@/components/ui/PhosphorIcon';
 import { safeHaptic } from '@/utils/haptics';
-import { Fonts } from '@/constants/theme';
+import {
+  ACCENT_PALETTES,
+  ACCENT_PALETTE_LIST,
+  COLOR_COMBINATIONS,
+  COLOR_COMBINATION_LIST,
+  Fonts,
+  ThemeMode,
+} from '@/constants/theme';
 import { SupportedCurrency } from '@/store/preferencesStore';
-import { AccentColor } from '@/store/themeStore';
+import { AccentColor, ColorCombination } from '@/store/themeStore';
 import { ALL_ACHIEVEMENTS, Achievement } from '@/store/gamificationStore';
 
 export const CURRENCY_OPTIONS: { id: SupportedCurrency; label: string; symbol: string }[] = [
@@ -31,17 +38,19 @@ export const LANGUAGE_OPTIONS = [
   { id: 'Filipino (Tagalog)', label: 'Filipino (Tagalog)', sub: 'Pambansang wika' },
 ] as const;
 
-export const ACCENT_COLOR_OPTIONS: { id: AccentColor; label: string; hex: string }[] = [
-  { id: 'green', label: 'Emerald', hex: '#10B981' },
-  { id: 'teal', label: 'Teal', hex: '#14B8A6' },
-  { id: 'sky', label: 'Sky Blue', hex: '#0EA5E9' },
-  { id: 'purple', label: 'Purple', hex: '#8B5CF6' },
-  { id: 'rose', label: 'Rose', hex: '#F43F5E' },
-  { id: 'orange', label: 'Orange', hex: '#F97316' },
-];
+export const ACCENT_COLOR_OPTIONS: { id: AccentColor; label: string; hex: string }[] =
+  ACCENT_PALETTE_LIST.map((palette) => ({
+    id: palette.id,
+    label: palette.label,
+    hex: palette.primary,
+  }));
 
 export function getAccentLabel(color: AccentColor): string {
-  return ACCENT_COLOR_OPTIONS.find((opt) => opt.id === color)?.label ?? 'Emerald';
+  return ACCENT_PALETTES[color]?.label ?? 'Emerald';
+}
+
+export function getColorComboLabel(combo: ColorCombination): string {
+  return COLOR_COMBINATIONS[combo]?.label ?? 'Classic Slate';
 }
 
 interface ModalThemeProps {
@@ -442,9 +451,7 @@ export function AchievementsModal({
                       styles.achievementCard,
                       {
                         backgroundColor: isUnlocked
-                          ? isDark
-                            ? 'rgba(16, 185, 129, 0.08)'
-                            : '#F0FDF4'
+                          ? `${primaryAccent}14`
                           : isDark
                           ? 'rgba(255, 255, 255, 0.03)'
                           : '#F8FAFC',
@@ -718,12 +725,19 @@ export function LanguageModal({
   );
 }
 
-// ── Accent Color Picker Modal ────────────────────────────────────────
+// ── Theme & Color Combination Studio Modal ───────────────────────────
 interface AccentColorModalProps extends ModalThemeProps {
   visible: boolean;
   onClose: () => void;
   selectedColor: AccentColor;
   onSelectColor: (color: AccentColor) => void;
+  selectedCombo: ColorCombination;
+  onApplyCombination: (combo: ColorCombination) => void;
+  currentMode: ThemeMode;
+  onSelectMode: (mode: ThemeMode) => void;
+  surfaceBg: string;
+  canvasBg: string;
+  borderColor: string;
 }
 
 export function AccentColorModal({
@@ -731,11 +745,22 @@ export function AccentColorModal({
   onClose,
   selectedColor,
   onSelectColor,
+  selectedCombo,
+  onApplyCombination,
+  currentMode,
+  onSelectMode,
   isDark,
+  primaryAccent,
   textColor,
   textSecondaryColor,
+  surfaceBg,
+  canvasBg,
+  borderColor,
 }: AccentColorModalProps) {
   const insets = useSafeAreaInsets();
+  const activeAccent = ACCENT_PALETTES[selectedColor] || ACCENT_PALETTES.green;
+  const activeCombo = COLOR_COMBINATIONS[selectedCombo] || COLOR_COMBINATIONS.classic;
+
   return (
     <Modal visible={visible} animationType="slide" transparent={true} onRequestClose={onClose}>
       <View style={styles.modalBackdrop}>
@@ -743,56 +768,259 @@ export function AccentColorModal({
         <View
           style={[
             styles.optionSheetCard,
+            styles.themeStudioSheet,
             {
-              backgroundColor: isDark ? '#131D31' : '#FFFFFF',
-              borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : '#E2E8F0',
-              paddingBottom: Math.max(insets.bottom, 24) + 16,
+              backgroundColor: surfaceBg,
+              borderColor,
+              paddingBottom: Math.max(insets.bottom, 16) + 12,
             },
           ]}
         >
+          <View style={styles.sheetHandle} />
+
           <View style={styles.modalHeaderRow}>
-            <Text style={[styles.modalTitle, { color: textColor }]}>Select Accent Color</Text>
+            <View style={{ flex: 1, marginRight: 8 }}>
+              <Text style={[styles.modalTitle, { color: textColor }]}>Theme & Color Studio</Text>
+              <Text style={[styles.modalSubtitle, { color: textSecondaryColor, marginBottom: 0 }]}>
+                Pick a Light or Dark color combination and customize your accent.
+              </Text>
+            </View>
             <TouchableOpacity onPress={onClose} style={styles.modalCloseBtn}>
               <PhosphorIcon name="X" size={20} color={textSecondaryColor} weight="bold" />
             </TouchableOpacity>
           </View>
 
-          <Text style={[styles.modalSubtitle, { color: textSecondaryColor }]}>
-            Personalize buttons, highlights, and active indicators across the app.
-          </Text>
-
-          <View style={styles.accentGrid}>
-            {ACCENT_COLOR_OPTIONS.map((item) => {
-              const isSelected = selectedColor === item.id;
-              return (
-                <TouchableOpacity
-                  key={item.id}
-                  onPress={() => {
-                    safeHaptic('light');
-                    onSelectColor(item.id);
-                    onClose();
-                  }}
-                  style={[
-                    styles.accentChip,
-                    {
-                      backgroundColor: isSelected
-                        ? `${item.hex}18`
-                        : isDark
-                        ? 'rgba(255, 255, 255, 0.03)'
-                        : '#F8FAFC',
-                      borderColor: isSelected ? item.hex : isDark ? '#1E293B' : '#E2E8F0',
-                    },
-                  ]}
-                  activeOpacity={0.75}
-                >
-                  <View style={[styles.accentSwatch, { backgroundColor: item.hex }]}>
-                    {isSelected && <PhosphorIcon name="Check" size={14} color="#FFFFFF" weight="bold" />}
+          <ScrollView
+            style={styles.themeStudioScroll}
+            contentContainerStyle={styles.themeStudioContent}
+            showsVerticalScrollIndicator={true}
+            nestedScrollEnabled={true}
+          >
+            {/* Live Preview Card */}
+            <View
+              style={[
+                styles.livePreviewOuter,
+                { backgroundColor: canvasBg, borderColor },
+              ]}
+            >
+              <View style={[styles.livePreviewHero, { backgroundColor: activeAccent.heroGradient[1] }]}>
+                <View style={styles.livePreviewHeroTop}>
+                  <Text style={[styles.livePreviewEyebrow, { color: activeAccent.heroTextLight }]}>
+                    LIVE PREVIEW • {isDark ? 'DARK' : 'LIGHT'}
+                  </Text>
+                  <View style={[styles.livePreviewBadge, { backgroundColor: 'rgba(255,255,255,0.18)' }]}>
+                    <Text style={styles.livePreviewBadgeText}>
+                      {activeCombo.label}
+                    </Text>
                   </View>
-                  <Text style={[styles.accentLabel, { color: textColor }]}>{item.label}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+                </View>
+                <Text style={styles.livePreviewBalance}>₱ 1,500.00</Text>
+                <View style={styles.livePreviewBarTrack}>
+                  <View
+                    style={[
+                      styles.livePreviewBarFill,
+                      { backgroundColor: activeAccent.primaryLight, width: '62%' },
+                    ]}
+                  />
+                </View>
+              </View>
+
+              <View style={[styles.livePreviewMiniRow, { backgroundColor: surfaceBg, borderColor }]}>
+                <View style={styles.livePreviewMiniLeft}>
+                  <View
+                    style={[
+                      styles.livePreviewIconDot,
+                      { backgroundColor: `${primaryAccent}22`, borderColor: primaryAccent },
+                    ]}
+                  >
+                    <PhosphorIcon name="Sparkle" size={14} color={primaryAccent} weight="fill" />
+                  </View>
+                  <View>
+                    <Text style={[styles.livePreviewMiniTitle, { color: textColor }]}>
+                      {activeAccent.label} Accent
+                    </Text>
+                    <Text style={[styles.livePreviewMiniSub, { color: textSecondaryColor }]}>
+                      Buttons, cards & highlights match
+                    </Text>
+                  </View>
+                </View>
+                <View style={[styles.livePreviewCtaPill, { backgroundColor: primaryAccent }]}>
+                  <Text style={styles.livePreviewCtaText}>Active</Text>
+                </View>
+              </View>
+            </View>
+
+            {/* Quick Light / Dark Mode Switch */}
+            <View style={styles.studioSection}>
+              <Text style={[styles.studioSectionTitle, { color: textSecondaryColor }]}>
+                APPEARANCE MODE
+              </Text>
+              <View
+                style={[
+                  styles.modePillTrack,
+                  { backgroundColor: canvasBg, borderColor },
+                ]}
+              >
+                {(
+                  [
+                    { id: 'light' as ThemeMode, label: 'Light Mode', icon: 'Sun' as PhosphorIconName },
+                    { id: 'dark' as ThemeMode, label: 'Dark Mode', icon: 'Moon' as PhosphorIconName },
+                  ] as const
+                ).map((opt) => {
+                  const active = opt.id === 'dark' ? currentMode === 'dark' : currentMode !== 'dark';
+                  return (
+                    <TouchableOpacity
+                      key={opt.id}
+                      onPress={() => {
+                        safeHaptic('light');
+                        onSelectMode(opt.id);
+                      }}
+                      activeOpacity={0.8}
+                      style={[
+                        styles.modePillBtn,
+                        active && { backgroundColor: primaryAccent },
+                      ]}
+                    >
+                      <PhosphorIcon
+                        name={opt.icon}
+                        size={15}
+                        color={active ? '#FFFFFF' : textSecondaryColor}
+                        weight={active ? 'fill' : 'bold'}
+                      />
+                      <Text
+                        style={[
+                          styles.modePillText,
+                          { color: active ? '#FFFFFF' : textColor },
+                        ]}
+                      >
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Color Combinations Section */}
+            <View style={styles.studioSection}>
+              <Text style={[styles.studioSectionTitle, { color: textSecondaryColor }]}>
+                COLOR COMBINATIONS ({isDark ? 'DARK' : 'LIGHT'} PALETTES)
+              </Text>
+              <View style={styles.comboList}>
+                {COLOR_COMBINATION_LIST.map((preset) => {
+                  const isSelected = selectedCombo === preset.id;
+                  const modeSurface = isDark ? preset.dark : preset.light;
+                  const presetAccent = ACCENT_PALETTES[preset.recommendedAccent];
+
+                  return (
+                    <TouchableOpacity
+                      key={preset.id}
+                      onPress={() => {
+                        safeHaptic('light');
+                        onApplyCombination(preset.id);
+                      }}
+                      activeOpacity={0.78}
+                      style={[
+                        styles.comboCard,
+                        {
+                          backgroundColor: isSelected ? `${primaryAccent}14` : canvasBg,
+                          borderColor: isSelected ? primaryAccent : borderColor,
+                        },
+                      ]}
+                    >
+                      {/* 3-Tone Palette Swatch Preview */}
+                      <View style={styles.comboSwatchCluster}>
+                        <View
+                          style={[
+                            styles.comboSwatchBase,
+                            { backgroundColor: modeSurface.background, borderColor: modeSurface.border },
+                          ]}
+                        >
+                          <View
+                            style={[
+                              styles.comboSwatchSurface,
+                              { backgroundColor: modeSurface.surface, borderColor: modeSurface.border },
+                            ]}
+                          />
+                          <View
+                            style={[
+                              styles.comboSwatchAccentDot,
+                              { backgroundColor: presetAccent.primary },
+                            ]}
+                          />
+                        </View>
+                      </View>
+
+                      <View style={styles.comboCopy}>
+                        <Text style={[styles.comboTitle, { color: textColor }]} numberOfLines={1}>
+                          {preset.label}
+                        </Text>
+                        <Text
+                          style={[styles.comboTagline, { color: textSecondaryColor }]}
+                          numberOfLines={1}
+                        >
+                          {preset.tagline}
+                        </Text>
+                      </View>
+
+                      {isSelected ? (
+                        <PhosphorIcon name="CheckCircle" size={20} color={primaryAccent} weight="fill" />
+                      ) : (
+                        <View style={[styles.comboAccentDot, { backgroundColor: presetAccent.primary }]} />
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Custom Accent Override Grid */}
+            <View style={styles.studioSection}>
+              <Text style={[styles.studioSectionTitle, { color: textSecondaryColor }]}>
+                MIX & MATCH ACCENT COLOR
+              </Text>
+              <View style={styles.accentGrid}>
+                {ACCENT_COLOR_OPTIONS.map((item) => {
+                  const isSelected = selectedColor === item.id;
+                  return (
+                    <TouchableOpacity
+                      key={item.id}
+                      onPress={() => {
+                        safeHaptic('light');
+                        onSelectColor(item.id);
+                      }}
+                      style={[
+                        styles.accentChip,
+                        {
+                          backgroundColor: isSelected ? `${item.hex}18` : canvasBg,
+                          borderColor: isSelected ? item.hex : borderColor,
+                        },
+                      ]}
+                      activeOpacity={0.75}
+                    >
+                      <View style={[styles.accentSwatch, { backgroundColor: item.hex }]}>
+                        {isSelected && <PhosphorIcon name="Check" size={14} color="#FFFFFF" weight="bold" />}
+                      </View>
+                      <Text style={[styles.accentLabel, { color: textColor }]} numberOfLines={1}>
+                        {item.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          </ScrollView>
+
+          <TouchableOpacity
+            onPress={() => {
+              safeHaptic('light');
+              onClose();
+            }}
+            activeOpacity={0.85}
+            style={[styles.studioDoneBtn, { backgroundColor: primaryAccent }]}
+          >
+            <Text style={styles.studioDoneBtnText}>Apply Theme</Text>
+          </TouchableOpacity>
         </View>
       </View>
     </Modal>
@@ -1063,7 +1291,203 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   accentLabel: {
+    fontSize: 13,
+    fontFamily: Fonts.bold,
+    flex: 1,
+  },
+  themeStudioSheet: {
+    maxHeight: '90%',
+    flexShrink: 1,
+    paddingTop: 12,
+  },
+  themeStudioScroll: {
+    flexShrink: 1,
+  },
+  themeStudioContent: {
+    gap: 16,
+    paddingBottom: 12,
+  },
+  livePreviewOuter: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 10,
+    gap: 8,
+  },
+  livePreviewHero: {
+    borderRadius: 12,
+    padding: 12,
+    gap: 6,
+  },
+  livePreviewHeroTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  livePreviewEyebrow: {
+    fontSize: 9.5,
+    fontFamily: Fonts.bold,
+    letterSpacing: 0.7,
+  },
+  livePreviewBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: 999,
+  },
+  livePreviewBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontFamily: Fonts.bold,
+  },
+  livePreviewBalance: {
+    color: '#FFFFFF',
+    fontSize: 20,
+    fontFamily: Fonts.extraBold,
+    letterSpacing: -0.4,
+  },
+  livePreviewBarTrack: {
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+    overflow: 'hidden',
+  },
+  livePreviewBarFill: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  livePreviewMiniRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  livePreviewMiniLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    flex: 1,
+  },
+  livePreviewIconDot: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 1.2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  livePreviewMiniTitle: {
+    fontSize: 12.5,
+    fontFamily: Fonts.bold,
+  },
+  livePreviewMiniSub: {
+    fontSize: 10.5,
+    fontFamily: Fonts.medium,
+  },
+  livePreviewCtaPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  livePreviewCtaText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontFamily: Fonts.bold,
+  },
+  studioSection: {
+    gap: 8,
+  },
+  studioSectionTitle: {
+    fontSize: 11,
+    fontFamily: Fonts.bold,
+    letterSpacing: 0.6,
+  },
+  modePillTrack: {
+    flexDirection: 'row',
+    padding: 4,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 6,
+  },
+  modePillBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    borderRadius: 9,
+  },
+  modePillText: {
+    fontSize: 12.5,
+    fontFamily: Fonts.bold,
+  },
+  comboList: {
+    gap: 8,
+  },
+  comboCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 14,
+    borderWidth: 1.5,
+  },
+  comboSwatchCluster: {
+    flexShrink: 0,
+  },
+  comboSwatchBase: {
+    width: 44,
+    height: 34,
+    borderRadius: 10,
+    borderWidth: 1,
+    padding: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  comboSwatchSurface: {
+    width: 18,
+    height: 24,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  comboSwatchAccentDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+  },
+  comboCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  comboTitle: {
     fontSize: 13.5,
+    fontFamily: Fonts.bold,
+  },
+  comboTagline: {
+    fontSize: 11,
+    fontFamily: Fonts.medium,
+    marginTop: 1,
+  },
+  comboAccentDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+  },
+  studioDoneBtn: {
+    marginTop: 12,
+    borderRadius: 14,
+    paddingVertical: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  studioDoneBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14.5,
     fontFamily: Fonts.bold,
   },
 });

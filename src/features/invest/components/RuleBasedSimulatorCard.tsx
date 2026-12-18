@@ -58,7 +58,7 @@ export function RuleBasedSimulatorCard({
   const [historySource, setHistorySource] =
     useState<PriceHistorySource>('bundled_sample');
 
-  const effectiveBudget = isBudgetSetupComplete || spent > 0 ? budget : 0;
+  const effectiveBudget = isBudgetSetupComplete || spent > 0 || budget > 0 ? budget : 0;
 
   const decision = useMemo(
     () =>
@@ -117,9 +117,9 @@ export function RuleBasedSimulatorCard({
     [parsedAmount, startingPrice, effectiveChanges, simDays]
   );
 
-  const cardBg = isDark ? '#1C2541' : theme.surface;
-  const cardBorder = isDark ? 'rgba(255, 255, 255, 0.08)' : theme.border;
-  const subBg = isDark ? 'rgba(255, 255, 255, 0.04)' : '#F8FAFC';
+  const cardBg = theme.surface;
+  const cardBorder = theme.border;
+  const subBg = theme.backgroundElement;
 
   const statusColor =
     decision.evaluation.status === BUDGET_STATUS.OVERSPENDING

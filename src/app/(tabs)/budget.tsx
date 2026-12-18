@@ -69,6 +69,17 @@ const CATEGORY_COLORS: Record<string, string> = {
   Custom: '#64748B', // Slate
 };
 
+const POCKET_MONEY_CATEGORIES = ['Pocket Money', 'Part-Time', 'Scholarship', 'Gift', 'Miscellaneous'] as const;
+
+const POCKET_MONEY_ICONS: Record<string, PhosphorIconName> = {
+  'Pocket Money': 'Wallet',
+  Allowance: 'Wallet',
+  'Part-Time': 'Briefcase',
+  Scholarship: 'GraduationCap',
+  Gift: 'Sparkle',
+  Miscellaneous: 'Tag',
+};
+
 const SAVINGS_CATEGORY_ICONS: Record<string, PhosphorIconName> = {
   'Emergency Fund': 'ShieldCheck',
   'New Laptop': 'Laptop',
@@ -124,7 +135,7 @@ export default function BudgetScreen() {
     const existing = store.categoryLimits?.[cat];
     setEditingLimitCategory(cat);
     setCategoryLimitInput(
-      existing && existing > 0 && existing !== effectiveBudget
+      existing && existing > 0 && existing !== store.totalBudget && existing !== effectiveBudget
         ? formatNumberMask(existing.toString())
         : ''
     );
@@ -238,6 +249,7 @@ export default function BudgetScreen() {
   // Edit Expense Modal states
   const [showEditExpenseModal, setShowEditExpenseModal] = useState(false);
   const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
+  const [editingExpenseType, setEditingExpenseType] = useState<'expense' | 'income'>('expense');
   const [editExpenseName, setEditExpenseName] = useState('');
   const [editExpenseAmount, setEditExpenseAmount] = useState('');
   const [editExpenseCategory, setEditExpenseCategory] = useState('Food');
@@ -314,7 +326,8 @@ export default function BudgetScreen() {
     () => getCycleMetrics(store, currencyCode),
     [store.totalBudget, store.budgetType, store.loggedExpenses, currencyCode]
   );
-  const effectiveBudget = cycleMetrics.limit;
+  const effectiveBudget = cycleMetrics.effectiveBudget;
+  const baseAllowanceLimit = store.totalBudget > 0 ? store.totalBudget : effectiveBudget;
   const effectiveSpent = cycleMetrics.spent;
   const effectiveRemaining = cycleMetrics.balance;
   const budgetLeftover = cycleMetrics.balance; // Available balance for savings goals and investing
@@ -597,9 +610,14 @@ export default function BudgetScreen() {
     const todayStr = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
     if (transactionType === 'income') {
-      const finalIncomeName = expenseName.trim() || `${expenseCategory} Income`;
-      store.addIncome(finalIncomeName, expenseCategory, amt, todayStr, expenseNotes.trim());
-      Alert.alert('Income Logged!', `Simulated income of ${currencySymbol}${amt.toLocaleString()} recorded.`);
+      const finalPocketMoneyName =
+        expenseName.trim() ||
+        (expenseCategory === 'Pocket Money' ? 'Pocket Money' : `${expenseCategory} Pocket Money`);
+      store.addIncome(finalPocketMoneyName, expenseCategory, amt, todayStr, expenseNotes.trim());
+      Alert.alert(
+        'Pocket Money Logged!',
+        `Pocket money of ${currencySymbol}${amt.toLocaleString()} added to your budget. (+10 XP)`
+      );
     } else {
       const isSavingsCategory = expenseCategory.trim().toLowerCase() === 'savings';
       const finalExpenseName = expenseName.trim() || (isSavingsCategory ? 'Savings Deposit' : `${expenseCategory} Purchase`);
@@ -644,6 +662,7 @@ export default function BudgetScreen() {
   const handleOpenEditExpense = (exp: Expense) => {
     safeHaptic('light');
     setEditingExpenseId(exp.id);
+    setEditingExpenseType(exp.type === 'income' ? 'income' : 'expense');
     setEditExpenseName(exp.name);
     setEditExpenseAmount(exp.amount.toString());
     setEditExpenseCategory(exp.category);
@@ -816,8 +835,8 @@ export default function BudgetScreen() {
           </YStack>
 
           {/* Month / Status Pill */}
-          <View style={[styles.topStatusPill, { backgroundColor: theme.mode === 'hybrid' || theme.mode === 'light' ? '#FFFFFF' : '#131D31' }]}>
-            <View width={7} height={7} borderRadius={3.5} backgroundColor="#10B981" />
+          <View style={[styles.topStatusPill, { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1 }]}>
+            <View width={7} height={7} borderRadius={3.5} style={{ backgroundColor: theme.primary }} />
             <Text color={theme.text} fontSize={12} fontFamily={Fonts.bold}>
               {currentMonthName} {currentYear}
             </Text>
@@ -859,13 +878,13 @@ export default function BudgetScreen() {
               <TouchableOpacity
                 onPress={() => {
                   safeHaptic('light');
-                  setAllowanceAmountInput(Number(effectiveBudget.toFixed(2)).toString());
+                  setAllowanceAmountInput(Number(baseAllowanceLimit.toFixed(2)).toString());
                   setShowEditAllowanceModal(true);
                 }}
-                style={styles.allowanceEditBtn}
+                style={[styles.allowanceEditBtn, { backgroundColor: theme.primaryTint, borderColor: theme.primaryBorder }]}
                 activeOpacity={0.8}
               >
-                <Text color="#10B981" fontSize={11.5} fontFamily={Fonts.bold}>
+                <Text color={theme.primary} fontSize={11.5} fontFamily={Fonts.bold}>
                   Set {currencySymbol}
                 </Text>
               </TouchableOpacity>
@@ -885,12 +904,12 @@ export default function BudgetScreen() {
             <YStack gap={16}>
 
               {/* ==================== SPENDING ANALYTICS HERO CARD ==================== */}
-              <View style={[styles.analyticsHeroCard, isDark && styles.analyticsHeroCardDark]}>
+              <View style={[styles.analyticsHeroCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
                 {/* Header Row: Overline + Title + Set Limit Pill */}
                 <XStack justifyContent="space-between" alignItems="center" gap={8}>
                   <YStack gap={2} flex={1} marginRight={6}>
                     <Text
-                      color="#10B981"
+                      color={theme.primary}
                       fontSize={10.5}
                       fontFamily={Fonts.bold}
                       letterSpacing={0.6}
@@ -919,22 +938,22 @@ export default function BudgetScreen() {
                   <TouchableOpacity
                     onPress={() => {
                       safeHaptic('light');
-                      setAllowanceAmountInput(Number(effectiveBudget.toFixed(2)).toString());
+                      setAllowanceAmountInput(Number(baseAllowanceLimit.toFixed(2)).toString());
                       setShowEditAllowanceModal(true);
                     }}
                     style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 }}
                     activeOpacity={0.7}
                   >
-                    <Text color="#10B981" fontSize={12} fontFamily={Fonts.bold} numberOfLines={1}>
+                    <Text color={theme.primary} fontSize={12} fontFamily={Fonts.bold} numberOfLines={1}>
                       Limit {currencySymbol}{effectiveBudget.toLocaleString(undefined, { minimumFractionDigits: Number(effectiveBudget.toFixed(2)) % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}
                     </Text>
-                    <PhosphorIcon name="Pencil" size={12} color="#10B981" weight="bold" />
+                    <PhosphorIcon name="Pencil" size={12} color={theme.primary} weight="bold" />
                   </TouchableOpacity>
                 </XStack>
 
                 {/* Segment Switch: Categories vs 7-Day Trend */}
                 <XStack
-                  backgroundColor={isDark ? '#1E293B' : '#F1F5F9'}
+                  backgroundColor={theme.backgroundElement}
                   borderRadius={12}
                   padding={3}
                   gap={4}
@@ -949,7 +968,7 @@ export default function BudgetScreen() {
                       styles.analyticsSegmentBtn,
                       analyticsView === 'category' && [
                         styles.analyticsSegmentBtnActive,
-                        isDark && styles.analyticsSegmentBtnActiveDark,
+                        { backgroundColor: theme.surface },
                       ],
                     ]}
                     activeOpacity={0.7}
@@ -957,7 +976,7 @@ export default function BudgetScreen() {
                     <PhosphorIcon
                       name="ChartPie"
                       size={14}
-                      color={analyticsView === 'category' ? '#10B981' : theme.textSecondary}
+                      color={analyticsView === 'category' ? theme.primary : theme.textSecondary}
                       weight="bold"
                     />
                     <Text
@@ -978,7 +997,7 @@ export default function BudgetScreen() {
                       styles.analyticsSegmentBtn,
                       analyticsView === 'trend' && [
                         styles.analyticsSegmentBtnActive,
-                        isDark && styles.analyticsSegmentBtnActiveDark,
+                        { backgroundColor: theme.surface },
                       ],
                     ]}
                     activeOpacity={0.7}
@@ -986,7 +1005,7 @@ export default function BudgetScreen() {
                     <PhosphorIcon
                       name="ChartBar"
                       size={14}
-                      color={analyticsView === 'trend' ? '#10B981' : theme.textSecondary}
+                      color={analyticsView === 'trend' ? theme.primary : theme.textSecondary}
                       weight="bold"
                     />
                     <Text
@@ -1010,11 +1029,11 @@ export default function BudgetScreen() {
                             width: 56,
                             height: 56,
                             borderRadius: 28,
-                            backgroundColor: isDark ? 'rgba(16, 185, 129, 0.12)' : '#ECFDF5',
+                            backgroundColor: theme.primaryTint,
                           },
                         ]}
                       >
-                        <PhosphorIcon name="PiggyBank" size={28} color="#10B981" weight="duotone" />
+                        <PhosphorIcon name="PiggyBank" size={28} color={theme.primary} weight="duotone" />
                       </View>
                       <Text color={theme.text} fontSize={15} fontFamily={Fonts.bold} textAlign="center">
                         No purchases logged yet
@@ -1203,7 +1222,7 @@ export default function BudgetScreen() {
                               }}
                               activeOpacity={0.7}
                             >
-                              <Text color="#10B981" fontSize={11.5} fontFamily={Fonts.bold}>
+                              <Text color={theme.primary} fontSize={11.5} fontFamily={Fonts.bold}>
                                 Show All
                               </Text>
                             </TouchableOpacity>
@@ -1320,7 +1339,7 @@ export default function BudgetScreen() {
                             }}
                             activeOpacity={0.7}
                           >
-                            <Text color="#10B981" fontSize={12} fontFamily={Fonts.bold}>
+                            <Text color={theme.primary} fontSize={12} fontFamily={Fonts.bold}>
                               {showAllCategories
                                 ? 'Show Less'
                                 : `+${categoryAnalytics.slices.length - 4} more categories`}
@@ -1386,7 +1405,7 @@ export default function BudgetScreen() {
                         <Text color={theme.textSecondary} fontSize={9} fontFamily={Fonts.bold} textTransform="uppercase">
                           Daily Target
                         </Text>
-                        <Text color="#10B981" fontSize={13.5} fontFamily={Fonts.extraBold} numberOfLines={1}>
+                        <Text color={theme.primary} fontSize={13.5} fontFamily={Fonts.extraBold} numberOfLines={1}>
                           {currencySymbol}{weeklyAnalytics.dailyLimit.toLocaleString()}
                         </Text>
                       </YStack>
@@ -1420,7 +1439,7 @@ export default function BudgetScreen() {
                           const heightRatio = weeklyAnalytics.maxDaySpent > 0 ? day.amount / weeklyAnalytics.maxDaySpent : 0;
                           const barHeight = Math.max(day.amount > 0 ? 10 : 4, heightRatio * 110);
                           const isOver = day.amount > weeklyAnalytics.dailyLimit;
-                          const barColor = isOver ? '#EF4444' : day.amount > 0 ? '#10B981' : isDark ? '#334155' : '#CBD5E1';
+                          const barColor = isOver ? '#EF4444' : day.amount > 0 ? theme.primary : isDark ? '#334155' : '#CBD5E1';
 
                           return (
                             <TouchableOpacity
@@ -1434,7 +1453,7 @@ export default function BudgetScreen() {
                             >
                               {/* Floating Amount Tag */}
                               <Text
-                                color={isOver ? '#EF4444' : isSelected ? '#10B981' : theme.textSecondary}
+                                color={isOver ? '#EF4444' : isSelected ? theme.primary : theme.textSecondary}
                                 fontSize={8.5}
                                 fontFamily={Fonts.bold}
                                 numberOfLines={1}
@@ -1466,14 +1485,14 @@ export default function BudgetScreen() {
                               {/* Day Label underneath */}
                               <YStack alignItems="center" gap={2} marginTop={6}>
                                 <Text
-                                  color={day.isToday ? '#10B981' : isSelected ? theme.text : theme.textSecondary}
+                                  color={day.isToday ? theme.primary : isSelected ? theme.text : theme.textSecondary}
                                   fontSize={11}
                                   fontFamily={day.isToday || isSelected ? Fonts.bold : Fonts.medium}
                                 >
                                   {day.dayName}
                                 </Text>
                                 {day.isToday && (
-                                  <View width={4} height={4} borderRadius={2} backgroundColor="#10B981" />
+                                  <View width={4} height={4} borderRadius={2} style={{ backgroundColor: theme.primary }} />
                                 )}
                               </YStack>
                             </TouchableOpacity>
@@ -1600,7 +1619,7 @@ export default function BudgetScreen() {
                 compact={true}
                 budget={effectiveBudget}
                 spent={effectiveSpent}
-                isBudgetSetupComplete={store.isBudgetSetupComplete}
+                isBudgetSetupComplete={store.isBudgetSetupComplete || effectiveBudget > 0}
                 assets={Object.values(marketAssets)}
                 currencySymbol={currencySymbol}
                 currentCategoryTotals={currentCycleCategoryTotals}
@@ -1608,7 +1627,7 @@ export default function BudgetScreen() {
                 recurringSchedules={store.recurringSchedules || []}
                 savingsGoals={store.savingsGoals || []}
                 onPressSetBudget={() => {
-                  setAllowanceAmountInput(Number(effectiveBudget.toFixed(2)).toString());
+                  setAllowanceAmountInput(Number(baseAllowanceLimit.toFixed(2)).toString());
                   setShowEditAllowanceModal(true);
                 }}
                 onPressAllocateRecommended={(amt) => {
@@ -1691,13 +1710,13 @@ export default function BudgetScreen() {
                         paddingHorizontal: 10,
                         paddingVertical: 5,
                         borderRadius: 12,
-                        backgroundColor: isDark ? 'rgba(16, 185, 129, 0.14)' : '#ECFDF5',
+                        backgroundColor: theme.primaryTint,
                         borderWidth: 1,
-                        borderColor: isDark ? 'rgba(16, 185, 129, 0.28)' : '#A7F3D0',
+                        borderColor: theme.primaryBorder,
                       }}
                     >
-                      <PhosphorIcon name="Plus" size={12} color="#10B981" weight="bold" />
-                      <Text color="#10B981" fontSize={11.5} fontFamily={Fonts.bold}>
+                      <PhosphorIcon name="Plus" size={12} color={theme.primary} weight="bold" />
+                      <Text color={theme.primary} fontSize={11.5} fontFamily={Fonts.bold}>
                         Category
                       </Text>
                     </TouchableOpacity>
@@ -1721,19 +1740,21 @@ export default function BudgetScreen() {
                     style={[
                       styles.categoryCard,
                       {
-                        backgroundColor: theme.mode === 'hybrid' || theme.mode === 'light' ? '#FFFFFF' : '#131D31',
+                        backgroundColor: theme.surface,
+                        borderColor: theme.border,
+                        borderWidth: 1,
                         gap: 12,
                       },
                     ]}
                   >
                     <XStack alignItems="center" justifyContent="space-between">
                       <XStack alignItems="center" gap={6}>
-                        <PhosphorIcon name="Sparkle" size={16} color="#10B981" weight="fill" />
+                        <PhosphorIcon name="Sparkle" size={16} color={theme.primary} weight="fill" />
                         <Text color={theme.text} fontSize={14.5} fontFamily={Fonts.bold}>
                           Recommended Category Split
                         </Text>
                       </XStack>
-                      <Text color="#10B981" fontSize={12} fontFamily={Fonts.bold}>
+                      <Text color={theme.primary} fontSize={12} fontFamily={Fonts.bold}>
                         {currencySymbol}{effectiveBudget.toLocaleString()}
                       </Text>
                     </XStack>
@@ -1778,7 +1799,7 @@ export default function BudgetScreen() {
                                 </Text>
                               </YStack>
                             </XStack>
-                            <Text color="#10B981" fontSize={14} fontFamily={Fonts.bold}>
+                            <Text color={theme.primary} fontSize={14} fontFamily={Fonts.bold}>
                               {currencySymbol}{suggested.toLocaleString()}
                             </Text>
                           </XStack>
@@ -1794,10 +1815,10 @@ export default function BudgetScreen() {
                   {/* Expanded Live Search Input */}
                   <XStack
                     flex={1}
-                    backgroundColor={theme.mode === 'hybrid' || theme.mode === 'light' ? '#FFFFFF' : '#131D31'}
+                    backgroundColor={theme.surface}
                     borderRadius={12}
                     borderWidth={1}
-                    borderColor={theme.mode === 'hybrid' || theme.mode === 'light' ? '#E2E8F0' : 'rgba(255, 255, 255, 0.08)'}
+                    borderColor={theme.border}
                     paddingHorizontal={12}
                     height={42}
                     alignItems="center"
@@ -1838,11 +1859,11 @@ export default function BudgetScreen() {
                       styles.filterDropdownToggle,
                       {
                         backgroundColor: categoryFilter !== 'all' || showCategoryDropdown
-                          ? 'rgba(16, 185, 129, 0.12)'
-                          : (theme.mode === 'hybrid' || theme.mode === 'light' ? '#FFFFFF' : '#131D31'),
+                          ? theme.primaryTint
+                          : theme.surface,
                         borderColor: categoryFilter !== 'all' || showCategoryDropdown
-                          ? '#10B981'
-                          : (theme.mode === 'hybrid' || theme.mode === 'light' ? '#E2E8F0' : 'rgba(255, 255, 255, 0.08)'),
+                          ? theme.primary
+                          : theme.border,
                       },
                     ]}
                   >
@@ -1850,13 +1871,13 @@ export default function BudgetScreen() {
                       <PhosphorIcon
                         name="FunnelSimple"
                         size={16}
-                        color={categoryFilter !== 'all' || showCategoryDropdown ? '#10B981' : theme.textSecondary}
+                        color={categoryFilter !== 'all' || showCategoryDropdown ? theme.primary : theme.textSecondary}
                         weight={categoryFilter !== 'all' ? 'bold' : 'regular'}
                       />
                       <Text
                         fontSize={12.5}
                         fontFamily={Fonts.semiBold}
-                        color={categoryFilter !== 'all' || showCategoryDropdown ? '#10B981' : theme.text}
+                        color={categoryFilter !== 'all' || showCategoryDropdown ? theme.primary : theme.text}
                         numberOfLines={1}
                       >
                         {categoryFilter === 'all'
@@ -1870,7 +1891,7 @@ export default function BudgetScreen() {
                       <PhosphorIcon
                         name={showCategoryDropdown ? 'CaretUp' : 'CaretDown'}
                         size={12}
-                        color={categoryFilter !== 'all' || showCategoryDropdown ? '#10B981' : theme.textSecondary}
+                        color={categoryFilter !== 'all' || showCategoryDropdown ? theme.primary : theme.textSecondary}
                         weight="bold"
                       />
                     </XStack>
@@ -1883,8 +1904,8 @@ export default function BudgetScreen() {
                     style={[
                       styles.dropdownMenu,
                       {
-                        backgroundColor: theme.mode === 'hybrid' || theme.mode === 'light' ? '#FFFFFF' : '#131D31',
-                        borderColor: theme.mode === 'hybrid' || theme.mode === 'light' ? '#E2E8F0' : 'rgba(255, 255, 255, 0.12)',
+                        backgroundColor: theme.surface,
+                        borderColor: theme.border,
                       },
                     ]}
                   >
@@ -2038,7 +2059,10 @@ export default function BudgetScreen() {
                   {filteredCategories.map((cat) => {
                     const spent = getCycleSpentForCategory(cat);
                     const rawCustomCap = store.categoryLimits?.[cat] ?? 0;
-                    const hasCustomCap = rawCustomCap > 0 && rawCustomCap !== effectiveBudget;
+                    const hasCustomCap =
+                      rawCustomCap > 0 &&
+                      rawCustomCap !== store.totalBudget &&
+                      rawCustomCap !== effectiveBudget;
                     const allowanceCap = hasCustomCap
                       ? rawCustomCap
                       : effectiveBudget > 0
@@ -2057,14 +2081,14 @@ export default function BudgetScreen() {
                         onPress={() => setSelectedCategoryBreakdown(cat)}
                         activeOpacity={0.8}
                       >
-                        <View style={[styles.categoryCard, { backgroundColor: theme.mode === 'hybrid' || theme.mode === 'light' ? '#FFFFFF' : '#131D31' }, isOver && styles.categoryCardOver]}>
+                        <View style={[styles.categoryCard, { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1 }, isOver && styles.categoryCardOver]}>
                           <XStack justifyContent="space-between" alignItems="center" gap={8}>
                             <XStack alignItems="center" gap={12} flex={1} marginRight={6}>
                               <PhosphorCategoryIcon
                                 name={cat}
                                 size={26}
                                 primaryColor={theme.mode === 'dark' ? '#1E293B' : '#0F172A'}
-                                accentColor="#10B981"
+                                accentColor={theme.primary}
                               />
                               <YStack gap={2} flex={1}>
                                 <XStack alignItems="center" gap={6}>
@@ -2077,10 +2101,10 @@ export default function BudgetScreen() {
                                         paddingHorizontal: 6,
                                         paddingVertical: 1,
                                         borderRadius: 6,
-                                        backgroundColor: isDark ? 'rgba(16, 185, 129, 0.14)' : '#ECFDF5',
+                                        backgroundColor: theme.primaryTint,
                                       }}
                                     >
-                                      <Text color="#10B981" fontSize={9.5} fontFamily={Fonts.bold}>
+                                      <Text color={theme.primary} fontSize={9.5} fontFamily={Fonts.bold}>
                                         Custom
                                       </Text>
                                     </View>
@@ -2117,7 +2141,7 @@ export default function BudgetScreen() {
                                 <PhosphorIcon
                                   name="FunnelSimple"
                                   size={15}
-                                  color={hasCustomCap ? '#10B981' : theme.textSecondary}
+                                  color={hasCustomCap ? theme.primary : theme.textSecondary}
                                   weight={hasCustomCap ? 'bold' : 'regular'}
                                 />
                               </TouchableOpacity>
@@ -2184,8 +2208,8 @@ export default function BudgetScreen() {
           {activeTab === 'calendar' && (
             <YStack gap={16}>
               {/* 1. Month Selector Bar */}
-              <View style={[styles.monthSelectorBar, { backgroundColor: theme.mode === 'hybrid' || theme.mode === 'light' ? '#FFFFFF' : '#131D31' }]}>
-                <TouchableOpacity onPress={handlePrevMonth} style={[styles.monthArrowBtn, { backgroundColor: theme.mode === 'hybrid' || theme.mode === 'light' ? '#F5F5F5' : '#1E293B' }]} activeOpacity={0.7}>
+              <View style={[styles.monthSelectorBar, { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1 }]}>
+                <TouchableOpacity onPress={handlePrevMonth} style={[styles.monthArrowBtn, { backgroundColor: theme.backgroundElement }]} activeOpacity={0.7}>
                   <PhosphorIcon name="CaretLeft" size={16} color={theme.text} />
                 </TouchableOpacity>
 
@@ -2198,7 +2222,7 @@ export default function BudgetScreen() {
                   </Text>
                 </YStack>
 
-                <TouchableOpacity onPress={handleNextMonth} style={[styles.monthArrowBtn, { backgroundColor: theme.mode === 'hybrid' || theme.mode === 'light' ? '#F5F5F5' : '#1E293B' }]} activeOpacity={0.7}>
+                <TouchableOpacity onPress={handleNextMonth} style={[styles.monthArrowBtn, { backgroundColor: theme.backgroundElement }]} activeOpacity={0.7}>
                   <PhosphorIcon name="CaretRight" size={16} color={theme.text} />
                 </TouchableOpacity>
               </View>
@@ -2211,7 +2235,7 @@ export default function BudgetScreen() {
                     safeHaptic('light');
                     setActiveSelectedDay(null);
                   }}
-                  style={[styles.dayStripItem, { backgroundColor: theme.mode === 'hybrid' || theme.mode === 'light' ? '#FFFFFF' : '#131D31' }, activeSelectedDay === null && styles.dayStripItemActive]}
+                  style={[styles.dayStripItem, { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1 }, activeSelectedDay === null && [styles.dayStripItemActive, { backgroundColor: theme.primary, borderColor: theme.primary }]]}
                   activeOpacity={0.75}
                 >
                   <Text color={activeSelectedDay === null ? '#FFFFFF' : theme.textSecondary} fontSize={10} fontFamily={Fonts.bold}>
@@ -2231,7 +2255,7 @@ export default function BudgetScreen() {
                         safeHaptic('light');
                         setActiveSelectedDay(isSelected ? null : d.dateStr);
                       }}
-                      style={[styles.dayStripItem, { backgroundColor: theme.mode === 'hybrid' || theme.mode === 'light' ? '#FFFFFF' : '#131D31' }, isSelected && styles.dayStripItemActive]}
+                      style={[styles.dayStripItem, { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1 }, isSelected && [styles.dayStripItemActive, { backgroundColor: theme.primary, borderColor: theme.primary }]]}
                       activeOpacity={0.75}
                     >
                       <Text color={isSelected ? '#FFFFFF' : theme.textSecondary} fontSize={10} fontFamily={Fonts.medium}>
@@ -2241,7 +2265,7 @@ export default function BudgetScreen() {
                         {d.dayNum}
                       </Text>
                       {d.hasPurchases && (
-                        <View style={[styles.dayDot, isSelected && { backgroundColor: '#FFFFFF' }]} />
+                        <View style={[styles.dayDot, { backgroundColor: isSelected ? '#FFFFFF' : theme.primary }]} />
                       )}
                     </TouchableOpacity>
                   );
@@ -2253,9 +2277,9 @@ export default function BudgetScreen() {
                 {/* Search Input Bar */}
                 <XStack
                   alignItems="center"
-                  backgroundColor={theme.mode === 'hybrid' || theme.mode === 'light' ? '#FFFFFF' : '#131D31'}
+                  backgroundColor={theme.surface}
                   borderWidth={1}
-                  borderColor={theme.mode === 'hybrid' || theme.mode === 'light' ? '#E2E8F0' : 'rgba(255, 255, 255, 0.08)'}
+                  borderColor={theme.border}
                   borderRadius={12}
                   paddingHorizontal={12}
                   height={42}
@@ -2294,7 +2318,7 @@ export default function BudgetScreen() {
                 >
                   {(['all', 'expenses', 'income'] as const).map((filter) => {
                     const isActive = activityFilter === filter;
-                    const labels = { all: 'All Activity', expenses: 'Expenses', income: 'Income' };
+                    const labels = { all: 'All Activity', expenses: 'Expenses', income: 'Pocket Money' };
                     return (
                       <TouchableOpacity
                         key={filter}
@@ -2308,7 +2332,7 @@ export default function BudgetScreen() {
                           borderRadius: 8,
                           alignItems: 'center',
                           justifyContent: 'center',
-                          backgroundColor: isActive ? '#10B981' : 'transparent',
+                          backgroundColor: isActive ? theme.primary : 'transparent',
                         }}
                         activeOpacity={0.7}
                       >
@@ -2338,7 +2362,7 @@ export default function BudgetScreen() {
                     </Text>
                     <TouchableOpacity
                       onPress={() => setShowExpenseForm(true)}
-                      style={styles.emptyActionBtn}
+                      style={[styles.emptyActionBtn, { backgroundColor: theme.primary }]}
                       activeOpacity={0.8}
                     >
                       <Text color="#FFFFFF" fontSize={12.5} fontFamily={Fonts.bold}>
@@ -2348,7 +2372,7 @@ export default function BudgetScreen() {
                   </View>
                 ) : (
                   groupedTransactions.map((group, gIdx) => (
-                    <View key={gIdx} style={[styles.dailyGroupCard, { backgroundColor: theme.mode === 'hybrid' || theme.mode === 'light' ? '#FFFFFF' : '#131D31' }]}>
+                    <View key={gIdx} style={[styles.dailyGroupCard, { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1 }]}>
                       {/* Daily Group Header */}
                       <XStack justifyContent="space-between" alignItems="center" paddingHorizontal={16} paddingVertical={12} borderBottomWidth={1} borderBottomColor={theme.mode === 'hybrid' || theme.mode === 'light' ? '#F5F5F5' : '#1E293B'}>
                         <Text color={theme.text} fontSize={14.5} fontFamily={Fonts.bold}>
@@ -2380,7 +2404,7 @@ export default function BudgetScreen() {
                                   name={exp.category}
                                   size={22}
                                   primaryColor={theme.mode === 'dark' ? '#1E293B' : '#0F172A'}
-                                  accentColor="#10B981"
+                                  accentColor={theme.primary}
                                 />
                                 <YStack gap={2} flex={1}>
                                   <Text color={theme.text} fontSize={14} fontFamily={Fonts.bold} numberOfLines={1}>
@@ -2420,7 +2444,7 @@ export default function BudgetScreen() {
                                 <TouchableOpacity
                                   onPress={() => {
                                     Alert.alert(
-                                      exp.type === 'income' ? 'Delete Income' : 'Delete Expense',
+                                      exp.type === 'income' ? 'Delete Pocket Money' : 'Delete Expense',
                                       `Delete "${exp.name}"?`,
                                       [
                                         { text: 'Cancel', style: 'cancel' },
@@ -2486,9 +2510,9 @@ export default function BudgetScreen() {
               />
 
               {/* Savings Vault Hero Card */}
-              <View style={[styles.analyticsHeroCard, isDark && styles.analyticsHeroCardDark]}>
+              <View style={[styles.analyticsHeroCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
                 <YStack alignItems="center" gap={4} paddingVertical={12}>
-                  <Text color="#10B981" fontSize={11} fontFamily={Fonts.bold} letterSpacing={0.8} textTransform="uppercase">
+                  <Text color={theme.primary} fontSize={11} fontFamily={Fonts.bold} letterSpacing={0.8} textTransform="uppercase">
                     {activeCycleLabel} Savings
                   </Text>
                   <Text color={theme.text} fontSize={36} fontFamily={Fonts.extraBold}>
@@ -2523,16 +2547,14 @@ export default function BudgetScreen() {
                             borderRadius: 12,
                             alignItems: 'center',
                             backgroundColor: isSelected
-                              ? 'rgba(16, 185, 129, 0.14)'
-                              : isDark
-                              ? 'rgba(255, 255, 255, 0.04)'
-                              : 'rgba(15, 23, 42, 0.04)',
+                              ? theme.primaryTint
+                              : theme.backgroundElement,
                             borderWidth: 1,
-                            borderColor: isSelected ? '#10B981' : 'transparent',
+                            borderColor: isSelected ? theme.primary : 'transparent',
                           }}
                         >
                           <Text
-                            color={isSelected ? '#10B981' : theme.textSecondary}
+                            color={isSelected ? theme.primary : theme.textSecondary}
                             fontSize={10.5}
                             fontFamily={Fonts.bold}
                             textTransform="uppercase"
@@ -2556,7 +2578,7 @@ export default function BudgetScreen() {
               </View>
 
               {/* Transactions / Savings Records */}
-              <View style={[styles.categoryCard, { backgroundColor: theme.mode === 'hybrid' || theme.mode === 'light' ? '#FFFFFF' : '#131D31' }]}>
+              <View style={[styles.categoryCard, { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1 }]}>
                 <XStack justifyContent="space-between" alignItems="center" marginBottom={12}>
                   <Text color={theme.text} fontSize={16} fontFamily={Fonts.bold}>
                     {activeCycleLabel} Savings History
@@ -2577,8 +2599,8 @@ export default function BudgetScreen() {
                         borderBottomColor={theme.border}
                       >
                         <XStack alignItems="center" gap={12} flex={1} marginRight={8}>
-                          <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(16, 185, 129, 0.1)', alignItems: 'center', justifyContent: 'center' }}>
-                            <PhosphorIcon name="PiggyBank" size={20} color="#10B981" weight="duotone" />
+                          <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: theme.primaryTint, alignItems: 'center', justifyContent: 'center' }}>
+                            <PhosphorIcon name="PiggyBank" size={20} color={theme.primary} weight="duotone" />
                           </View>
                           <YStack flex={1}>
                             <Text color={theme.text} fontSize={14} fontFamily={Fonts.bold} numberOfLines={1}>
@@ -2616,7 +2638,7 @@ export default function BudgetScreen() {
           {activeTab === 'goals' && (
             <YStack gap={16}>
               {/* Smart Savings Coach Insights */}
-              <View style={[styles.darkMetricCard, { backgroundColor: theme.mode === 'hybrid' || theme.mode === 'light' ? '#FFFFFF' : '#131D31' }]}>
+              <View style={[styles.darkMetricCard, { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1 }]}>
                 <YStack padding={16} gap={10}>
                   <XStack alignItems="center" gap={8}>
                     <PhosphorIcon name="Lightbulb" size={16} color="#FBBF24" weight="fill" />
@@ -2678,7 +2700,7 @@ export default function BudgetScreen() {
 
               <TouchableOpacity
                 onPress={() => setShowAddGoalModal(true)}
-                style={styles.primaryActionButton}
+                style={[styles.primaryActionButton, { backgroundColor: theme.primary, shadowColor: theme.primary }]}
                 activeOpacity={0.85}
               >
                 <Text color="#FFFFFF" fontSize={14} fontFamily={Fonts.bold}>
@@ -2689,7 +2711,7 @@ export default function BudgetScreen() {
               {/* Goals list */}
               <YStack gap={10}>
                 {store.savingsGoals.length === 0 ? (
-                  <View style={[styles.emptyStateBox, { backgroundColor: theme.mode === 'hybrid' || theme.mode === 'light' ? '#FFFFFF' : '#131D31' }]}>
+                  <View style={[styles.emptyStateBox, { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1 }]}>
                     <Text color={theme.textSecondary} fontSize={12} fontFamily={Fonts.medium} textAlign="center">
                       No savings goals set yet. Tap above to create your first goal.
                     </Text>
@@ -2706,14 +2728,14 @@ export default function BudgetScreen() {
                     );
 
                     return (
-                      <View key={g.id} style={[styles.categoryCard, { backgroundColor: theme.mode === 'hybrid' || theme.mode === 'light' ? '#FFFFFF' : '#131D31' }]}>
+                      <View key={g.id} style={[styles.categoryCard, { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1 }]}>
                         <XStack justifyContent="space-between" alignItems="center">
                           <XStack alignItems="center" gap={12} flex={1} marginRight={8}>
                             <PhosphorCategoryIcon
                               name={g.category || g.name}
                               size={24}
                               primaryColor={theme.mode === 'dark' ? '#1E293B' : '#0F172A'}
-                              accentColor="#10B981"
+                              accentColor={theme.primary}
                             />
                             <YStack gap={2}>
                               <Text color={theme.text} fontSize={15} fontFamily={Fonts.bold}>
@@ -2725,7 +2747,7 @@ export default function BudgetScreen() {
                             </YStack>
                           </XStack>
                           <XStack alignItems="center" gap={10}>
-                            <Text color="#10B981" fontSize={14} fontFamily={Fonts.bold}>
+                            <Text color={theme.primary} fontSize={14} fontFamily={Fonts.bold}>
                               {progress}%
                             </Text>
                             <TouchableOpacity
@@ -2746,8 +2768,8 @@ export default function BudgetScreen() {
                           </XStack>
                         </XStack>
 
-                        <View style={[styles.catProgressBg, { backgroundColor: theme.mode === 'hybrid' || theme.mode === 'light' ? '#E2E8F0' : '#1E293B' }]}>
-                          <View style={[styles.catProgressBar, { width: `${progress}%`, backgroundColor: '#10B981' }]} />
+                        <View style={[styles.catProgressBg, { backgroundColor: theme.backgroundElement }]}>
+                          <View style={[styles.catProgressBar, { width: `${progress}%`, backgroundColor: theme.primary }]} />
                         </View>
 
                         {/* Savings Goal Pace Indicator */}
@@ -2791,10 +2813,10 @@ export default function BudgetScreen() {
                                 setContributeGoalId(g.id);
                                 setContributeAmount('');
                               }}
-                              style={[styles.contributeBtn, { flex: 1 }]}
+                              style={[styles.contributeBtn, { flex: 1, backgroundColor: theme.primaryTint }]}
                               activeOpacity={0.8}
                             >
-                              <Text color="#10B981" fontSize={12} fontFamily={Fonts.bold}>
+                              <Text color={theme.primary} fontSize={12} fontFamily={Fonts.bold}>
                                 Contribute
                               </Text>
                             </TouchableOpacity>
@@ -2840,11 +2862,11 @@ export default function BudgetScreen() {
           <View style={[styles.modalCard, { backgroundColor: isDark ? '#1E293B' : '#FFFFFF', borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : '#E2E8F0' }]}>
             <XStack justifyContent="space-between" alignItems="center" borderBottomWidth={1} borderBottomColor={isDark ? '#334155' : '#E2E8F0'} paddingBottom={12}>
               <XStack alignItems="center" gap={10}>
-                <View style={[styles.modalHeaderIconBadge, { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.15)' : '#E6F9F3' }]}>
-                  <PhosphorIcon name="Receipt" size={18} color="#10B981" weight="bold" />
+                <View style={[styles.modalHeaderIconBadge, { backgroundColor: theme.primaryTint }]}>
+                  <PhosphorIcon name="Receipt" size={18} color={theme.primary} weight="bold" />
                 </View>
                 <Text color={isDark ? '#FFFFFF' : '#0F172A'} fontSize={16} fontFamily={Fonts.bold}>
-                  {transactionType === 'income' ? 'Log Income' : 'Log Expense'}
+                  {transactionType === 'income' ? 'Log Pocket Money' : 'Log Expense'}
                 </Text>
               </XStack>
               <TouchableOpacity onPress={() => setShowExpenseForm(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
@@ -2853,18 +2875,18 @@ export default function BudgetScreen() {
             </XStack>
 
             <ScrollView contentContainerStyle={{ gap: 14, paddingTop: 14 }} showsVerticalScrollIndicator={false}>
-              {/* Transaction Type Switch: Expense vs Income */}
+              {/* Transaction Type Switch: Expense vs Pocket Money */}
               <XStack gap={8}>
                 {(['expense', 'income'] as const).map((txKind) => {
                   const active = transactionType === txKind;
-                  const activeBg = txKind === 'income' ? '#10B981' : '#EF4444';
+                  const activeBg = txKind === 'income' ? theme.primary : '#EF4444';
                   return (
                     <TouchableOpacity
                       key={txKind}
                       onPress={() => {
                         safeHaptic('light');
                         setTransactionType(txKind);
-                        setExpenseCategory(txKind === 'income' ? 'Allowance' : 'Food');
+                        setExpenseCategory(txKind === 'income' ? 'Pocket Money' : 'Food');
                       }}
                       activeOpacity={0.8}
                       style={{
@@ -2885,7 +2907,7 @@ export default function BudgetScreen() {
                           fontSize: 12.5,
                         }}
                       >
-                        {txKind === 'income' ? '+ Income / Allowance' : '- Expense'}
+                        {txKind === 'income' ? '+ Pocket Money' : '- Expense'}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -2898,31 +2920,24 @@ export default function BudgetScreen() {
                   <Text color={isDark ? '#94A3B8' : '#64748B'} fontSize={11} fontFamily={Fonts.bold} letterSpacing={0.5}>
                     CATEGORY
                   </Text>
-                  <Text color="#10B981" fontSize={11} fontFamily={Fonts.bold}>
+                  <Text color={theme.primary} fontSize={11} fontFamily={Fonts.bold}>
                     {CATEGORY_DISPLAY_NAMES[expenseCategory] || expenseCategory}
                   </Text>
                 </XStack>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
                   {(transactionType === 'income'
-                    ? ['Allowance', 'Part-Time', 'Scholarship', 'Gift', 'Miscellaneous']
+                    ? [...POCKET_MONEY_CATEGORIES]
                     : allExpenseCategories
                   ).map((cat) => {
                     const isSel = expenseCategory === cat;
-                    const incomeIconMap: Record<string, PhosphorIconName> = {
-                      Allowance: 'Wallet',
-                      'Part-Time': 'Briefcase',
-                      Scholarship: 'GraduationCap',
-                      Gift: 'Sparkle',
-                      Miscellaneous: 'Tag',
-                    };
                     const iconName: PhosphorIconName =
                       transactionType === 'income'
-                        ? incomeIconMap[cat] || 'Coins'
+                        ? POCKET_MONEY_ICONS[cat] || 'Coins'
                         : CATEGORY_ICONS[cat] || 'Tag';
                     const catColor =
                       transactionType === 'income'
-                        ? '#10B981'
-                        : CATEGORY_COLORS[cat] || '#10B981';
+                        ? theme.primary
+                        : CATEGORY_COLORS[cat] || theme.primary;
                     const displayName = CATEGORY_DISPLAY_NAMES[cat] || cat;
                     return (
                       <TouchableOpacity
@@ -2939,16 +2954,12 @@ export default function BudgetScreen() {
                           borderRadius: 20,
                           gap: 6,
                           backgroundColor: isSel
-                            ? '#10B981'
-                            : isDark
-                              ? '#0F172A'
-                              : '#F8FAFC',
+                            ? theme.primary
+                            : theme.background,
                           borderWidth: 1,
                           borderColor: isSel
-                            ? '#10B981'
-                            : isDark
-                              ? '#334155'
-                              : '#E2E8F0',
+                            ? theme.primary
+                            : theme.border,
                         }}
                         activeOpacity={0.7}
                       >
@@ -3007,8 +3018,8 @@ export default function BudgetScreen() {
 
               <FormInput
                 variant="default"
-                label={transactionType === 'income' ? 'Income Source / Label' : 'Item Name / Merchant'}
-                placeholder={transactionType === 'income' ? 'e.g. Weekly Allowance, Gift' : 'e.g. Jollibee, Jeepney'}
+                label={transactionType === 'income' ? 'Pocket Money Source / Label' : 'Item Name / Merchant'}
+                placeholder={transactionType === 'income' ? 'e.g. Extra Baon, Birthday Gift' : 'e.g. Jollibee, Jeepney'}
                 value={expenseName}
                 onChangeText={handleExpenseNameChange}
               />
@@ -3023,7 +3034,7 @@ export default function BudgetScreen() {
               <FormInput
                 variant="default"
                 label="Notes (Optional)"
-                placeholder={transactionType === 'income' ? 'e.g. Allowance from parents' : 'e.g. Lunch with friends'}
+                placeholder={transactionType === 'income' ? 'e.g. Extra pocket money from parents' : 'e.g. Lunch with friends'}
                 value={expenseNotes}
                 onChangeText={setExpenseNotes}
               />
@@ -3032,9 +3043,9 @@ export default function BudgetScreen() {
                 <TouchableOpacity onPress={() => setShowExpenseForm(false)} style={[styles.modalCancelBtn, { backgroundColor: isDark ? '#0F172A' : '#F5F5F5' }]}>
                   <Text color={isDark ? '#94A3B8' : '#64748B'} fontSize={13} fontFamily={Fonts.bold}>Cancel</Text>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={handleLogExpense} style={styles.modalSubmitBtn}>
+                <TouchableOpacity onPress={handleLogExpense} style={[styles.modalSubmitBtn, { backgroundColor: theme.primary }]}>
                   <Text color="#FFFFFF" fontSize={13} fontFamily={Fonts.bold}>
-                    {transactionType === 'income' ? 'Log Income' : 'Log Purchase'}
+                    {transactionType === 'income' ? 'Log Pocket Money' : 'Log Purchase'}
                   </Text>
                 </TouchableOpacity>
               </XStack>
@@ -3073,10 +3084,19 @@ export default function BudgetScreen() {
                   </Text>
                 </XStack>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
-                  {allExpenseCategories.map((cat) => {
+                  {(editingExpenseType === 'income'
+                    ? [...POCKET_MONEY_CATEGORIES]
+                    : allExpenseCategories
+                  ).map((cat) => {
                     const isSel = editExpenseCategory === cat;
-                    const iconName = CATEGORY_ICONS[cat] || 'Tag';
-                    const catColor = CATEGORY_COLORS[cat] || '#10B981';
+                    const iconName: PhosphorIconName =
+                      editingExpenseType === 'income'
+                        ? POCKET_MONEY_ICONS[cat] || 'Coins'
+                        : CATEGORY_ICONS[cat] || 'Tag';
+                    const catColor =
+                      editingExpenseType === 'income'
+                        ? '#10B981'
+                        : CATEGORY_COLORS[cat] || '#10B981';
                     const displayName = CATEGORY_DISPLAY_NAMES[cat] || cat;
                     return (
                       <TouchableOpacity
@@ -3124,7 +3144,7 @@ export default function BudgetScreen() {
                       </TouchableOpacity>
                     );
                   })}
-                  {transactionType === 'expense' && (
+                  {editingExpenseType === 'expense' && (
                     <TouchableOpacity
                       onPress={() => {
                         safeHaptic('light');
@@ -3167,7 +3187,7 @@ export default function BudgetScreen() {
                 <TouchableOpacity onPress={() => setShowEditExpenseModal(false)} style={[styles.modalCancelBtn, { backgroundColor: isDark ? '#0F172A' : '#F5F5F5' }]}>
                   <Text color={isDark ? '#94A3B8' : '#64748B'} fontSize={13} fontFamily={Fonts.bold}>Cancel</Text>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={handleSaveEditExpense} style={styles.modalSubmitBtn}>
+                <TouchableOpacity onPress={handleSaveEditExpense} style={[styles.modalSubmitBtn, { backgroundColor: theme.primary }]}>
                   <Text color="#FFFFFF" fontSize={13} fontFamily={Fonts.bold}>Save Changes</Text>
                 </TouchableOpacity>
               </XStack>
@@ -3220,7 +3240,7 @@ export default function BudgetScreen() {
                 <TouchableOpacity onPress={() => setEditGoalId(null)} style={[styles.modalCancelBtn, { backgroundColor: isDark ? '#0F172A' : '#F5F5F5' }]}>
                   <Text color={isDark ? '#94A3B8' : '#64748B'} fontSize={13} fontFamily={Fonts.bold}>Cancel</Text>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={handleSaveEditGoal} style={styles.modalSubmitBtn}>
+                <TouchableOpacity onPress={handleSaveEditGoal} style={[styles.modalSubmitBtn, { backgroundColor: theme.primary }]}>
                   <Text color="#FFFFFF" fontSize={13} fontFamily={Fonts.bold}>Save Changes</Text>
                 </TouchableOpacity>
               </XStack>
@@ -3260,7 +3280,7 @@ export default function BudgetScreen() {
                 <TouchableOpacity onPress={() => setShowAddGoalModal(false)} style={[styles.modalCancelBtn, { backgroundColor: isDark ? '#0F172A' : '#F5F5F5' }]}>
                   <Text color={isDark ? '#94A3B8' : '#64748B'} fontSize={13} fontFamily={Fonts.bold}>Cancel</Text>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={handleAddGoal} style={styles.modalSubmitBtn}>
+                <TouchableOpacity onPress={handleAddGoal} style={[styles.modalSubmitBtn, { backgroundColor: theme.primary }]}>
                   <Text color="#FFFFFF" fontSize={13} fontFamily={Fonts.bold}>Save Goal</Text>
                 </TouchableOpacity>
               </XStack>
@@ -3302,7 +3322,7 @@ export default function BudgetScreen() {
                 <TouchableOpacity onPress={() => setContributeGoalId(null)} style={[styles.modalCancelBtn, { backgroundColor: isDark ? '#0F172A' : '#F5F5F5' }]}>
                   <Text color={isDark ? '#94A3B8' : '#64748B'} fontSize={13} fontFamily={Fonts.bold}>Cancel</Text>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={handleContributeSavings} style={styles.modalSubmitBtn}>
+                <TouchableOpacity onPress={handleContributeSavings} style={[styles.modalSubmitBtn, { backgroundColor: theme.primary }]}>
                   <Text color="#FFFFFF" fontSize={13} fontFamily={Fonts.bold}>Contribute</Text>
                 </TouchableOpacity>
               </XStack>
@@ -3447,7 +3467,7 @@ export default function BudgetScreen() {
                     Use Flexible
                   </Text>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={handleSaveCategoryLimit} style={styles.modalSubmitBtn}>
+                <TouchableOpacity onPress={handleSaveCategoryLimit} style={[styles.modalSubmitBtn, { backgroundColor: theme.primary }]}>
                   <Text color="#FFFFFF" fontSize={13} fontFamily={Fonts.bold}>
                     Save Cap
                   </Text>
@@ -3527,7 +3547,7 @@ export default function BudgetScreen() {
                     Cancel
                   </Text>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={handleCreateCustomCategory} style={styles.modalSubmitBtn}>
+                <TouchableOpacity onPress={handleCreateCustomCategory} style={[styles.modalSubmitBtn, { backgroundColor: theme.primary }]}>
                   <Text color="#FFFFFF" fontSize={13} fontFamily={Fonts.bold}>
                     Add Category
                   </Text>
@@ -3577,7 +3597,7 @@ export default function BudgetScreen() {
               paddingHorizontal: 12,
               paddingVertical: 6,
               borderRadius: 8,
-              backgroundColor: '#10B981',
+              backgroundColor: theme.primary,
             }}
           >
             <Text color="#FFFFFF" fontSize={12} fontFamily={Fonts.bold}>

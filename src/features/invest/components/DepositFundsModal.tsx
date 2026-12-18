@@ -127,8 +127,8 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
               style={[
                 styles.sheet,
                 {
-                  backgroundColor: isDark ? '#111827' : '#FFFFFF',
-                  borderColor: isDark ? 'rgba(255, 255, 255, 0.09)' : '#E2E8F0',
+                  backgroundColor: theme.surface,
+                  borderColor: theme.border,
                   paddingBottom: Math.max(insets.bottom, 24),
                 },
               ]}
@@ -177,7 +177,7 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
                 <TouchableOpacity
                   style={[
                     styles.modeSwitchBtn,
-                    mode === 'add' && styles.modeSwitchBtnActive,
+                    mode === 'add' && { backgroundColor: theme.primary },
                   ]}
                   onPress={() => {
                     safeHaptic('light');
@@ -199,7 +199,7 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
                 <TouchableOpacity
                   style={[
                     styles.modeSwitchBtn,
-                    mode === 'set' && styles.modeSwitchBtnActive,
+                    mode === 'set' && { backgroundColor: theme.primary },
                   ]}
                   onPress={() => {
                     safeHaptic('light');
@@ -230,8 +230,8 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
                 ]}
               >
                 <View style={styles.accountCard}>
-                  <View style={[styles.accountIconWrap, { backgroundColor: 'rgba(16, 185, 129, 0.15)' }]}>
-                    <PhosphorIcon name="ChartLineUp" size={18} color="#10B981" weight="fill" />
+                  <View style={[styles.accountIconWrap, { backgroundColor: theme.primaryTint }]}>
+                    <PhosphorIcon name="ChartLineUp" size={18} color={theme.primary} weight="fill" />
                   </View>
                   <View style={styles.accountInfo}>
                     <Text style={[styles.accountName, { color: theme.text }]}>
@@ -245,8 +245,8 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
                       })}
                     </Text>
                   </View>
-                  <View style={styles.accountBadge}>
-                    <Text style={styles.accountBadgeText}>SIMULATOR</Text>
+                  <View style={[styles.accountBadge, { backgroundColor: theme.primaryTint }]}>
+                    <Text style={[styles.accountBadgeText, { color: theme.primary }]}>SIMULATOR</Text>
                   </View>
                 </View>
 
@@ -261,7 +261,7 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
                   <Text style={[styles.metaLabel, { color: theme.textSecondary }]}>
                     New Buying Power
                   </Text>
-                  <Text style={styles.previewResultValue}>
+                  <Text style={[styles.previewResultValue, { color: theme.primary }]}>
                     {currencySymbol}
                     {previewBalance.toLocaleString(undefined, {
                       minimumFractionDigits: 2,
@@ -282,7 +282,7 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
                   isOverCap && styles.heroInputCardError,
                 ]}
               >
-                <Text style={styles.heroPrefix}>{currencySymbol}</Text>
+                <Text style={[styles.heroPrefix, { color: theme.primary }]}>{currencySymbol}</Text>
                 <TextInput
                   style={[styles.heroInput, { color: theme.text }]}
                   placeholder="0.00"
@@ -291,7 +291,7 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
                   value={amount}
                   onChangeText={(val) => setAmount(formatNumberMask(val))}
                   autoFocus={true}
-                  selectionColor="#10B981"
+                  selectionColor={theme.primary}
                 />
               </View>
 
@@ -315,11 +315,11 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
                   borderRadius: 10,
                   borderWidth: 1,
                   marginBottom: 10,
-                  backgroundColor: 'rgba(16, 185, 129, 0.1)',
-                  borderColor: 'rgba(16, 185, 129, 0.28)',
+                  backgroundColor: theme.primaryTint,
+                  borderColor: theme.primaryBorder,
                 }}
               >
-                <PhosphorIcon name="Sparkle" size={15} color="#10B981" weight="fill" />
+                <PhosphorIcon name="Sparkle" size={15} color={theme.primary} weight="fill" />
                 <Text
                   style={{
                     flex: 1,
@@ -378,6 +378,7 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
               <TouchableOpacity
                 style={[
                   styles.primaryCta,
+                  { backgroundColor: theme.primary },
                   !canSubmit && (isDark ? styles.primaryCtaDisabled : { backgroundColor: '#E2E8F0' }),
                 ]}
                 onPress={handleSubmit}

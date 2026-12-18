@@ -4,7 +4,7 @@ import { storage } from '../../src/utils/storage';
 describe('themeStore', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    useThemeStore.setState({ mode: 'hybrid', primaryColor: 'green' });
+    useThemeStore.setState({ mode: 'hybrid', primaryColor: 'green', colorCombo: 'classic' });
   });
 
   test('setMode updates mode and persists to storage', async () => {
@@ -35,11 +35,30 @@ describe('themeStore', () => {
     expect(useThemeStore.getState().primaryColor).toBe('teal');
   });
 
-  test('hydrate with null values in storage falls back to defaults hybrid and green', async () => {
+  test('hydrate with null values in storage falls back to defaults hybrid, green, and classic', async () => {
     jest.spyOn(storage, 'getItem').mockResolvedValue(null);
 
     await useThemeStore.getState().hydrate();
     expect(useThemeStore.getState().mode).toBe('hybrid');
     expect(useThemeStore.getState().primaryColor).toBe('green');
+    expect(useThemeStore.getState().colorCombo).toBe('classic');
+  });
+
+  test('applyColorCombination updates both colorCombo and paired recommendedAccent and persists both', async () => {
+    const setItemSpy = jest.spyOn(storage, 'setItem');
+    await useThemeStore.getState().applyColorCombination('lavender');
+
+    expect(useThemeStore.getState().colorCombo).toBe('lavender');
+    expect(useThemeStore.getState().primaryColor).toBe('purple');
+    expect(setItemSpy).toHaveBeenCalledWith('cbudget_color_combo', 'lavender');
+    expect(setItemSpy).toHaveBeenCalledWith('cbudget_primary_color', 'purple');
+  });
+
+  test('setColorCombo updates only colorCombo so users can mix and match accents', async () => {
+    useThemeStore.setState({ mode: 'dark', primaryColor: 'rose', colorCombo: 'classic' });
+    await useThemeStore.getState().setColorCombo('ocean');
+
+    expect(useThemeStore.getState().colorCombo).toBe('ocean');
+    expect(useThemeStore.getState().primaryColor).toBe('rose');
   });
 });

@@ -35,14 +35,14 @@ export default function InvestDetailsScreen() {
   const router = useRouter();
   const theme = useTheme();
   const isDark = theme.mode === 'dark';
-  const screenBg = isDark ? '#0B132B' : theme.background;
-  const cardBg = isDark ? '#111C35' : theme.surface;
-  const cardBorder = isDark ? 'rgba(255, 255, 255, 0.08)' : theme.border;
-  const textColor = isDark ? '#FFFFFF' : theme.text;
-  const textMuted = isDark ? '#8D99AE' : theme.textSecondary;
-  const subcardBg = isDark ? 'rgba(11, 19, 43, 0.65)' : 'rgba(0, 0, 0, 0.03)';
-  const subcardBorder = isDark ? 'rgba(255, 255, 255, 0.06)' : theme.border;
-  const dividerColor = isDark ? 'rgba(255, 255, 255, 0.08)' : theme.border;
+  const screenBg = theme.background;
+  const cardBg = theme.surface;
+  const cardBorder = theme.border;
+  const textColor = theme.text;
+  const textMuted = theme.textSecondary;
+  const subcardBg = theme.backgroundElement;
+  const subcardBorder = theme.border;
+  const dividerColor = theme.border;
 
   useEffect(() => {
     setStatusBarStyle(isDark ? 'light' : 'dark');

@@ -207,8 +207,10 @@ export default function LearnScreen() {
               <CbudgetCard
                 padding={18}
                 gap={14}
-                backgroundColor={theme.mode === 'dark' ? 'rgba(16, 185, 129, 0.08)' : '#F0FDF4'}
-                borderColor={theme.mode === 'dark' ? 'rgba(16, 185, 129, 0.2)' : '#DCFCE7'}
+                style={{
+                  backgroundColor: theme.primaryTint,
+                  borderColor: theme.primaryBorder,
+                }}
                 elevation={0}
               >
                 <View style={styles.summaryTop}>
@@ -267,8 +269,8 @@ export default function LearnScreen() {
                   style={[
                     styles.searchBar,
                     {
-                      backgroundColor: theme.mode === 'dark' ? '#131D31' : '#FFFFFF',
-                      borderColor: theme.mode === 'dark' ? 'rgba(255, 255, 255, 0.08)' : '#E2E8F0',
+                      backgroundColor: theme.surface,
+                      borderColor: theme.border,
                     },
                   ]}
                 >

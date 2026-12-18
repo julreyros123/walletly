@@ -168,11 +168,11 @@ export function AppSettingsSection({ theme }: AppSettingsSectionProps) {
             paddingVertical={14}
           >
             <XStack alignItems="center" gap={12} flex={1}>
-              <View style={[styles.iconBox, { backgroundColor: 'rgba(16, 185, 129, 0.12)' }]}>
+              <View style={[styles.iconBox, { backgroundColor: `${theme.primary}1F` }]}>
                 <PhosphorIcon
                   name="SpeakerHigh"
                   size={18}
-                  color="#10B981"
+                  color={theme.primary}
                   weight="fill"
                 />
               </View>
@@ -191,7 +191,7 @@ export function AppSettingsSection({ theme }: AppSettingsSectionProps) {
                 safeHaptic('light');
                 setSoundEffectsEnabled(val);
               }}
-              trackColor={{ false: '#334155', true: '#10B981' }}
+              trackColor={{ false: '#334155', true: theme.primary }}
               thumbColor="#FFFFFF"
             />
           </XStack>
@@ -227,7 +227,7 @@ export function AppSettingsSection({ theme }: AppSettingsSectionProps) {
                 safeHaptic('light');
                 setHapticsEnabled(val);
               }}
-              trackColor={{ false: '#334155', true: '#10B981' }}
+              trackColor={{ false: '#334155', true: theme.primary }}
               thumbColor="#FFFFFF"
             />
           </XStack>
@@ -300,7 +300,7 @@ export function AppSettingsSection({ theme }: AppSettingsSectionProps) {
                 }
                 setNotificationsEnabled(val);
               }}
-              trackColor={{ false: '#334155', true: '#10B981' }}
+              trackColor={{ false: '#334155', true: theme.primary }}
               thumbColor="#FFFFFF"
             />
           </XStack>
@@ -338,7 +338,7 @@ export function AppSettingsSection({ theme }: AppSettingsSectionProps) {
                 safeHaptic('light');
                 setStreakRemindersEnabled(val);
               }}
-              trackColor={{ false: '#334155', true: '#10B981' }}
+              trackColor={{ false: '#334155', true: theme.primary }}
               thumbColor="#FFFFFF"
             />
           </XStack>
@@ -376,7 +376,7 @@ export function AppSettingsSection({ theme }: AppSettingsSectionProps) {
                 safeHaptic('light');
                 setWeeklyReportEnabled(val);
               }}
-              trackColor={{ false: '#334155', true: '#10B981' }}
+              trackColor={{ false: '#334155', true: theme.primary }}
               thumbColor="#FFFFFF"
             />
           </XStack>
@@ -390,11 +390,11 @@ export function AppSettingsSection({ theme }: AppSettingsSectionProps) {
             style={{ borderTopWidth: 1, borderTopColor: theme.border, opacity: notificationsEnabled ? 1 : 0.5 }}
           >
             <XStack alignItems="center" gap={12} flex={1}>
-              <View style={[styles.iconBox, { backgroundColor: 'rgba(16, 185, 129, 0.12)' }]}>
+              <View style={[styles.iconBox, { backgroundColor: `${theme.primary}1F` }]}>
                 <PhosphorIcon
                   name="DeviceMobile"
                   size={18}
-                  color="#10B981"
+                  color={theme.primary}
                   weight="fill"
                 />
               </View>
@@ -424,7 +424,7 @@ export function AppSettingsSection({ theme }: AppSettingsSectionProps) {
                 );
               }}
               style={{
-                backgroundColor: notificationsEnabled ? '#10B981' : '#334155',
+                backgroundColor: notificationsEnabled ? theme.primary : '#334155',
                 paddingHorizontal: 12,
                 paddingVertical: 8,
                 borderRadius: 8,
@@ -513,7 +513,7 @@ export function AppSettingsSection({ theme }: AppSettingsSectionProps) {
             style={[
               styles.badgePill,
               {
-                backgroundColor: guardianLinked ? 'rgba(16, 185, 129, 0.1)' : 'rgba(148, 163, 184, 0.1)',
+                backgroundColor: guardianLinked ? `${theme.primary}1A` : 'rgba(148, 163, 184, 0.1)',
               },
             ]}
           >
@@ -523,11 +523,11 @@ export function AppSettingsSection({ theme }: AppSettingsSectionProps) {
                   width: 5,
                   height: 5,
                   borderRadius: 2.5,
-                  backgroundColor: guardianLinked ? '#10B981' : theme.textSecondary,
+                  backgroundColor: guardianLinked ? theme.primary : theme.textSecondary,
                 }}
               />
               <Text
-                color={guardianLinked ? '#10B981' : theme.textSecondary}
+                color={guardianLinked ? theme.primary : theme.textSecondary}
                 fontSize={10}
                 fontFamily={Fonts.bold}
                 letterSpacing={0.5}
@@ -540,11 +540,11 @@ export function AppSettingsSection({ theme }: AppSettingsSectionProps) {
 
         <CbudgetCard padding={16} gap={12}>
           <XStack alignItems="center" gap={12}>
-            <View style={[styles.iconBox, { backgroundColor: 'rgba(16, 185, 129, 0.15)' }]}>
+            <View style={[styles.iconBox, { backgroundColor: `${theme.primary}26` }]}>
               <PhosphorIcon
                 name="UsersThree"
                 size={20}
-                color="#10B981"
+                color={theme.primary}
                 weight="fill"
               />
             </View>
@@ -583,13 +583,13 @@ export function AppSettingsSection({ theme }: AppSettingsSectionProps) {
                 onPress={() => handleSendGuardianReport()}
                 style={[
                   styles.guardianBtn,
-                  { flex: 1.2, borderColor: '#10B981', backgroundColor: 'rgba(16, 185, 129, 0.12)' },
+                  { flex: 1.2, borderColor: theme.primary, backgroundColor: `${theme.primary}1F` },
                 ]}
                 activeOpacity={0.7}
               >
                 <XStack alignItems="center" justifyContent="center" gap={6}>
-                  <PhosphorIcon name="PaperPlaneTilt" size={15} color="#10B981" weight="fill" />
-                  <Text color="#10B981" fontSize={12.5} fontFamily={Fonts.bold}>
+                  <PhosphorIcon name="PaperPlaneTilt" size={15} color={theme.primary} weight="fill" />
+                  <Text color={theme.primary} fontSize={12.5} fontFamily={Fonts.bold}>
                     Send Report
                   </Text>
                 </XStack>
@@ -710,13 +710,13 @@ export function AppSettingsSection({ theme }: AppSettingsSectionProps) {
                     }}
                     style={[
                       styles.modalActionBtn,
-                      { backgroundColor: 'rgba(16, 185, 129, 0.12)', borderWidth: 1, borderColor: '#10B981' },
+                      { backgroundColor: `${theme.primary}1F`, borderWidth: 1, borderColor: theme.primary },
                     ]}
                     activeOpacity={0.8}
                   >
                     <XStack alignItems="center" justifyContent="center" gap={6}>
-                      <PhosphorIcon name="PaperPlaneTilt" size={15} color="#10B981" weight="fill" />
-                      <Text color="#10B981" fontSize={13.5} fontFamily={Fonts.bold}>
+                      <PhosphorIcon name="PaperPlaneTilt" size={15} color={theme.primary} weight="fill" />
+                      <Text color={theme.primary} fontSize={13.5} fontFamily={Fonts.bold}>
                         Send Progress Report Now
                       </Text>
                     </XStack>

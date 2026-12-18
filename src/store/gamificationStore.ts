@@ -563,6 +563,7 @@ export interface CycleMetrics {
   cycle: 'daily' | 'weekly' | 'monthly';
   cycleName: string;
   limit: number;
+  effectiveBudget: number;
   spent: number;
   income: number;
   netSpent: number;
@@ -614,16 +615,18 @@ export function getCycleMetrics(
   }
 
   // Allowance income (such as Recurring Allowance) represents the cycle's allowance itself
-  // rather than extra bonus income stacked on top of an existing budget limit.
+  // rather than extra pocket money stacked on top of an existing budget limit.
   const effectiveAllowanceBase = Math.max(limit, allowanceIncome);
+  const effectiveBudget = effectiveAllowanceBase + extraIncome;
   const income = allowanceIncome + extraIncome;
   const netSpent = Math.max(0, expenses - extraIncome);
-  const balance = Math.max(0, effectiveAllowanceBase + extraIncome - expenses);
+  const balance = Math.max(0, effectiveBudget - expenses);
 
   return {
     cycle,
     cycleName,
     limit,
+    effectiveBudget,
     spent: expenses,
     income,
     netSpent,
@@ -1037,7 +1040,9 @@ async function executePersistState(
     const ownerKey = targetUserId && targetUserId !== 'guest' ? targetUserId : 'guest';
     const cycleMetrics = getCycleMetrics(state, state.currency || 'PHP');
     const effectiveBudgetForEngine =
-      state.isBudgetSetupComplete || cycleMetrics.spent > 0 ? cycleMetrics.limit : 0;
+      state.isBudgetSetupComplete || cycleMetrics.spent > 0 || cycleMetrics.effectiveBudget > 0
+        ? cycleMetrics.effectiveBudget
+        : 0;
     const budgetEval = evaluateBudget(effectiveBudgetForEngine, cycleMetrics.spent);
     const investAlloc = computeInvestmentAllocation(
       budgetEval.status,
@@ -1631,12 +1636,15 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         { ...state, loggedExpenses: updatedExpenses },
         state.currency || 'PHP'
       );
-      const nextBudgetingScore = computeBudgetingScore(state.totalBudget, nextCycleMetrics.spent);
+      const nextBudgetingScore = computeBudgetingScore(
+        nextCycleMetrics.effectiveBudget,
+        nextCycleMetrics.spent
+      );
 
       if (
-        state.totalBudget > 0 &&
-        nextCycleMetrics.spent > state.totalBudget &&
-        prevCycleMetrics.spent <= state.totalBudget
+        nextCycleMetrics.effectiveBudget > 0 &&
+        nextCycleMetrics.spent > nextCycleMetrics.effectiveBudget &&
+        prevCycleMetrics.spent <= prevCycleMetrics.effectiveBudget
       ) {
         try {
           const { sendPhoneNotificationAsync, NOTIFICATION_CHANNELS } = require('@/utils/notifications');
@@ -1645,7 +1653,7 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
           const sym = curr === 'PHP' ? '₱' : curr === 'EUR' ? '€' : curr === 'GBP' ? '£' : '$';
           sendPhoneNotificationAsync({
             title: '⚠️ Smart Budget Alert: Spending Limit Exceeded',
-            body: `Cycle expenses reached ${sym}${nextCycleMetrics.spent.toFixed(2)}, exceeding your ${sym}${state.totalBudget.toFixed(2)} ${nextCycleMetrics.cycle} budget limit.`,
+            body: `Cycle expenses reached ${sym}${nextCycleMetrics.spent.toFixed(2)}, exceeding your ${sym}${nextCycleMetrics.effectiveBudget.toFixed(2)} ${nextCycleMetrics.cycle} budget limit.`,
             channelId: NOTIFICATION_CHANNELS.BUDGET_GUARD,
           }).catch((notifErr: unknown) => {
             console.warn('[GamificationStore] Budget alert notification failed:', notifErr);
@@ -1817,8 +1825,18 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         }
       }
 
+      const nextCycleMetrics = getCycleMetrics(
+        { ...state, loggedExpenses: updatedExpenses },
+        state.currency || 'PHP'
+      );
+      const nextBudgetingScore = computeBudgetingScore(
+        nextCycleMetrics.effectiveBudget,
+        nextCycleMetrics.spent
+      );
+
       const next = {
         loggedExpenses: updatedExpenses,
+        budgetingScore: nextBudgetingScore,
         savingsRecords: nextSavingsRecords,
         unspentSavingsVault: nextUnspentSavingsVault,
       };
@@ -1907,7 +1925,10 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         { ...state, loggedExpenses: updatedExpenses },
         state.currency || 'PHP'
       );
-      const nextBudgetingScore = computeBudgetingScore(state.totalBudget, nextCycleMetrics.spent);
+      const nextBudgetingScore = computeBudgetingScore(
+        nextCycleMetrics.effectiveBudget,
+        nextCycleMetrics.spent
+      );
 
       let nextSavingsRecords = state.savingsRecords || [];
       let nextUnspentSavingsVault = state.unspentSavingsVault || 0;
@@ -1982,7 +2003,10 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         { ...state, loggedExpenses: updatedExpenses },
         state.currency || 'PHP'
       );
-      const nextBudgetingScore = computeBudgetingScore(state.totalBudget, nextCycleMetrics.spent);
+      const nextBudgetingScore = computeBudgetingScore(
+        nextCycleMetrics.effectiveBudget,
+        nextCycleMetrics.spent
+      );
 
       let nextSavingsRecords = state.savingsRecords || [];
       let nextUnspentSavingsVault = state.unspentSavingsVault || 0;
@@ -2061,10 +2085,11 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
 
     set((state) => {
       const incomeId = generateUUID();
+      const resolvedCategory = category || 'Pocket Money';
       const newIncome: Expense = {
         id: incomeId,
         name,
-        category: category || 'Income',
+        category: resolvedCategory,
         amount,
         date: date || getLocalDateString(),
         time: time || format12HourTime(),
@@ -2072,9 +2097,18 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         type: 'income',
       };
       const updatedExpenses = [newIncome, ...state.loggedExpenses];
+      const nextCycleMetrics = getCycleMetrics(
+        { ...state, loggedExpenses: updatedExpenses },
+        state.currency || 'PHP'
+      );
+      const nextBudgetingScore = computeBudgetingScore(
+        nextCycleMetrics.effectiveBudget,
+        nextCycleMetrics.spent
+      );
       const xpUpdate = applyXpGain(state, 10);
       const next = {
         loggedExpenses: updatedExpenses,
+        budgetingScore: nextBudgetingScore,
         ...xpUpdate,
       };
       persistState({ ...state, ...next });
@@ -2091,8 +2125,8 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
                 user_id: session.user.id,
                 owner_id: session.user.id,
                 type: 'income',
-                category: category || 'Income',
-                category_id: category || 'Income',
+                category: resolvedCategory,
+                category_id: resolvedCategory,
                 amount,
                 description: notes ? `${name} - ${notes}` : name,
                 transaction_date: toISODate(date),

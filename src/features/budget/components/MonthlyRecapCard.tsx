@@ -54,9 +54,9 @@ export function MonthlyRecapCard({
     [loggedExpenses, savingsRecords, monthOffset, currencySymbol]
   );
 
-  const cardBg = isDark ? '#131D31' : '#FFFFFF';
-  const cardBorder = isDark ? 'rgba(255, 255, 255, 0.08)' : '#E2E8F0';
-  const tileBg = isDark ? 'rgba(255, 255, 255, 0.04)' : '#F8FAFC';
+  const cardBg = theme.surface;
+  const cardBorder = theme.border;
+  const tileBg = theme.backgroundElement;
 
   const fmt = (n: number) =>
     `${currencySymbol}${n.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
@@ -160,7 +160,7 @@ export function MonthlyRecapCard({
       {/* Income vs Expenses & Savings Rate Row */}
       <View style={[styles.savingsRateRow, { backgroundColor: tileBg }]}>
         <View style={styles.savingsRateCol}>
-          <Text style={[styles.tileLabel, { color: theme.textSecondary }]}>Income vs. Expenses</Text>
+          <Text style={[styles.tileLabel, { color: theme.textSecondary }]}>Pocket Money vs. Expenses</Text>
           <Text style={[styles.savingsRateSub, { color: theme.text }]} numberOfLines={1}>
             +{fmt(recap.totalIncome)} in · -{fmt(recap.totalSpent)} out
           </Text>

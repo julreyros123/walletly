@@ -487,15 +487,15 @@ export default function InvestScreen() {
     } as any);
   };
 
-  const screenBg = isDark ? '#0B132B' : theme.background;
-  const cardBg = isDark ? '#1C2541' : theme.surface;
-  const cardBorder = isDark ? 'rgba(255, 255, 255, 0.08)' : theme.border;
-  const gridCardBg = isDark ? '#131D33' : theme.surface;
-  const textColor = isDark ? '#FFFFFF' : theme.text;
-  const textMuted = isDark ? '#8D99AE' : theme.textSecondary;
-  const textSubtle = isDark ? 'rgba(255, 255, 255, 0.55)' : theme.textSecondary;
-  const subcardBg = isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(0, 0, 0, 0.03)';
-  const dividerColor = isDark ? 'rgba(255, 255, 255, 0.06)' : theme.border;
+  const screenBg = theme.background;
+  const cardBg = theme.surface;
+  const cardBorder = theme.border;
+  const gridCardBg = theme.surface;
+  const textColor = theme.text;
+  const textMuted = theme.textSecondary;
+  const textSubtle = theme.textSecondary;
+  const subcardBg = theme.backgroundElement;
+  const dividerColor = theme.border;
 
   return (
     <YStack flex={1} backgroundColor={screenBg}>
@@ -769,7 +769,7 @@ export default function InvestScreen() {
                           borderRadius: 6,
                           justifyContent: 'center',
                           alignItems: 'center',
-                          backgroundColor: isSelected ? '#10B981' : 'transparent',
+                          backgroundColor: isSelected ? theme.primary : 'transparent',
                         }}
                       >
                         <Text
@@ -1108,7 +1108,7 @@ export default function InvestScreen() {
                       flex: 1,
                       height: 38,
                       borderRadius: 10,
-                      backgroundColor: '#10B981',
+                      backgroundColor: theme.primary,
                       flexDirection: 'row',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -1140,7 +1140,7 @@ export default function InvestScreen() {
                       gap: 6,
                     }}
                   >
-                    <PhosphorIcon name="MagnifyingGlass" size={15} color="#10B981" weight="bold" />
+                    <PhosphorIcon name="MagnifyingGlass" size={15} color={theme.primary} weight="bold" />
                     <Text color={textColor} fontSize={12} style={{ fontFamily: Fonts.bold }}>
                       Explore Market
                     </Text>
@@ -1161,7 +1161,7 @@ export default function InvestScreen() {
                     <Text color={textMuted} fontSize={12} style={{ fontFamily: Fonts.medium }} lineHeight={16}>
                       Buying Power
                     </Text>
-                    <Text color="#10B981" fontSize={15} style={{ fontFamily: Fonts.bold }} lineHeight={20}>
+                    <Text color={theme.primary} fontSize={15} style={{ fontFamily: Fonts.bold }} lineHeight={20}>
                       {currencySymbol}{store.virtualBalance.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                     </Text>
                   </YStack>
@@ -1175,13 +1175,13 @@ export default function InvestScreen() {
                     </Text>
                     <XStack gap={10} flexShrink={0}>
                       <XStack gap={4} alignItems="center">
-                        <View width={6} height={6} borderRadius={3} backgroundColor="#1D8348" />
+                        <View width={6} height={6} borderRadius={3} style={{ backgroundColor: theme.primaryDark }} />
                         <Text color={textMuted} fontSize={11} style={{ fontFamily: Fonts.medium }}>
                           Stocks ({totalPortfolioValue > 0 ? Math.round((holdingsValue / totalPortfolioValue) * 100) : 0}%)
                         </Text>
                       </XStack>
                       <XStack gap={4} alignItems="center">
-                        <View width={6} height={6} borderRadius={3} backgroundColor="#10B981" />
+                        <View width={6} height={6} borderRadius={3} style={{ backgroundColor: theme.primary }} />
                         <Text color={textMuted} fontSize={11} style={{ fontFamily: Fonts.medium }}>
                           Cash ({totalPortfolioValue > 0 ? Math.round((store.virtualBalance / totalPortfolioValue) * 100) : 100}%)
                         </Text>
@@ -1193,12 +1193,12 @@ export default function InvestScreen() {
                     <View 
                       width={`${totalPortfolioValue > 0 ? Math.min(100, (holdingsValue / totalPortfolioValue) * 100) : 0}%`} 
                       height="100%" 
-                      backgroundColor="#1D8348" 
+                      style={{ backgroundColor: theme.primaryDark }} 
                     />
                     <View 
                       width={`${totalPortfolioValue > 0 ? Math.min(100, (store.virtualBalance / totalPortfolioValue) * 100) : 100}%`} 
                       height="100%" 
-                      backgroundColor="#10B981" 
+                      style={{ backgroundColor: theme.primary }} 
                     />
                   </View>
                 </YStack>
@@ -1206,9 +1206,9 @@ export default function InvestScreen() {
 
               {/* ==================== RB-PFDSE ALLOCATION & EQUATION 4 REPLAY SIMULATOR ==================== */}
               <RuleBasedSimulatorCard
-                budget={cycleMetrics.limit}
+                budget={cycleMetrics.effectiveBudget}
                 spent={cycleMetrics.spent}
-                isBudgetSetupComplete={store.isBudgetSetupComplete}
+                isBudgetSetupComplete={store.isBudgetSetupComplete || cycleMetrics.effectiveBudget > 0}
                 assets={assets}
                 currencySymbol={currencySymbol}
                 onSelectTicker={(ticker) => navigateToDetails(ticker)}
@@ -1228,14 +1228,16 @@ export default function InvestScreen() {
 
                   {ownedAssets.length > 0 && (
                     <View
-                      backgroundColor="rgba(16, 185, 129, 0.12)"
+                      style={{
+                        backgroundColor: theme.primaryTint,
+                        borderColor: theme.primaryBorder,
+                      }}
                       paddingHorizontal={8}
                       paddingVertical={3}
                       borderRadius={8}
                       borderWidth={1}
-                      borderColor="rgba(16, 185, 129, 0.25)"
                     >
-                      <Text color="#10B981" fontSize={11} style={{ fontFamily: Fonts.bold }}>
+                      <Text color={theme.primary} fontSize={11} style={{ fontFamily: Fonts.bold }}>
                         {currencySymbol}{holdingsValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </Text>
                     </View>
@@ -1256,13 +1258,15 @@ export default function InvestScreen() {
                       width={52}
                       height={52}
                       borderRadius={26}
-                      backgroundColor="rgba(16, 185, 129, 0.12)"
                       alignItems="center"
                       justifyContent="center"
                       borderWidth={1}
-                      borderColor="rgba(16, 185, 129, 0.25)"
+                      style={{
+                        backgroundColor: theme.primaryTint,
+                        borderColor: theme.primaryBorder,
+                      }}
                     >
-                      <PhosphorIcon name="TrendUp" size={24} color="#10B981" weight="duotone" />
+                      <PhosphorIcon name="TrendUp" size={24} color={theme.primary} weight="duotone" />
                     </View>
                     <YStack alignItems="center" gap={4}>
                       <Text color={textColor} fontSize={15} style={{ fontFamily: Fonts.bold }}>
@@ -1282,7 +1286,7 @@ export default function InvestScreen() {
                         flexDirection: 'row',
                         alignItems: 'center',
                         gap: 6,
-                        backgroundColor: '#10B981',
+                        backgroundColor: theme.primary,
                         paddingHorizontal: 16,
                         paddingVertical: 10,
                         borderRadius: 12,
@@ -1554,7 +1558,7 @@ export default function InvestScreen() {
                       <PhosphorIcon
                         name="FunnelSimple"
                         size={20}
-                        color={showFilterTray || assetFilter !== 'ALL' || sortBy !== 'default' ? '#10B981' : textMuted}
+                        color={showFilterTray || assetFilter !== 'ALL' || sortBy !== 'default' ? theme.primary : textMuted}
                         weight={showFilterTray || assetFilter !== 'ALL' || sortBy !== 'default' ? 'bold' : 'regular'}
                       />
                     </TouchableOpacity>
@@ -1577,7 +1581,7 @@ export default function InvestScreen() {
                       <PhosphorIcon
                         name={viewMode === 'grid' ? 'List' : 'SquaresFour'}
                         size={20}
-                        color={viewMode === 'grid' ? '#10B981' : textMuted}
+                        color={viewMode === 'grid' ? theme.primary : textMuted}
                         weight="bold"
                       />
                     </TouchableOpacity>
@@ -1586,10 +1590,10 @@ export default function InvestScreen() {
 
                 {/* Combined Filter & Sort Tray */}
                 {showFilterTray && (
-                  <YStack backgroundColor={cardBg} padding={14} borderRadius={14} borderWidth={1} borderColor={isDark ? 'rgba(16, 185, 129, 0.25)' : 'rgba(16, 185, 129, 0.4)'} gap={12}>
+                  <YStack backgroundColor={cardBg} padding={14} borderRadius={14} borderWidth={1} style={{ borderColor: theme.primaryBorder }} gap={12}>
                     <XStack justifyContent="space-between" alignItems="center">
                       <XStack gap={6} alignItems="center">
-                        <PhosphorIcon name="FunnelSimple" size={14} color="#10B981" weight="bold" />
+                        <PhosphorIcon name="FunnelSimple" size={14} color={theme.primary} weight="bold" />
                         <Text color={textColor} fontSize={13} style={{ fontFamily: Fonts.bold }}>
                           Filter & Sort Watchlist
                         </Text>
@@ -1603,7 +1607,7 @@ export default function InvestScreen() {
                           }}
                           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                         >
-                          <Text color="#10B981" fontSize={11.5} style={{ fontFamily: Fonts.semiBold }}>Reset All</Text>
+                          <Text color={theme.primary} fontSize={11.5} style={{ fontFamily: Fonts.semiBold }}>Reset All</Text>
                         </TouchableOpacity>
                       )}
                     </XStack>
@@ -1628,9 +1632,9 @@ export default function InvestScreen() {
                                 paddingHorizontal: 12,
                                 paddingVertical: 6,
                                 borderRadius: 10,
-                                backgroundColor: isSel ? '#10B981' : subcardBg,
+                                backgroundColor: isSel ? theme.primary : subcardBg,
                                 borderWidth: 1,
-                                borderColor: isSel ? '#10B981' : dividerColor,
+                                borderColor: isSel ? theme.primary : dividerColor,
                               }}
                             >
                               <Text
@@ -1672,9 +1676,9 @@ export default function InvestScreen() {
                                 paddingHorizontal: 12,
                                 paddingVertical: 6,
                                 borderRadius: 10,
-                                backgroundColor: isSel ? '#10B981' : subcardBg,
+                                backgroundColor: isSel ? theme.primary : subcardBg,
                                 borderWidth: 1,
-                                borderColor: isSel ? '#10B981' : dividerColor,
+                                borderColor: isSel ? theme.primary : dividerColor,
                               }}
                             >
                               <Text

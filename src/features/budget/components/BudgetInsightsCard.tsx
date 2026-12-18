@@ -56,9 +56,9 @@ export function BudgetInsightsCard({
   const theme = useTheme();
   const isDark = theme.mode === 'dark';
 
-  const cardBg = isDark ? '#131D31' : '#FFFFFF';
-  const cardBorder = isDark ? 'rgba(255, 255, 255, 0.08)' : '#E2E8F0';
-  const subBg = isDark ? 'rgba(255, 255, 255, 0.04)' : '#F8FAFC';
+  const cardBg = theme.surface;
+  const cardBorder = theme.border;
+  const subBg = theme.backgroundElement;
 
   const insights = useMemo(() => {
     const now = new Date();
@@ -127,7 +127,7 @@ export function BudgetInsightsCard({
     <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
       <View style={styles.headerRow}>
         <View style={styles.titleGroup}>
-          <PhosphorIcon name="ChartBar" size={16} color="#10B981" weight="fill" />
+          <PhosphorIcon name="ChartBar" size={16} color={theme.primary} weight="fill" />
           <Text style={[styles.title, { color: theme.text }]}>
             {curLabel} vs {prevLabel}
           </Text>
@@ -162,7 +162,7 @@ export function BudgetInsightsCard({
 
         <View style={[styles.statBox, { backgroundColor: subBg, borderColor: cardBorder }]}>
           <Text style={[styles.statLabel, { color: theme.textSecondary }]}>Top Category</Text>
-          <Text style={[styles.statValue, { color: '#10B981' }]} numberOfLines={1}>
+          <Text style={[styles.statValue, { color: theme.primary }]} numberOfLines={1}>
             {insights.topCategory || 'None'}
           </Text>
         </View>

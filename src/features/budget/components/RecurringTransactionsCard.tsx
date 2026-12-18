@@ -84,9 +84,9 @@ export function RecurringTransactionsCard({
   const [startImmediately, setStartImmediately] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const cardBg = isDark ? '#131D31' : '#FFFFFF';
-  const cardBorder = isDark ? 'rgba(255, 255, 255, 0.08)' : '#E2E8F0';
-  const subBg = isDark ? 'rgba(255, 255, 255, 0.04)' : '#F8FAFC';
+  const cardBg = theme.surface;
+  const cardBorder = theme.border;
+  const subBg = theme.backgroundElement;
 
   const handleOpenAdd = () => {
     safeHaptic('light');
@@ -133,7 +133,7 @@ export function RecurringTransactionsCard({
       <View style={styles.headerRow}>
         <View style={styles.titleCol}>
           <View style={styles.titleLine}>
-            <PhosphorIcon name="Clock" size={16} color="#10B981" weight="fill" />
+            <PhosphorIcon name="Clock" size={16} color={theme.primary} weight="fill" />
             <Text style={[styles.cardTitle, { color: theme.text }]}>
               Recurring Schedules
             </Text>
@@ -146,7 +146,7 @@ export function RecurringTransactionsCard({
         <TouchableOpacity
           onPress={handleOpenAdd}
           activeOpacity={0.8}
-          style={styles.addBtn}
+          style={[styles.addBtn, { backgroundColor: theme.primary }]}
         >
           <PhosphorIcon name="Plus" size={13} color="#FFFFFF" weight="bold" />
           <Text style={styles.addBtnText}>Schedule</Text>
@@ -356,8 +356,8 @@ export function RecurringTransactionsCard({
                       style={[
                         styles.chip,
                         {
-                          backgroundColor: sel ? '#10B981' : subBg,
-                          borderColor: sel ? '#10B981' : cardBorder,
+                          backgroundColor: sel ? theme.primary : subBg,
+                          borderColor: sel ? theme.primary : cardBorder,
                         },
                       ]}
                     >
@@ -385,8 +385,8 @@ export function RecurringTransactionsCard({
                       style={[
                         styles.freqBtn,
                         {
-                          backgroundColor: sel ? '#10B981' : subBg,
-                          borderColor: sel ? '#10B981' : cardBorder,
+                          backgroundColor: sel ? theme.primary : subBg,
+                          borderColor: sel ? theme.primary : cardBorder,
                         },
                       ]}
                     >
@@ -411,7 +411,7 @@ export function RecurringTransactionsCard({
                 <PhosphorIcon
                   name={startImmediately ? 'CheckCircle' : 'MinusCircle'}
                   size={18}
-                  color="#10B981"
+                  color={theme.primary}
                   weight="fill"
                 />
                 <Text style={[styles.timingText, { color: theme.text }]}>
@@ -430,7 +430,7 @@ export function RecurringTransactionsCard({
               <TouchableOpacity
                 onPress={handleSave}
                 activeOpacity={0.85}
-                style={styles.saveBtn}
+                style={[styles.saveBtn, { backgroundColor: theme.primary }]}
               >
                 <Text style={styles.saveBtnText}>Save Recurring Schedule</Text>
               </TouchableOpacity>

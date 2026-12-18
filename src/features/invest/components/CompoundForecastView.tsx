@@ -37,12 +37,12 @@ export function CompoundForecastView({
 }: CompoundForecastViewProps) {
   const theme = useTheme();
   const isDark = theme.mode === 'dark';
-  const cardBg = isDark ? '#1C2541' : theme.surface;
-  const cardBorder = isDark ? 'rgba(255, 255, 255, 0.08)' : theme.border;
-  const textColor = isDark ? '#FFFFFF' : theme.text;
-  const textMuted = isDark ? '#8D99AE' : theme.textSecondary;
-  const subcardBg = isDark ? 'rgba(255, 255, 255, 0.03)' : 'rgba(0, 0, 0, 0.03)';
-  const subcardBorder = isDark ? 'rgba(255, 255, 255, 0.06)' : theme.border;
+  const cardBg = theme.surface;
+  const cardBorder = theme.border;
+  const textColor = theme.text;
+  const textMuted = theme.textSecondary;
+  const subcardBg = theme.backgroundElement;
+  const subcardBorder = theme.border;
   const barTrackBg = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)';
   const gridLine1 = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)';
   const gridLine2 = isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(0, 0, 0, 0.04)';
@@ -143,9 +143,9 @@ export function CompoundForecastView({
             </Text>
           </YStack>
 
-          <View style={styles.milestoneBadge}>
-            <PhosphorIcon name="Sparkle" size={13} color="#10B981" weight="fill" />
-            <Text color="#10B981" fontSize={11} style={{ fontFamily: Fonts.bold }}>
+          <View style={[styles.milestoneBadge, { backgroundColor: theme.primaryTint, borderColor: theme.primaryBorder }]}>
+            <PhosphorIcon name="Sparkle" size={13} color={theme.primary} weight="fill" />
+            <Text color={theme.primary} fontSize={11} style={{ fontFamily: Fonts.bold }}>
               +{growthPercent.toFixed(0)}% Growth
             </Text>
           </View>
@@ -153,7 +153,7 @@ export function CompoundForecastView({
 
         {/* Hero Figure */}
         <XStack alignItems="baseline" gap={4}>
-          <Text color="#10B981" fontSize={24} style={{ fontFamily: Fonts.bold }}>{currencySymbol}</Text>
+          <Text color={theme.primary} fontSize={24} style={{ fontFamily: Fonts.bold }}>{currencySymbol}</Text>
           <Text color={textColor} fontSize={34} style={{ fontFamily: Fonts.bold }} letterSpacing={-0.6} lineHeight={40}>
             {Math.round(futureValue).toLocaleString()}
           </Text>
@@ -164,9 +164,9 @@ export function CompoundForecastView({
           <Svg width="100%" height={chartHeight} viewBox={`0 0 ${chartWidth} ${chartHeight}`}>
             <Defs>
               <LinearGradient id="growthAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0%" stopColor="#10B981" stopOpacity={0.28} />
-                <Stop offset="80%" stopColor="#10B981" stopOpacity={0.03} />
-                <Stop offset="100%" stopColor="#10B981" stopOpacity={0.0} />
+                <Stop offset="0%" stopColor={theme.primary} stopOpacity={0.28} />
+                <Stop offset="80%" stopColor={theme.primary} stopOpacity={0.03} />
+                <Stop offset="100%" stopColor={theme.primary} stopOpacity={0.0} />
               </LinearGradient>
             </Defs>
 
@@ -176,7 +176,7 @@ export function CompoundForecastView({
 
             {/* Bezier Path */}
             {svgPaths.area ? <Path d={svgPaths.area} fill="url(#growthAreaGrad)" /> : null}
-            {svgPaths.line ? <Path d={svgPaths.line} stroke="#10B981" strokeWidth={2.5} fill="none" /> : null}
+            {svgPaths.line ? <Path d={svgPaths.line} stroke={theme.primary} strokeWidth={2.5} fill="none" /> : null}
           </Svg>
         </View>
 
@@ -191,7 +191,7 @@ export function CompoundForecastView({
             <View
               width={`${futureValue > 0 ? Math.min(100, (totalInterest / futureValue) * 100) : 0}%`}
               height="100%"
-              backgroundColor="#10B981"
+              style={{ backgroundColor: theme.primary }}
             />
           </View>
 
@@ -204,9 +204,9 @@ export function CompoundForecastView({
             </XStack>
 
             <XStack alignItems="center" gap={6}>
-              <View width={8} height={8} borderRadius={4} backgroundColor="#10B981" />
+              <View width={8} height={8} borderRadius={4} style={{ backgroundColor: theme.primary }} />
               <Text color={textMuted} fontSize={11} style={{ fontFamily: Fonts.medium }}>
-                Compound Gains: <Text color="#10B981" style={{ fontFamily: Fonts.bold }}>+{currencySymbol}{Math.round(totalInterest).toLocaleString()}</Text>
+                Compound Gains: <Text color={theme.primary} style={{ fontFamily: Fonts.bold }}>+{currencySymbol}{Math.round(totalInterest).toLocaleString()}</Text>
               </Text>
             </XStack>
           </XStack>
@@ -337,21 +337,21 @@ export function CompoundForecastView({
                   styles.strategyCard,
                   { backgroundColor: subcardBg, borderColor: subcardBorder },
                   isSelected && {
-                    borderColor: '#10B981',
-                    backgroundColor: isDark ? 'rgba(16, 185, 129, 0.12)' : '#ECFDF5',
+                    borderColor: theme.primary,
+                    backgroundColor: theme.primaryTint,
                   },
                 ]}
               >
                 <YStack gap={2} flex={1}>
                   <Text
-                    color={isSelected ? (isDark ? '#34D399' : '#065F46') : textColor}
+                    color={isSelected ? theme.primary : textColor}
                     fontSize={13}
                     style={{ fontFamily: Fonts.bold }}
                   >
                     {s.name}
                   </Text>
                   <Text
-                    color={isSelected ? (isDark ? '#94A3B8' : '#047857') : textMuted}
+                    color={isSelected ? theme.textSecondary : textMuted}
                     fontSize={11}
                     style={{ fontFamily: Fonts.regular }}
                   >
@@ -364,13 +364,13 @@ export function CompoundForecastView({
                     styles.rateBadge,
                     {
                       backgroundColor: isSelected
-                        ? (isDark ? 'rgba(16, 185, 129, 0.2)' : '#D1FAE5')
+                        ? theme.primaryTint
                         : rateBadgeBg,
                     },
                   ]}
                 >
                   <Text
-                    color={isSelected ? (isDark ? '#10B981' : '#047857') : textMuted}
+                    color={isSelected ? theme.primary : textMuted}
                     fontSize={12}
                     style={{ fontFamily: Fonts.bold }}
                   >

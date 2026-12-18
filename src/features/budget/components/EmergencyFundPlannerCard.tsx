@@ -60,10 +60,10 @@ export function EmergencyFundPlannerCard({
     [monthlyVal, monthsCoverage, targetMonthsToBuild, currentSaved, plannedVal, currencySymbol]
   );
 
-  const cardBg = isDark ? '#131D31' : '#FFFFFF';
-  const cardBorder = isDark ? 'rgba(255, 255, 255, 0.08)' : '#E2E8F0';
-  const inputBg = isDark ? '#0F172A' : '#F8FAFC';
-  const chipBg = isDark ? 'rgba(255, 255, 255, 0.05)' : '#F1F5F9';
+  const cardBg = theme.surface;
+  const cardBorder = theme.border;
+  const inputBg = theme.background;
+  const chipBg = theme.backgroundElement;
 
   const fmt = (n: number) =>
     `${currencySymbol}${n.toLocaleString(undefined, {
@@ -178,7 +178,7 @@ export function EmergencyFundPlannerCard({
                     }}
                     style={[
                       styles.chip,
-                      { backgroundColor: active ? '#10B981' : chipBg },
+                      { backgroundColor: active ? theme.primary : chipBg },
                     ]}
                   >
                     <Text
@@ -229,7 +229,7 @@ export function EmergencyFundPlannerCard({
                   <Text style={[styles.resultLabel, { color: theme.textSecondary }]}>
                     Required / Mo
                   </Text>
-                  <Text style={[styles.resultValue, { color: '#10B981' }]}>
+                  <Text style={[styles.resultValue, { color: theme.primary }]}>
                     {fmt(plan.requiredMonthly)}
                   </Text>
                 </View>
