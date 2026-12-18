@@ -78,22 +78,38 @@ export default function InvestScreen() {
     fetchExchangeRates();
   }, [fetchExchangeRates]);
 
-  // Dynamic live benchmarks reflecting real-world currency and indices
+  // Live currency benchmarks derived strictly from real-time exchangeRateStore data (no static mocks)
   const marketBenchmarks = useMemo(() => {
-    const usdPhpVal = exchangeData.usdPhpRate > 0 ? exchangeData.usdPhpRate.toFixed(2) : '63.00';
+    const rates = exchangeData.rates || {};
+    const phpPerUsd = exchangeData.usdPhpRate > 0 ? exchangeData.usdPhpRate : (rates.PHP || 0);
     const usdPhpChg = `${exchangeData.isUp ? '+' : ''}${exchangeData.usdPhpChangePercent.toFixed(2)}%`;
-    const isUsdPhpUp = exchangeData.isUp;
 
-    return [
-      { name: 'PSEi', val: '6,854.20', chg: '+0.42%', up: true },
-      { name: 'S&P 500', val: '5,864.67', chg: '+0.78%', up: true },
-      { name: 'USD/PHP', val: usdPhpVal, chg: usdPhpChg, up: isUsdPhpUp },
-      { name: 'BTC/USD', val: '$91,420', chg: '+2.10%', up: true },
-      { name: 'ETH/USD', val: '$3,410', chg: '+3.15%', up: true },
-      { name: 'GOLD', val: '$2,748', chg: '+0.35%', up: true },
-      { name: 'NVDA', val: '$141.50', chg: '+1.85%', up: true },
-      { name: 'BDO', val: '₱158.40', chg: '+0.60%', up: true },
-    ];
+    const items: Array<{ name: string; val: string; chg: string; up: boolean }> = [];
+    if (phpPerUsd > 0) {
+      items.push({
+        name: 'USD/PHP',
+        val: `₱${phpPerUsd.toFixed(2)}`,
+        chg: usdPhpChg,
+        up: exchangeData.isUp,
+      });
+    }
+    if (phpPerUsd > 0 && rates.EUR > 0) {
+      items.push({
+        name: 'EUR/PHP',
+        val: `₱${(phpPerUsd / rates.EUR).toFixed(2)}`,
+        chg: 'LIVE FX',
+        up: true,
+      });
+    }
+    if (phpPerUsd > 0 && rates.GBP > 0) {
+      items.push({
+        name: 'GBP/PHP',
+        val: `₱${(phpPerUsd / rates.GBP).toFixed(2)}`,
+        chg: 'LIVE FX',
+        up: true,
+      });
+    }
+    return items;
   }, [exchangeData]);
 
   const isDark = theme.mode === 'dark';

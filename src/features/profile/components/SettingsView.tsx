@@ -23,9 +23,10 @@ import {
   flushPersistState,
   flushCloudSnapshot,
 } from '@/store/gamificationStore';
-import { syncQueue } from '@/utils/syncQueue';
+import { syncQueue, type SyncStatusSnapshot } from '@/utils/syncQueue';
 import { PhosphorIcon, PhosphorIconName } from '@/components/ui/PhosphorIcon';
 import { LegalPolicyModal } from '@/features/profile/components/LegalPolicyModal';
+import { DataPrivacyModal } from '@/features/profile/components/DataPrivacyModal';
 import { LegalTabId } from '@/constants/legalPolicies';
 import { AvatarPickerModal } from '@/components/ui/AvatarPickerModal';
 import { ChangePasswordModal } from '@/features/profile/components/ChangePasswordModal';
@@ -112,16 +113,16 @@ export function SettingsView({ showBackButton = false }: SettingsViewProps) {
   const isGuestUser = !user || user.id === 'guest' || isGuestToken(token);
   const appVersion = Constants.expoConfig?.version || FALLBACK_APP_VERSION;
 
-  // Live Cloud Sync status
-  const [pendingSyncCount, setPendingSyncCount] = useState<number>(() =>
-    syncQueue.getPendingCount()
+  // Live Cloud Sync status (pending, failed, offline)
+  const [syncStatus, setSyncStatus] = useState<SyncStatusSnapshot>(() =>
+    syncQueue.getSyncStatus()
   );
   const [isSyncingNow, setIsSyncingNow] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
 
   useEffect(() => {
-    const unsubscribe = syncQueue.subscribe((count) => {
-      setPendingSyncCount(count);
+    const unsubscribe = syncQueue.subscribeStatus((nextStatus) => {
+      setSyncStatus(nextStatus);
     });
     return () => {
       unsubscribe();
@@ -136,6 +137,7 @@ export function SettingsView({ showBackButton = false }: SettingsViewProps) {
   const [accentModalVisible, setAccentModalVisible] = useState(false);
   const [achievementsModalVisible, setAchievementsModalVisible] = useState(false);
   const [helpModalVisible, setHelpModalVisible] = useState(false);
+  const [dataPrivacyModalVisible, setDataPrivacyModalVisible] = useState(false);
   const [legalModalVisible, setLegalModalVisible] = useState(false);
   const [legalTab, setLegalTab] = useState<LegalTabId>('terms');
 
@@ -220,12 +222,21 @@ export function SettingsView({ showBackButton = false }: SettingsViewProps) {
     try {
       await flushPersistState();
       await flushCloudSnapshot();
-      await syncQueue.process();
-      const remaining = syncQueue.getPendingCount();
-      if (remaining > 0) {
+      if (syncQueue.getFailedCount() > 0) {
+        await syncQueue.retryFailed();
+      } else {
+        await syncQueue.process();
+      }
+      const nextStatus = syncQueue.getSyncStatus();
+      if (nextStatus.failedCount > 0) {
         Alert.alert(
-          'Sync Pending',
-          `${remaining} change(s) are waiting for a stable internet connection and will sync automatically.`
+          'Sync Partially Failed',
+          `${nextStatus.failedCount} change(s) could not sync yet. They are preserved safely in SQLite — tap Cloud Backup & Sync again to retry.`
+        );
+      } else if (nextStatus.pendingCount > 0 || !nextStatus.isOnline) {
+        Alert.alert(
+          'Offline / Sync Pending',
+          `${nextStatus.pendingCount} change(s) are saved locally and waiting for a stable internet connection.`
         );
       } else {
         Alert.alert('Cloud Synced', 'Your account data is up to date and backed up to the cloud.');
@@ -374,10 +385,16 @@ export function SettingsView({ showBackButton = false }: SettingsViewProps) {
 
   const syncDetail = isGuestUser
     ? 'Local Only'
-    : isSyncingNow
+    : isSyncingNow || syncStatus.isProcessing
     ? 'Syncing...'
-    : pendingSyncCount > 0
-    ? `${pendingSyncCount} Pending`
+    : syncStatus.failedCount > 0
+    ? `${syncStatus.failedCount} Failed · Retry`
+    : !syncStatus.isOnline
+    ? syncStatus.pendingCount > 0
+      ? `Offline (${syncStatus.pendingCount})`
+      : 'Offline'
+    : syncStatus.pendingCount > 0
+    ? `${syncStatus.pendingCount} Pending`
     : 'Synced';
 
   const accountRows: SettingsRowItem[] = [
@@ -611,6 +628,18 @@ export function SettingsView({ showBackButton = false }: SettingsViewProps) {
           onPress: () => {
             safeHaptic('light');
             setHelpModalVisible(true);
+          },
+        },
+        {
+          id: 'data-privacy',
+          title: 'Data Storage & Privacy',
+          subtitle: 'What stays in SQLite vs. syncs to cloud',
+          icon: 'ShieldCheck',
+          iconBgColor: '#10B981',
+          type: 'navigation',
+          onPress: () => {
+            safeHaptic('light');
+            setDataPrivacyModalVisible(true);
           },
         },
         {
@@ -1076,6 +1105,12 @@ export function SettingsView({ showBackButton = false }: SettingsViewProps) {
         primaryAccent={primaryAccent}
         textColor={theme.text}
         textSecondaryColor={theme.textSecondary}
+      />
+
+      <DataPrivacyModal
+        visible={dataPrivacyModalVisible}
+        isGuestUser={isGuestUser}
+        onClose={() => setDataPrivacyModalVisible(false)}
       />
 
       <LegalPolicyModal

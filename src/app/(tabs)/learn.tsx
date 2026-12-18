@@ -29,10 +29,18 @@ import {
   QuizQuestion,
 } from '@/features/learn/curriculum';
 import { LessonReader } from '@/features/learn/components/LessonReader';
+import { LiteracyAssessmentCard } from '@/features/learn/components/LiteracyAssessmentCard';
 import { QuizRunner } from '@/features/learn/components/QuizRunner';
 import { QuizSummary } from '@/features/learn/components/QuizSummary';
+import {
+  evaluateAssessmentResults,
+  POST_ASSESSMENT_QUESTIONS,
+  PRE_ASSESSMENT_QUESTIONS,
+  type AssessmentQuestion,
+} from '@/features/learn/assessment';
+import { toast } from '@/store/toastStore';
 
-type ScreenState = 'roadmap' | 'reading' | 'quiz' | 'completed';
+type ScreenState = 'roadmap' | 'reading' | 'quiz' | 'completed' | 'assessment';
 type FilterOption = 'all' | 'in_progress' | 'completed';
 
 export default function LearnScreen() {
@@ -55,6 +63,8 @@ export default function LearnScreen() {
   const [lastQuizScore, setLastQuizScore] = useState(0);
   const [lastQuizPassed, setLastQuizPassed] = useState(false);
   const [earnedXP, setEarnedXP] = useState(0);
+  const [activeAssessmentKind, setActiveAssessmentKind] = useState<'pre' | 'post'>('pre');
+  const [activeAssessmentSource, setActiveAssessmentSource] = useState<AssessmentQuestion[]>([]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<FilterOption>('all');
@@ -92,6 +102,37 @@ export default function LearnScreen() {
     safeHaptic('light');
     setActiveLevelIdx(idx);
     setScreenState('reading');
+  };
+
+  // Start Pre-Test or Post-Test assessment (reuses QuizRunner with shuffled options)
+  const handleStartAssessment = (kind: 'pre' | 'post') => {
+    const source = kind === 'pre' ? PRE_ASSESSMENT_QUESTIONS : POST_ASSESSMENT_QUESTIONS;
+    const shuffled = source.map((q) => shuffleQuestion(q));
+    setActiveAssessmentKind(kind);
+    setActiveAssessmentSource(source);
+    setActiveQuestions(shuffled);
+    setScreenState('assessment');
+  };
+
+  const handleAssessmentFinish = (
+    _finalScore: number,
+    answers: { questionId: string; selected: number; isCorrect: boolean }[]
+  ) => {
+    const evaluated = evaluateAssessmentResults(activeAssessmentSource, answers);
+    store.recordAssessmentResult(
+      activeAssessmentKind,
+      evaluated.score,
+      evaluated.total,
+      evaluated.weakTopics
+    );
+    const label = activeAssessmentKind === 'pre' ? 'Pre-Test' : 'Post-Test';
+    toast.success(
+      `${label} Saved (${evaluated.pct}%)`,
+      evaluated.weakTopics.length > 0
+        ? `Scored ${evaluated.score}/${evaluated.total}. Focus next on: ${evaluated.weakTopics.join(', ')}.`
+        : `Perfect ${evaluated.score}/${evaluated.total}! Strong mastery across all topics.`
+    );
+    setScreenState('roadmap');
   };
 
   // Start quiz with options shuffled fresh
@@ -153,6 +194,15 @@ export default function LearnScreen() {
           {/* ROADMAP VIEW */}
           {screenState === 'roadmap' && (
             <View style={styles.roadmapContent}>
+              {/* Financial Literacy Pre-Test / Post-Test Assessment Card */}
+              <LiteracyAssessmentCard
+                preAssessment={store.preAssessment ?? null}
+                postAssessment={store.postAssessment ?? null}
+                completedLessonsCount={completedCount}
+                onStartPreTest={() => handleStartAssessment('pre')}
+                onStartPostTest={() => handleStartAssessment('post')}
+              />
+
               {/* Progress Summary Card */}
               <CbudgetCard
                 padding={18}
@@ -538,6 +588,20 @@ export default function LearnScreen() {
               levelTitle={activeLevel.title}
               onExit={() => setScreenState('reading')}
               onFinish={handleQuizFinish}
+            />
+          )}
+
+          {/* PRE-TEST / POST-TEST ASSESSMENT VIEW (reuses QuizRunner) */}
+          {screenState === 'assessment' && (
+            <QuizRunner
+              questions={activeQuestions}
+              levelTitle={
+                activeAssessmentKind === 'pre'
+                  ? 'Baseline Pre-Test Assessment'
+                  : 'Post-Test Assessment'
+              }
+              onExit={() => setScreenState('roadmap')}
+              onFinish={handleAssessmentFinish}
             />
           )}
 

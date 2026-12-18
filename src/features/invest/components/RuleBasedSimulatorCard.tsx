@@ -13,8 +13,10 @@ import { Fonts } from '@/constants/theme';
 import { safeHaptic } from '@/utils/haptics';
 import {
   BUDGET_STATUS,
+  MARKET_SCENARIO_PRESETS,
   runDecisionSupportEngine,
   simulateInvestmentReplay,
+  type MarketScenarioId,
   type MatchableAsset,
 } from '@/utils/decisionEngine';
 import {
@@ -49,6 +51,7 @@ export function RuleBasedSimulatorCard({
   const [selectedTicker, setSelectedTicker] = useState<string>('LITE');
   const [initialAmountStr, setInitialAmountStr] = useState<string>('1000');
   const [simDays, setSimDays] = useState<number>(5);
+  const [scenarioId, setScenarioId] = useState<MarketScenarioId>('historical');
   const [historyChanges, setHistoryChanges] = useState<number[]>(
     BUNDLED_FINNHUB_CHANGES.LITE
   );
@@ -93,15 +96,25 @@ export function RuleBasedSimulatorCard({
   const parsedAmount = parseFloat(initialAmountStr.replace(/[^0-9.]/g, '')) || 0;
   const startingPrice = activeAsset?.price ?? 50;
 
+  const activeScenario = useMemo(
+    () => MARKET_SCENARIO_PRESETS.find((s) => s.id === scenarioId) ?? MARKET_SCENARIO_PRESETS[0],
+    [scenarioId]
+  );
+
+  const effectiveChanges = useMemo(
+    () => (activeScenario.id === 'historical' ? historyChanges : activeScenario.changes),
+    [activeScenario, historyChanges]
+  );
+
   const replay = useMemo(
     () =>
       simulateInvestmentReplay(
         parsedAmount,
         startingPrice,
-        historyChanges,
+        effectiveChanges,
         simDays
       ),
-    [parsedAmount, startingPrice, historyChanges, simDays]
+    [parsedAmount, startingPrice, effectiveChanges, simDays]
   );
 
   const cardBg = isDark ? '#1C2541' : theme.surface;
@@ -305,6 +318,53 @@ export function RuleBasedSimulatorCard({
           })}
         </ScrollView>
 
+        {/* Controlled Positive / Negative Market Scenario Selector */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipsRow}
+        >
+          {MARKET_SCENARIO_PRESETS.map((preset) => {
+            const active = scenarioId === preset.id;
+            const activeColor =
+              preset.id === 'market_dip'
+                ? '#EF4444'
+                : preset.id === 'high_volatility'
+                ? '#F59E0B'
+                : '#10B981';
+            return (
+              <TouchableOpacity
+                key={preset.id}
+                onPress={() => {
+                  safeHaptic('light');
+                  setScenarioId(preset.id);
+                }}
+                activeOpacity={0.75}
+                style={[
+                  styles.tickerPill,
+                  {
+                    backgroundColor: active ? activeColor : subBg,
+                    borderColor: active ? activeColor : cardBorder,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.tickerPillText,
+                    { color: active ? '#FFFFFF' : theme.text },
+                  ]}
+                >
+                  {preset.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+
+        <Text style={[styles.scenarioNote, { color: theme.textSecondary }]}>
+          {activeScenario.description}
+        </Text>
+
         {/* Hypothetical Starting Amount & Period Controls */}
         <View style={styles.controlsRow}>
           <View
@@ -400,7 +460,8 @@ export function RuleBasedSimulatorCard({
                 >
                   {isPositiveReturn ? '+' : '-'}
                   {currencySymbol}
-                  {Math.abs(replay.totalGainLoss).toFixed(2)}
+                  {Math.abs(replay.totalGainLoss).toFixed(2)} ({isPositiveReturn ? '+' : ''}
+                  {replay.totalReturnPct.toFixed(1)}%)
                 </Text>
               </View>
             </View>
@@ -503,6 +564,19 @@ export function RuleBasedSimulatorCard({
                 );
               })}
             </View>
+
+            {/* Phase 5 Data Integrity & Educational Risk Disclosure */}
+            <View
+              style={[
+                styles.disclosureBox,
+                { backgroundColor: subBg, borderColor: cardBorder },
+              ]}
+            >
+              <PhosphorIcon name="Info" size={13} color={theme.textSecondary} weight="bold" />
+              <Text style={[styles.disclosureText, { color: theme.textSecondary }]}>
+                Educational simulator only. Demo tickers represent fictional practice companies (not actual PSE-listed stocks or crypto). Simulated prices and scenarios may be delayed or synthetic and never guarantee real-world returns.
+              </Text>
+            </View>
           </>
         ) : null}
       </View>
@@ -554,6 +628,25 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: Fonts.regular,
     lineHeight: 17,
+  },
+  scenarioNote: {
+    fontSize: 11,
+    fontFamily: Fonts.medium,
+    lineHeight: 15,
+  },
+  disclosureBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 7,
+    padding: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  disclosureText: {
+    flex: 1,
+    fontSize: 10.5,
+    fontFamily: Fonts.regular,
+    lineHeight: 15,
   },
   matchesBlock: {
     gap: 8,

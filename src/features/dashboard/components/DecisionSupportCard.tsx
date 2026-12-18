@@ -1,13 +1,16 @@
-import React, { useMemo } from 'react';
-import { StyleSheet, View, Text } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { StyleSheet, View, Text, TouchableOpacity } from 'react-native';
 import { PhosphorIcon } from '@/components/ui/PhosphorIcon';
 import { useTheme } from '@/hooks/use-theme';
 import { Fonts } from '@/constants/theme';
 import {
   BUDGET_STATUS,
+  generateExplainableRecommendations,
   runDecisionSupportEngine,
   type BudgetClassificationStatus,
+  type GoalRuleInput,
   type MatchableAsset,
+  type RecurringRuleInput,
 } from '@/utils/decisionEngine';
 
 export interface DecisionSupportCardProps {
@@ -16,6 +19,10 @@ export interface DecisionSupportCardProps {
   isBudgetSetupComplete: boolean;
   assets: readonly MatchableAsset[];
   currencySymbol: string;
+  currentCategoryTotals?: Readonly<Record<string, number>>;
+  previousCategoryTotals?: Readonly<Record<string, number>>;
+  recurringSchedules?: readonly RecurringRuleInput[];
+  savingsGoals?: readonly GoalRuleInput[];
   onPressSetBudget?: () => void;
   onPressAllocateRecommended?: (amount: number, matchedTicker?: string) => void;
   compact?: boolean;
@@ -64,10 +71,15 @@ export function DecisionSupportCard({
   isBudgetSetupComplete,
   assets,
   currencySymbol,
+  currentCategoryTotals,
+  previousCategoryTotals,
+  recurringSchedules,
+  savingsGoals,
   compact = false,
 }: DecisionSupportCardProps) {
   const theme = useTheme();
   const isDark = theme.mode === 'dark';
+  const [showRuleDetails, setShowRuleDetails] = useState(false);
 
   const effectiveBudgetForEngine = isBudgetSetupComplete || spent > 0 ? budget : 0;
 
@@ -80,6 +92,28 @@ export function DecisionSupportCard({
         currencySymbol,
       }),
     [effectiveBudgetForEngine, spent, assets, currencySymbol]
+  );
+
+  const explainableRules = useMemo(
+    () =>
+      generateExplainableRecommendations({
+        budget: effectiveBudgetForEngine,
+        spent,
+        currencySymbol,
+        currentCategoryTotals,
+        previousCategoryTotals,
+        recurringSchedules,
+        savingsGoals,
+      }),
+    [
+      effectiveBudgetForEngine,
+      spent,
+      currencySymbol,
+      currentCategoryTotals,
+      previousCategoryTotals,
+      recurringSchedules,
+      savingsGoals,
+    ]
   );
 
   const { evaluation, allocation, matching } = summary;
@@ -234,6 +268,69 @@ export function DecisionSupportCard({
           </Text>
         </View>
       </View>
+
+      {/* Transparent Rule Breakdown Toggle */}
+      {explainableRules.length > 0 && (
+        <View style={styles.rulesWrap}>
+          <TouchableOpacity
+            onPress={() => setShowRuleDetails((prev) => !prev)}
+            activeOpacity={0.75}
+            style={styles.rulesToggleBtn}
+          >
+            <Text style={[styles.rulesToggleText, { color: theme.textSecondary }]}>
+              {showRuleDetails
+                ? 'Hide rule breakdown'
+                : `View ${explainableRules.length} triggered ${explainableRules.length === 1 ? 'rule' : 'rules'}`}
+            </Text>
+            <PhosphorIcon
+              name={showRuleDetails ? 'CaretUp' : 'CaretDown'}
+              size={12}
+              color={theme.textSecondary}
+              weight="bold"
+            />
+          </TouchableOpacity>
+
+          {showRuleDetails && (
+            <View style={styles.rulesList}>
+              {explainableRules.map((rule) => {
+                const ruleAccent =
+                  rule.severity === 'danger'
+                    ? '#EF4444'
+                    : rule.severity === 'warning'
+                    ? '#F59E0B'
+                    : rule.severity === 'positive'
+                    ? '#10B981'
+                    : '#0EA5E9';
+                return (
+                  <View
+                    key={rule.id}
+                    style={[
+                      styles.ruleItem,
+                      { backgroundColor: subBg, borderColor: cardBorder },
+                    ]}
+                  >
+                    <View style={styles.ruleHeaderRow}>
+                      <View style={[styles.ruleDot, { backgroundColor: ruleAccent }]} />
+                      <Text style={[styles.ruleTitle, { color: theme.text }]} numberOfLines={1}>
+                        {rule.title}
+                      </Text>
+                    </View>
+                    <Text style={[styles.ruleMetric, { color: ruleAccent }]}>
+                      {rule.metricText}
+                    </Text>
+                    <Text style={[styles.ruleSuggestion, { color: theme.textSecondary }]}>
+                      {rule.suggestion}
+                    </Text>
+                    <Text style={[styles.ruleTrigger, { color: theme.textSecondary }]}>
+                      {rule.triggerRule}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          )}
+        </View>
+      )}
     </View>
   );
 }
@@ -335,5 +432,58 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 11.5,
     fontFamily: Fonts.bold,
+  },
+  rulesWrap: {
+    gap: 8,
+  },
+  rulesToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 4,
+  },
+  rulesToggleText: {
+    fontSize: 11.5,
+    fontFamily: Fonts.semiBold,
+  },
+  rulesList: {
+    gap: 8,
+  },
+  ruleItem: {
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 10,
+    gap: 3,
+  },
+  ruleHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  ruleDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  ruleTitle: {
+    fontSize: 12.5,
+    fontFamily: Fonts.bold,
+    flex: 1,
+  },
+  ruleMetric: {
+    fontSize: 11.5,
+    fontFamily: Fonts.semiBold,
+  },
+  ruleSuggestion: {
+    fontSize: 11.5,
+    fontFamily: Fonts.regular,
+    lineHeight: 16,
+  },
+  ruleTrigger: {
+    fontSize: 10,
+    fontFamily: Fonts.medium,
+    opacity: 0.8,
+    marginTop: 2,
   },
 });

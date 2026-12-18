@@ -183,11 +183,61 @@ export function computeSavingsGoalPace(
   };
 }
 
+export interface SavingsRateResult {
+  hasIncome: boolean;
+  income: number;
+  expenses: number;
+  netSavings: number;
+  ratePct: number | null;
+  label: string;
+}
+
+/**
+ * Deterministic Savings Rate calculation:
+ *   (Income - Expenses) / Income * 100
+ * Safely handles zero, negative, or missing income without NaN/Infinity.
+ */
+export function computeSavingsRate(income: number, expenses: number): SavingsRateResult {
+  const safeIncome = Number.isFinite(income) && income > 0 ? income : 0;
+  const safeExpenses = Number.isFinite(expenses) && expenses > 0 ? expenses : 0;
+  const netSavings = Math.round((safeIncome - safeExpenses) * 100) / 100;
+
+  if (safeIncome <= 0) {
+    return {
+      hasIncome: false,
+      income: 0,
+      expenses: safeExpenses,
+      netSavings,
+      ratePct: null,
+      label: 'Log income to calculate',
+    };
+  }
+
+  const rawRate = ((safeIncome - safeExpenses) / safeIncome) * 100;
+  const ratePct = Math.round(rawRate * 10) / 10;
+  const label =
+    ratePct >= 20
+      ? `${ratePct.toFixed(1)}% (Healthy)`
+      : ratePct >= 0
+      ? `${ratePct.toFixed(1)}% (Positive)`
+      : `${ratePct.toFixed(1)}% (Deficit)`;
+
+  return {
+    hasIncome: true,
+    income: safeIncome,
+    expenses: safeExpenses,
+    netSavings,
+    ratePct,
+    label,
+  };
+}
+
 export interface MonthlyRecapData {
   monthLabel: string;
   totalSpent: number;
   totalIncome: number;
   totalSaved: number;
+  savingsRate: SavingsRateResult;
   prevMonthSpent: number;
   deltaPct: number | null;
   topCategory: { name: string; amount: number } | null;
@@ -297,15 +347,173 @@ export function computeMonthlyRecap(params: {
     summaryLine = `Great start — ${currencySymbol}${totalSaved.toLocaleString(undefined, { maximumFractionDigits: 0 })} saved in ${monthLabel}!`;
   }
 
+  const savingsRate = computeSavingsRate(totalIncome, totalSpent);
+
   return {
     monthLabel,
     totalSpent,
     totalIncome,
     totalSaved,
+    savingsRate,
     prevMonthSpent,
     deltaPct,
     topCategory,
     txCount,
     summaryLine,
+  };
+}
+
+export interface EmergencyFundPlanInput {
+  monthlyEssentialExpenses: number;
+  monthsCoverage: number;
+  targetMonthsToBuild: number;
+  currentSaved?: number;
+  plannedMonthlyContribution?: number;
+  currencySymbol?: string;
+}
+
+export interface EmergencyFundPlanResult {
+  isValid: boolean;
+  targetAmount: number;
+  remainingAmount: number;
+  requiredMonthly: number;
+  requiredWeekly: number;
+  requiredDaily: number;
+  targetDateISO: string;
+  feasibility: {
+    hasPlan: boolean;
+    isFeasible: boolean;
+    plannedMonthly: number;
+    shortfallPerMonth: number;
+    projectedMonths: number | null;
+    feedbackText: string;
+  };
+}
+
+/**
+ * Phase 4 Deterministic Emergency Fund & Savings Goal Feasibility Calculator.
+ * Example: ₱5,000 essential monthly expenses × 3 months = ₱15,000 target;
+ *          built over 6 months -> ₱2,500/month required.
+ */
+export function calculateEmergencyFundPlan(
+  input: EmergencyFundPlanInput,
+  now: Date = new Date()
+): EmergencyFundPlanResult {
+  const sym = input.currencySymbol || '₱';
+  const monthly = Number.isFinite(input.monthlyEssentialExpenses)
+    ? Math.max(0, input.monthlyEssentialExpenses)
+    : 0;
+  const coverage = Number.isFinite(input.monthsCoverage)
+    ? Math.max(1, Math.round(input.monthsCoverage))
+    : 3;
+  const buildMonths = Number.isFinite(input.targetMonthsToBuild)
+    ? Math.max(1, Math.round(input.targetMonthsToBuild))
+    : 6;
+  const currentSaved = Number.isFinite(input.currentSaved)
+    ? Math.max(0, input.currentSaved ?? 0)
+    : 0;
+  const planned = Number.isFinite(input.plannedMonthlyContribution)
+    ? Math.max(0, input.plannedMonthlyContribution ?? 0)
+    : 0;
+
+  const targetDateObj = new Date(now.getFullYear(), now.getMonth() + buildMonths, now.getDate());
+  const y = targetDateObj.getFullYear();
+  const m = String(targetDateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(targetDateObj.getDate()).padStart(2, '0');
+  const targetDateISO = `${y}-${m}-${d}`;
+
+  if (monthly <= 0) {
+    return {
+      isValid: false,
+      targetAmount: 0,
+      remainingAmount: 0,
+      requiredMonthly: 0,
+      requiredWeekly: 0,
+      requiredDaily: 0,
+      targetDateISO,
+      feasibility: {
+        hasPlan: false,
+        isFeasible: false,
+        plannedMonthly: planned,
+        shortfallPerMonth: 0,
+        projectedMonths: null,
+        feedbackText: 'Enter your monthly essential expenses to calculate your emergency fund target.',
+      },
+    };
+  }
+
+  const targetAmount = Math.round(monthly * coverage * 100) / 100;
+  const remainingAmount = Math.round(Math.max(0, targetAmount - currentSaved) * 100) / 100;
+  const requiredMonthly = Math.round((remainingAmount / buildMonths) * 100) / 100;
+  const requiredWeekly = Math.round((remainingAmount / (buildMonths * (52 / 12))) * 100) / 100;
+  const requiredDaily = Math.round((remainingAmount / (buildMonths * 30)) * 100) / 100;
+
+  const fmt = (n: number) =>
+    `${sym}${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+  if (remainingAmount <= 0) {
+    return {
+      isValid: true,
+      targetAmount,
+      remainingAmount: 0,
+      requiredMonthly: 0,
+      requiredWeekly: 0,
+      requiredDaily: 0,
+      targetDateISO,
+      feasibility: {
+        hasPlan: true,
+        isFeasible: true,
+        plannedMonthly: planned,
+        shortfallPerMonth: 0,
+        projectedMonths: 0,
+        feedbackText: 'Your current savings already cover this emergency fund target!',
+      },
+    };
+  }
+
+  if (planned <= 0) {
+    return {
+      isValid: true,
+      targetAmount,
+      remainingAmount,
+      requiredMonthly,
+      requiredWeekly,
+      requiredDaily,
+      targetDateISO,
+      feasibility: {
+        hasPlan: false,
+        isFeasible: true,
+        plannedMonthly: 0,
+        shortfallPerMonth: 0,
+        projectedMonths: buildMonths,
+        feedbackText: `Set aside ${fmt(requiredMonthly)}/month (${fmt(requiredWeekly)}/week) to hit ${fmt(targetAmount)} in ${buildMonths} months.`,
+      },
+    };
+  }
+
+  const projectedMonths = Math.ceil(remainingAmount / planned);
+  const shortfallPerMonth = Math.round(Math.max(0, requiredMonthly - planned) * 100) / 100;
+  const isFeasible = planned + 0.005 >= requiredMonthly;
+
+  const feedbackText = isFeasible
+    ? `Achievable! At ${fmt(planned)}/mo you will reach ${fmt(targetAmount)} in about ${projectedMonths} ${projectedMonths === 1 ? 'month' : 'months'}.`
+    : `Short by ${fmt(shortfallPerMonth)}/mo for a ${buildMonths}-month target. You can increase savings to ${fmt(requiredMonthly)}/mo or extend the timeline to ~${projectedMonths} months.`;
+
+  return {
+    isValid: true,
+    targetAmount,
+    remainingAmount,
+    requiredMonthly,
+    requiredWeekly,
+    requiredDaily,
+    targetDateISO,
+    feasibility: {
+      hasPlan: true,
+      isFeasible,
+      plannedMonthly: planned,
+      shortfallPerMonth,
+      projectedMonths,
+      feedbackText,
+    },
   };
 }
