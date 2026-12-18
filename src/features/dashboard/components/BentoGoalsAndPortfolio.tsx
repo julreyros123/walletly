@@ -54,8 +54,8 @@ export function BentoGoalsAndPortfolio({
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessibilityLabel="View savings goals"
           >
-            <Text style={styles.linkText}>View All</Text>
-            <PhosphorIcon name="CaretRight" size={13} color="#10B981" weight="bold" />
+            <Text style={[styles.linkText, { color: theme.primary }]}>View All</Text>
+            <PhosphorIcon name="CaretRight" size={13} color={theme.primary} weight="bold" />
           </InteractivePressable>
         </View>
 
@@ -70,7 +70,7 @@ export function BentoGoalsAndPortfolio({
             <View style={styles.rowTop}>
               <View style={styles.leftGroup}>
                 {/* Settings-style Circular Icon */}
-                <View style={[styles.iconCircle, { backgroundColor: '#10B981' }]}>
+                <View style={[styles.iconCircle, { backgroundColor: theme.primary }]}>
                   <PhosphorIcon name="PiggyBank" size={20} color="#FFFFFF" weight="bold" />
                 </View>
                 <View style={styles.textGroup}>
@@ -84,7 +84,7 @@ export function BentoGoalsAndPortfolio({
               </View>
 
               <View style={styles.rightGroup}>
-                <Text style={styles.percentText}>{goalProgress}%</Text>
+                <Text style={[styles.percentText, { color: theme.primary }]}>{goalProgress}%</Text>
                 <PhosphorIcon name="CaretRight" size={14} color={theme.textSecondary} weight="bold" />
               </View>
             </View>
@@ -99,7 +99,7 @@ export function BentoGoalsAndPortfolio({
                 }
                 borderRadius={2.5}
               >
-                <Progress.Indicator backgroundColor="#10B981" borderRadius={2.5} />
+                <Progress.Indicator style={{ backgroundColor: theme.primary }} borderRadius={2.5} />
               </Progress>
             </View>
           </InteractivePressable>
@@ -113,7 +113,7 @@ export function BentoGoalsAndPortfolio({
             <View style={styles.rowTop}>
               <View style={styles.leftGroup}>
                 {/* Settings-style Circular Icon */}
-                <View style={[styles.iconCircle, { backgroundColor: '#10B981' }]}>
+                <View style={[styles.iconCircle, { backgroundColor: theme.primary }]}>
                   <PhosphorIcon name="PiggyBank" size={20} color="#FFFFFF" weight="bold" />
                 </View>
                 <View style={styles.textGroup}>
@@ -147,8 +147,8 @@ export function BentoGoalsAndPortfolio({
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessibilityLabel="Open investment arena"
           >
-            <Text style={styles.linkText}>Arena</Text>
-            <PhosphorIcon name="CaretRight" size={13} color="#10B981" weight="bold" />
+            <Text style={[styles.linkText, { color: theme.primary }]}>Arena</Text>
+            <PhosphorIcon name="CaretRight" size={13} color={theme.primary} weight="bold" />
           </InteractivePressable>
         </View>
 
@@ -162,7 +162,7 @@ export function BentoGoalsAndPortfolio({
           <View style={styles.rowTop}>
             <View style={styles.leftGroup}>
               {/* Settings-style Circular Icon */}
-              <View style={[styles.iconCircle, { backgroundColor: '#059669' }]}>
+              <View style={[styles.iconCircle, { backgroundColor: theme.primaryDark }]}>
                 <PhosphorIcon name="ChartLineUp" size={20} color="#FFFFFF" weight="bold" />
               </View>
               <View style={styles.textGroup}>

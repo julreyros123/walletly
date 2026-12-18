@@ -429,6 +429,18 @@ CREATE TABLE IF NOT EXISTS public.savings_vault_history (
     rolled_over_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
+-- Ensure columns exist if savings_vault_history was created by an older setup run
+ALTER TABLE public.savings_vault_history ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'rollover';
+ALTER TABLE public.savings_vault_history ADD COLUMN IF NOT EXISTS transaction_id UUID;
+
+UPDATE public.savings_vault_history
+SET cycle = 'monthly'
+WHERE cycle IS NULL OR cycle NOT IN ('daily', 'weekly', 'monthly');
+
+UPDATE public.savings_vault_history
+SET source = 'rollover'
+WHERE source IS NULL OR source NOT IN ('logged_expense', 'rollover', 'allocation');
+
 ALTER TABLE public.savings_vault_history ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Users can manage their own savings vault history" ON public.savings_vault_history;
 CREATE POLICY "Users can manage their own savings vault history" ON public.savings_vault_history FOR ALL

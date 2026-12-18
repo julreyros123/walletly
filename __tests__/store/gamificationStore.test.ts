@@ -320,8 +320,32 @@ describe('gamificationStore and business logic', () => {
 
       const metrics = getCycleMetrics(state, 'PHP');
       expect(metrics.limit).toBe(1000);
+      expect(metrics.effectiveBudget).toBe(1000);
       expect(metrics.spent).toBe(100);
       expect(metrics.balance).toBe(900);
+    });
+
+    test('getCycleMetrics expands effectiveBudget and balance when Pocket Money is logged', () => {
+      const today = getLocalDateString();
+      const state = {
+        totalBudget: 1000,
+        budgetType: 'weekly' as const,
+        loggedExpenses: [
+          { id: '1', name: 'Pocket Money', category: 'Pocket Money', amount: 500, date: today, type: 'income' as const },
+          { id: '2', name: 'Lunch', category: 'Food', amount: 200, date: today, type: 'expense' as const },
+        ],
+      };
+
+      const metrics = getCycleMetrics(state, 'PHP');
+      expect(metrics.limit).toBe(1000);
+      expect(metrics.effectiveBudget).toBe(1500);
+      expect(metrics.spent).toBe(200);
+      expect(metrics.balance).toBe(1300);
+      // Recommended split 40/25/20/15 adjusts to effectiveBudget (1500)
+      expect(Math.round(metrics.effectiveBudget * 0.4)).toBe(600);
+      expect(Math.round(metrics.effectiveBudget * 0.25)).toBe(375);
+      expect(Math.round(metrics.effectiveBudget * 0.2)).toBe(300);
+      expect(Math.round(metrics.effectiveBudget * 0.15)).toBe(225);
     });
   });
 

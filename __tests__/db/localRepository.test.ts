@@ -7,6 +7,7 @@ import {
   outboxList,
   outboxRemove,
   outboxCount,
+  outboxReplaceAll,
   outboxClear,
 } from '../../src/db/localRepository';
 
@@ -68,8 +69,18 @@ describe('localRepository', () => {
       expect(typeof count === 'number' || count === null).toBe(true);
     });
 
-    test('outboxRemove and outboxClear execute without error', async () => {
+    test('outboxRemove, outboxReplaceAll, and outboxClear execute without error', async () => {
       await expect(outboxRemove(1)).resolves.not.toThrow();
+      const replaced = await outboxReplaceAll([
+        {
+          table: 'transactions',
+          action: 'upsert',
+          payload: { transaction_id: 'tx-2', amount: 120 },
+          createdAt: Date.now(),
+          retryCount: 0,
+        },
+      ]);
+      expect(typeof replaced).toBe('boolean');
       await expect(outboxClear()).resolves.not.toThrow();
     });
   });

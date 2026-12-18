@@ -38,6 +38,7 @@ import {
   LanguageModal,
   AccentColorModal,
   getAccentLabel,
+  getColorComboLabel,
 } from '@/features/profile/components/SettingsModals';
 import { safeHaptic } from '@/utils/haptics';
 import { useCurrency } from '@/utils/currency';
@@ -48,7 +49,7 @@ const DEFAULT_AVATAR_EMOJI = '💼';
 const DEFAULT_ACCENT_HEX = '#10B981';
 const AMBER_HEX = '#F59E0B';
 const DANGER_HEX = '#EF4444';
-const FALLBACK_APP_VERSION = '1.0.25';
+const FALLBACK_APP_VERSION = '1.0.27';
 
 interface SettingsRowItem {
   id: string;
@@ -80,7 +81,14 @@ export function SettingsView({ showBackButton = false }: SettingsViewProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const theme = useTheme();
-  const { mode, primaryColor, setMode, setPrimaryColor } = useThemeStore();
+  const {
+    mode,
+    primaryColor,
+    colorCombo,
+    setMode,
+    setPrimaryColor,
+    applyColorCombination,
+  } = useThemeStore();
   const { user, token, logout, deleteAccount, updateProfile } = useAuthStore();
   const {
     achievements: unlockedAchievements,
@@ -469,10 +477,11 @@ export function SettingsView({ showBackButton = false }: SettingsViewProps) {
         },
         {
           id: 'accent-color',
-          title: 'Accent Color',
+          title: 'Theme & Accent Colors',
+          subtitle: 'Light/Dark color combos & accent',
           icon: 'Sparkle',
           iconBgColor: primaryAccent,
-          detail: getAccentLabel(primaryColor),
+          detail: `${getColorComboLabel(colorCombo)} • ${getAccentLabel(primaryColor)}`,
           type: 'navigation',
           onPress: () => {
             safeHaptic('light');
@@ -719,16 +728,16 @@ export function SettingsView({ showBackButton = false }: SettingsViewProps) {
     },
   ];
 
-  const cardBg = isDark ? '#131D31' : '#FFFFFF';
-  const cardBorder = isDark ? 'rgba(255, 255, 255, 0.06)' : '#E2E8F0';
-  const dividerColor = isDark ? 'rgba(255, 255, 255, 0.05)' : '#F1F5F9';
+  const cardBg = theme.surface;
+  const cardBorder = theme.border;
+  const dividerColor = isDark ? 'rgba(255, 255, 255, 0.06)' : theme.border;
 
   return (
     <SafeAreaView
       edges={['top']}
       style={[
         styles.container,
-        { backgroundColor: isDark ? '#0A0F1D' : '#F8FAFC' },
+        { backgroundColor: theme.background },
       ]}
     >
       {/* Top Header */}
@@ -1091,10 +1100,21 @@ export function SettingsView({ showBackButton = false }: SettingsViewProps) {
         onSelectColor={(next) => {
           setPrimaryColor(next);
         }}
+        selectedCombo={colorCombo}
+        onApplyCombination={(combo) => {
+          applyColorCombination(combo);
+        }}
+        currentMode={mode}
+        onSelectMode={(nextMode) => {
+          setMode(nextMode);
+        }}
         isDark={isDark}
         primaryAccent={primaryAccent}
         textColor={theme.text}
         textSecondaryColor={theme.textSecondary}
+        surfaceBg={theme.surface}
+        canvasBg={theme.background}
+        borderColor={theme.border}
       />
 
       <HelpSupportModal

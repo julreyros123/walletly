@@ -22,7 +22,7 @@ export function QuickActionsGrid({
   const theme = useTheme();
   const { isFilipino } = useTranslation();
 
-  const BRAND_ACCENT = '#10B981';
+  const BRAND_ACCENT = theme.primary;
 
   const actions: { id: string; title: string; icon: PhosphorIconName; onPress: () => void }[] = [
     {
@@ -57,7 +57,7 @@ export function QuickActionsGrid({
         styles.container,
         {
           backgroundColor: theme.surface,
-          borderColor: theme.mode === 'dark' ? '#334155' : '#E2E8F0',
+          borderColor: theme.border,
         },
       ]}
     >
@@ -75,10 +75,7 @@ export function QuickActionsGrid({
                 style={[
                   styles.iconWrapper,
                   {
-                    backgroundColor:
-                      theme.mode === 'dark'
-                        ? 'rgba(16, 185, 129, 0.14)'
-                        : 'rgba(16, 185, 129, 0.08)',
+                    backgroundColor: theme.primaryTint,
                     borderColor: BRAND_ACCENT,
                     borderWidth: 1.8,
                   },

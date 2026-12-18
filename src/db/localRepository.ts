@@ -466,6 +466,47 @@ export async function outboxCount(): Promise<number | null> {
   }
 }
 
+export async function outboxReplaceAll(
+  items: {
+    table: string;
+    action: OutboxRow['action'];
+    payload?: unknown;
+    match?: Row;
+    options?: Row;
+    createdAt?: number;
+    retryCount?: number;
+    lastError?: string;
+  }[]
+): Promise<boolean> {
+  const db = await getLocalDb();
+  if (!db) return false;
+  try {
+    await runInTransaction(db, async (txn) => {
+      await txn.runAsync('DELETE FROM sync_outbox');
+      for (const item of items) {
+        await txn.runAsync(
+          `INSERT INTO sync_outbox (table_name, action, payload, match, options, created_at, retry_count, last_error)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            item.table,
+            item.action,
+            item.payload === undefined ? null : JSON.stringify(item.payload),
+            item.match ? JSON.stringify(item.match) : null,
+            item.options ? JSON.stringify(item.options) : null,
+            item.createdAt ?? Date.now(),
+            item.retryCount ?? 0,
+            item.lastError ?? null,
+          ]
+        );
+      }
+    });
+    return true;
+  } catch (e) {
+    console.warn('[LocalRepo] outboxReplaceAll failed:', e);
+    return false;
+  }
+}
+
 export async function outboxClear(): Promise<void> {
   const db = await getLocalDb();
   if (!db) return;

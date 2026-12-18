@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { PhosphorIcon, PhosphorIconName } from '@/components/ui/PhosphorIcon';
 import { Fonts } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { useAuthStore, isGuestToken } from '@/store/authStore';
 import { toast } from '@/store/toastStore';
 import { safeHaptic } from '@/utils/haptics';
@@ -12,6 +13,7 @@ interface SyncStatusPillProps {
 }
 
 export function SyncStatusPill({ compact = false }: SyncStatusPillProps) {
+  const theme = useTheme();
   const { user, token } = useAuthStore();
   const isGuest = !user || user.id === 'guest' || isGuestToken(token);
   const [status, setStatus] = useState<SyncStatusSnapshot>(() => syncQueue.getSyncStatus());
@@ -64,9 +66,9 @@ export function SyncStatusPill({ compact = false }: SyncStatusPillProps) {
   };
 
   let label = 'Synced';
-  let color = '#10B981';
-  let bgColor = 'rgba(16, 185, 129, 0.12)';
-  let borderColor = 'rgba(16, 185, 129, 0.28)';
+  let color: string = theme.primary;
+  let bgColor: string = theme.primaryTint;
+  let borderColor: string = theme.primaryBorder;
   let icon: PhosphorIconName = 'CheckCircle';
 
   if (isGuest) {

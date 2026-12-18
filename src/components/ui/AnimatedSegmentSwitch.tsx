@@ -136,8 +136,8 @@ export function AnimatedSegmentSwitch<T extends string = string>({
   }));
 
   const isDarkMode = forceDark || theme.mode === 'dark';
-  const resolvedTrackColor = isDarkMode ? '#131D31' : '#FFFFFF';
-  const resolvedBorderColor = isDarkMode ? 'rgba(255, 255, 255, 0.08)' : theme.border;
+  const resolvedTrackColor = forceDark ? '#131D31' : theme.surface;
+  const resolvedBorderColor = forceDark ? 'rgba(255, 255, 255, 0.08)' : theme.border;
   const resolvedPillColor = activePillColor || theme.primary || '#10B981';
   const resolvedInactiveTextColor = inactiveTextColor || (isDarkMode ? '#8D99AE' : theme.textSecondary);
   const isReady = availableWidth > 0 && segmentWidth > 0;

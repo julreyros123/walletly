@@ -32,7 +32,7 @@ export default function TabsLayout() {
   const tabStatusBarStyle = isDark ? 'light' : 'dark';
 
   return (
-    <View style={{ flex: 1, backgroundColor: isDark ? '#0A0F1D' : '#F8FAFC' }}>
+    <View style={{ flex: 1, backgroundColor: theme.background }}>
       <StatusBar style={tabStatusBarStyle} />
       <Tabs
         detachInactiveScreens={false}
@@ -46,7 +46,7 @@ export default function TabsLayout() {
             },
           },
           freezeOnBlur: false,
-          sceneStyle: { backgroundColor: isDark ? '#0A0F1D' : '#F8FAFC' },
+          sceneStyle: { backgroundColor: theme.background },
           tabBarActiveTintColor: theme.primary as any,
           tabBarInactiveTintColor: theme.textSecondary as any,
           tabBarLabelStyle: {

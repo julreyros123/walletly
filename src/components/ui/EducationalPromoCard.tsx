@@ -638,8 +638,8 @@ export function EducationalPromoCard() {
         {/* Header Row: Stage Badge + Carousel Dots + Cycle Button */}
         <XStack justifyContent="space-between" alignItems="center">
           <XStack alignItems="center" gap={6}>
-            <View style={styles.badgePill}>
-              <Text color="#10B981" fontSize={9.5} fontFamily={Fonts.bold} letterSpacing={0.6}>
+            <View style={[styles.badgePill, { backgroundColor: theme.primaryTint }]}>
+              <Text color={theme.primary} fontSize={9.5} fontFamily={Fonts.bold} letterSpacing={0.6}>
                 {currentStage.badge}
               </Text>
             </View>
@@ -662,7 +662,9 @@ export function EducationalPromoCard() {
                 <View
                   style={[
                     styles.dotIndicator,
-                    currentIdx === idx ? styles.activeDotIndicator : styles.inactiveDotIndicator,
+                    currentIdx === idx
+                      ? [styles.activeDotIndicator, { backgroundColor: theme.primary }]
+                      : styles.inactiveDotIndicator,
                   ]}
                 />
               </TouchableOpacity>
@@ -709,7 +711,7 @@ export function EducationalPromoCard() {
 
           <TouchableOpacity
             onPress={() => handleAction(currentStage.route)}
-            style={styles.actionBtn}
+            style={[styles.actionBtn, { backgroundColor: theme.primary }]}
             activeOpacity={0.8}
           >
             <Text color="#FFFFFF" fontSize={11.5} fontFamily={Fonts.bold}>

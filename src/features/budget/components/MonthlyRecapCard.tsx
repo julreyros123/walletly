@@ -54,9 +54,9 @@ export function MonthlyRecapCard({
     [loggedExpenses, savingsRecords, monthOffset, currencySymbol]
   );
 
-  const cardBg = isDark ? '#131D31' : '#FFFFFF';
-  const cardBorder = isDark ? 'rgba(255, 255, 255, 0.08)' : '#E2E8F0';
-  const tileBg = isDark ? 'rgba(255, 255, 255, 0.04)' : '#F8FAFC';
+  const cardBg = theme.surface;
+  const cardBorder = theme.border;
+  const tileBg = theme.backgroundElement;
 
   const fmt = (n: number) =>
     `${currencySymbol}${n.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
@@ -69,10 +69,10 @@ export function MonthlyRecapCard({
           <View
             style={[
               styles.iconBadge,
-              { backgroundColor: isDark ? 'rgba(139, 92, 246, 0.16)' : '#F3E8FF' },
+              { backgroundColor: theme.primaryTint },
             ]}
           >
-            <PhosphorIcon name="ChartBar" size={16} color="#8B5CF6" weight="fill" />
+            <PhosphorIcon name="ChartBar" size={16} color={theme.primary} weight="fill" />
           </View>
           <View style={styles.titleCol}>
             <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>
@@ -100,7 +100,7 @@ export function MonthlyRecapCard({
                   setMonthOffset(offset);
                 }}
                 activeOpacity={0.75}
-                style={[styles.toggleBtn, active && styles.toggleBtnActive]}
+                style={[styles.toggleBtn, active && { backgroundColor: theme.primary }]}
               >
                 <Text
                   style={[
@@ -127,7 +127,7 @@ export function MonthlyRecapCard({
             <Text
               style={[
                 styles.tileDelta,
-                { color: recap.deltaPct <= 0 ? '#10B981' : '#EF4444' },
+                { color: recap.deltaPct <= 0 ? theme.primary : '#EF4444' },
               ]}
               numberOfLines={1}
             >
@@ -138,7 +138,7 @@ export function MonthlyRecapCard({
 
         <View style={[styles.tile, { backgroundColor: tileBg }]}>
           <Text style={[styles.tileLabel, { color: theme.textSecondary }]}>Saved</Text>
-          <Text style={[styles.tileValue, { color: '#10B981' }]} numberOfLines={1} adjustsFontSizeToFit>
+          <Text style={[styles.tileValue, { color: theme.primary }]} numberOfLines={1} adjustsFontSizeToFit>
             {fmt(recap.totalSaved)}
           </Text>
           <Text style={[styles.tileDelta, { color: theme.textSecondary }]} numberOfLines={1}>
@@ -160,7 +160,7 @@ export function MonthlyRecapCard({
       {/* Income vs Expenses & Savings Rate Row */}
       <View style={[styles.savingsRateRow, { backgroundColor: tileBg }]}>
         <View style={styles.savingsRateCol}>
-          <Text style={[styles.tileLabel, { color: theme.textSecondary }]}>Income vs. Expenses</Text>
+          <Text style={[styles.tileLabel, { color: theme.textSecondary }]}>Pocket Money vs. Expenses</Text>
           <Text style={[styles.savingsRateSub, { color: theme.text }]} numberOfLines={1}>
             +{fmt(recap.totalIncome)} in · -{fmt(recap.totalSpent)} out
           </Text>
@@ -174,7 +174,7 @@ export function MonthlyRecapCard({
                 color: !recap.savingsRate.hasIncome
                   ? theme.textSecondary
                   : (recap.savingsRate.ratePct ?? 0) >= 0
-                  ? '#10B981'
+                  ? theme.primary
                   : '#EF4444',
               },
             ]}

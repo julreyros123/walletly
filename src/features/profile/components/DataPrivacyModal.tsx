@@ -24,7 +24,7 @@ const SECTIONS: DisclosureSection[] = [
     icon: 'ShieldCheck',
     color: '#10B981',
     items: [
-      'Logged expenses, income entries, custom categories, and category spending caps',
+      'Logged expenses, pocket money entries, custom categories, and category spending caps',
       'Allowance cycle settings, recurring schedules, savings vault history, and savings goals',
       'Invest Lab virtual cash, simulated holdings, order history, and Pre/Post literacy assessment scores',
       'Offline sync queue so edits work with zero internet and persist across restarts',
@@ -57,39 +57,39 @@ export function DataPrivacyModal({ visible, isGuestUser, onClose }: DataPrivacyM
   const isDark = theme.mode === 'dark';
   const insets = useSafeAreaInsets();
 
-  const sheetBg = isDark ? '#131D31' : '#FFFFFF';
-  const cardBg = isDark ? 'rgba(255, 255, 255, 0.04)' : '#F8FAFC';
-  const borderColor = isDark ? 'rgba(255, 255, 255, 0.08)' : '#E2E8F0';
+  const sheetBg = theme.surface;
+  const cardBg = isDark ? theme.backgroundElement : theme.background;
+  const borderColor = theme.border;
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.overlay} onPress={onClose}>
-        <Pressable
+      <View style={styles.overlay}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <View
           style={[
             styles.sheet,
             {
               backgroundColor: sheetBg,
               borderColor,
-              paddingBottom: Math.max(insets.bottom + 16, 24),
+              paddingBottom: Math.max(insets.bottom + 12, 20),
             },
           ]}
-          onPress={(e) => e.stopPropagation()}
         >
           <View style={[styles.headerRow, { borderBottomColor: borderColor }]}>
             <View style={styles.headerTitleWrap}>
               <View
                 style={[
                   styles.iconBadge,
-                  { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.16)' : '#ECFDF5' },
+                  { backgroundColor: theme.primaryTint },
                 ]}
               >
-                <PhosphorIcon name="ShieldCheck" size={18} color="#10B981" weight="fill" />
+                <PhosphorIcon name="ShieldCheck" size={18} color={theme.primary} weight="fill" />
               </View>
               <View style={styles.headerTextCol}>
                 <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>
                   Data Storage & Privacy
                 </Text>
-                <Text style={[styles.subtitle, { color: theme.textSecondary }]} numberOfLines={1}>
+                <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
                   {isGuestUser
                     ? 'Current mode: Local SQLite Only (Guest)'
                     : 'Current mode: Offline-First SQLite + Cloud Sync'}
@@ -102,8 +102,13 @@ export function DataPrivacyModal({ visible, isGuestUser, onClose }: DataPrivacyM
           </View>
 
           <ScrollView
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.scrollBody}
+            style={styles.scrollView}
+            showsVerticalScrollIndicator={true}
+            nestedScrollEnabled={true}
+            contentContainerStyle={[
+              styles.scrollBody,
+              { paddingBottom: Math.max(insets.bottom, 12) + 8 },
+            ]}
           >
             {SECTIONS.map((sec) => (
               <View
@@ -129,8 +134,8 @@ export function DataPrivacyModal({ visible, isGuestUser, onClose }: DataPrivacyM
               You can export your full history as CSV, reset financial data to zero, or permanently delete your account and cloud records anytime from Settings.
             </Text>
           </ScrollView>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }
@@ -145,9 +150,13 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     borderWidth: 1,
-    maxHeight: '85%',
+    maxHeight: '88%',
+    flexShrink: 1,
     paddingHorizontal: 18,
     paddingTop: 16,
+  },
+  scrollView: {
+    flexShrink: 1,
   },
   headerRow: {
     flexDirection: 'row',
@@ -183,6 +192,8 @@ const styles = StyleSheet.create({
   subtitle: {
     fontSize: 11.5,
     fontFamily: Fonts.medium,
+    lineHeight: 16,
+    marginTop: 2,
   },
   scrollBody: {
     paddingTop: 14,

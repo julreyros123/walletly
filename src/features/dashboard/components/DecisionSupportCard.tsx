@@ -28,7 +28,12 @@ export interface DecisionSupportCardProps {
   compact?: boolean;
 }
 
-function getStatusVisuals(status: BudgetClassificationStatus) {
+function getStatusVisuals(
+  status: BudgetClassificationStatus,
+  primaryAccent: string,
+  primaryTint: string,
+  primaryBorder: string
+) {
   switch (status) {
     case BUDGET_STATUS.OVERSPENDING:
       return {
@@ -49,9 +54,9 @@ function getStatusVisuals(status: BudgetClassificationStatus) {
     case BUDGET_STATUS.WITHIN_BUDGET:
       return {
         label: 'On Track',
-        accent: '#10B981',
-        bgTint: 'rgba(16, 185, 129, 0.12)',
-        borderTint: 'rgba(16, 185, 129, 0.28)',
+        accent: primaryAccent,
+        bgTint: primaryTint,
+        borderTint: primaryBorder,
         icon: 'CheckCircle' as const,
       };
     default:
@@ -81,7 +86,7 @@ export function DecisionSupportCard({
   const isDark = theme.mode === 'dark';
   const [showRuleDetails, setShowRuleDetails] = useState(false);
 
-  const effectiveBudgetForEngine = isBudgetSetupComplete || spent > 0 ? budget : 0;
+  const effectiveBudgetForEngine = isBudgetSetupComplete || spent > 0 || budget > 0 ? budget : 0;
 
   const summary = useMemo(
     () =>
@@ -117,11 +122,16 @@ export function DecisionSupportCard({
   );
 
   const { evaluation, allocation, matching } = summary;
-  const visuals = getStatusVisuals(evaluation.status);
+  const visuals = getStatusVisuals(
+    evaluation.status,
+    theme.primary,
+    theme.primaryTint,
+    theme.primaryBorder
+  );
 
-  const cardBg = isDark ? '#131D31' : '#FFFFFF';
-  const cardBorder = isDark ? 'rgba(255, 255, 255, 0.08)' : '#E2E8F0';
-  const subBg = isDark ? 'rgba(255, 255, 255, 0.04)' : '#F8FAFC';
+  const cardBg = theme.surface;
+  const cardBorder = theme.border;
+  const subBg = theme.backgroundElement;
 
   const formattedRemaining =
     evaluation.remainingBudget < 0
@@ -230,7 +240,7 @@ export function DecisionSupportCard({
             <Text
               style={[
                 styles.metricVal,
-                { color: evaluation.remainingBudget < 0 ? '#EF4444' : '#10B981' },
+                { color: evaluation.remainingBudget < 0 ? '#EF4444' : theme.primary },
               ]}
               numberOfLines={1}
             >
@@ -299,7 +309,7 @@ export function DecisionSupportCard({
                     : rule.severity === 'warning'
                     ? '#F59E0B'
                     : rule.severity === 'positive'
-                    ? '#10B981'
+                    ? theme.primary
                     : '#0EA5E9';
                 return (
                   <View

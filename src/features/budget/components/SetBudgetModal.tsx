@@ -154,8 +154,8 @@ export function SetBudgetModal({
           style={[
             styles.card,
             {
-              backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
-              borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
+              backgroundColor: theme.surface,
+              borderColor: theme.border,
             },
           ]}
         >
@@ -165,10 +165,10 @@ export function SetBudgetModal({
               <View
                 style={[
                   styles.iconPill,
-                  { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.15)' : 'rgba(16, 185, 129, 0.12)' },
+                  { backgroundColor: theme.primaryTint },
                 ]}
               >
-                <PhosphorIcon name="Wallet" size={20} color="#10B981" weight="fill" />
+                <PhosphorIcon name="Wallet" size={20} color={theme.primary} weight="fill" />
               </View>
               <View style={{ flex: 1 }}>
                 <Text
@@ -255,7 +255,7 @@ export function SetBudgetModal({
                     style={[
                       styles.cycleTabText,
                       {
-                        color: active ? '#10B981' : isDark ? '#94A3B8' : '#64748B',
+                        color: active ? theme.primary : theme.textSecondary,
                         fontFamily: active ? Fonts.bold : Fonts.medium,
                       },
                     ]}
@@ -339,13 +339,13 @@ export function SetBudgetModal({
                 style={[
                   styles.heroInputContainer,
                   {
-                    backgroundColor: isDark ? '#0F172A' : '#F8FAFC',
-                    borderColor: parsedAmount > 0 ? '#10B981' : isDark ? '#334155' : '#E2E8F0',
+                    backgroundColor: theme.background,
+                    borderColor: parsedAmount > 0 ? theme.primary : theme.border,
                   },
                 ]}
               >
                 <View style={styles.currencyBadge}>
-                  <Text style={[styles.currencyText, { fontFamily: Fonts.bold }]}>
+                  <Text style={[styles.currencyText, { fontFamily: Fonts.bold, color: theme.primary }]}>
                     {currencySymbol}
                   </Text>
                 </View>
@@ -409,15 +409,11 @@ export function SetBudgetModal({
                         styles.presetChip,
                         {
                           backgroundColor: isCurrent
-                            ? 'rgba(16, 185, 129, 0.15)'
-                            : isDark
-                            ? '#0F172A'
-                            : '#F5F5F5',
+                            ? theme.primaryTint
+                            : theme.backgroundElement,
                           borderColor: isCurrent
-                            ? '#10B981'
-                            : isDark
-                            ? '#334155'
-                            : '#E5E7EB',
+                            ? theme.primary
+                            : theme.border,
                         },
                       ]}
                       activeOpacity={0.7}
@@ -427,10 +423,8 @@ export function SetBudgetModal({
                           styles.presetChipText,
                           {
                             color: isCurrent
-                              ? '#10B981'
-                              : isDark
-                              ? '#E2E8F0'
-                              : '#334155',
+                              ? theme.primary
+                              : theme.text,
                             fontFamily: isCurrent ? Fonts.bold : Fonts.semiBold,
                           },
                         ]}
@@ -459,21 +453,17 @@ export function SetBudgetModal({
                 borderWidth: 1,
                 marginTop: 4,
                 backgroundColor: autoRepeat
-                  ? 'rgba(16, 185, 129, 0.1)'
-                  : isDark
-                  ? 'rgba(15, 23, 42, 0.7)'
-                  : '#F8FAFC',
+                  ? theme.primaryTint
+                  : theme.backgroundElement,
                 borderColor: autoRepeat
-                  ? '#10B981'
-                  : isDark
-                  ? '#334155'
-                  : '#E2E8F0',
+                  ? theme.primary
+                  : theme.border,
               }}
             >
               <PhosphorIcon
                 name={autoRepeat ? 'CheckCircle' : 'Clock'}
                 size={20}
-                color={autoRepeat ? '#10B981' : isDark ? '#94A3B8' : '#64748B'}
+                color={autoRepeat ? theme.primary : theme.textSecondary}
                 weight="fill"
               />
               <View style={{ flex: 1 }}>
@@ -513,7 +503,7 @@ export function SetBudgetModal({
               ]}
             >
               <View style={styles.previewHeader}>
-                <PhosphorIcon name="Sparkle" size={15} color="#10B981" weight="fill" />
+                <PhosphorIcon name="Sparkle" size={15} color={theme.primary} weight="fill" />
                 <Text
                   style={[
                     styles.previewTitle,
@@ -620,6 +610,8 @@ export function SetBudgetModal({
               style={[
                 styles.submitBtn,
                 {
+                  backgroundColor: theme.primary,
+                  shadowColor: theme.primary,
                   opacity: parsedAmount <= 0 ? 0.5 : 1,
                 },
               ]}

@@ -162,7 +162,7 @@ export default function DashboardScreen() {
     () => getCycleMetrics(store, currencyCode),
     [store.totalBudget, store.budgetType, store.loggedExpenses, currencyCode]
   );
-  const displayLimit = cycleMetrics.limit;
+  const displayLimit = cycleMetrics.effectiveBudget;
   const displaySpent = cycleMetrics.spent;
   const displayBalance = cycleMetrics.balance;
 
@@ -246,13 +246,13 @@ export default function DashboardScreen() {
                 </Text>
 
                 <View style={styles.xpRow}>
-                  <View style={styles.headerLevelBadge}>
+                  <View style={[styles.headerLevelBadge, { backgroundColor: theme.primary }]}>
                     <Text style={styles.headerLevelText} numberOfLines={1}>
                       LVL {levelInfo.level}
                     </Text>
                   </View>
                   <View style={[styles.headerXpTrack, { backgroundColor: theme.mode === 'dark' ? 'rgba(255, 255, 255, 0.12)' : 'rgba(15, 23, 42, 0.08)' }]}>
-                    <View style={[styles.xpFill, { width: `${xpProgressRatio * 100}%` }]} />
+                    <View style={[styles.xpFill, { width: `${xpProgressRatio * 100}%`, backgroundColor: theme.primary }]} />
                   </View>
                   <Text style={[styles.xpText, { color: theme.textSecondary }]} numberOfLines={1}>
                     {store.xp}/{nextLevelThreshold} XP
@@ -285,7 +285,13 @@ export default function DashboardScreen() {
         <View style={styles.mascotRow}>
           <InteractivePressable
             onPress={() => setShowDailyReward(true)}
-            style={[styles.streakBadge, isClaimedToday && styles.streakBadgeChecked]}
+            style={[
+              styles.streakBadge,
+              isClaimedToday && [
+                styles.streakBadgeChecked,
+                { backgroundColor: theme.primaryDark, shadowColor: theme.primaryDark },
+              ],
+            ]}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
             <MotionIcon
@@ -293,13 +299,21 @@ export default function DashboardScreen() {
               size={17}
               autoPlay={true}
               loop={true}
-              color={isClaimedToday ? '#34D399' : '#FB923C'}
+              color={isClaimedToday ? theme.primaryLight : '#FB923C'}
             />
             <Text style={[styles.streakText, isClaimedToday && styles.streakTextChecked]}>
               {store.streakDays}d Streak
             </Text>
             {isClaimedToday ? (
-              <View style={styles.streakCheckedTag}>
+              <View
+                style={[
+                  styles.streakCheckedTag,
+                  {
+                    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+                    borderColor: 'rgba(255, 255, 255, 0.35)',
+                  },
+                ]}
+              >
                 <PhosphorIcon name="Check" size={11} color="#FFFFFF" weight="bold" />
               </View>
             ) : (
@@ -347,7 +361,7 @@ export default function DashboardScreen() {
           <DecisionSupportCard
             budget={displayLimit}
             spent={displaySpent}
-            isBudgetSetupComplete={store.isBudgetSetupComplete}
+            isBudgetSetupComplete={store.isBudgetSetupComplete || displayLimit > 0}
             assets={Object.values(marketAssets)}
             currencySymbol={currencySymbol}
             onPressSetBudget={() => router.push('/(tabs)/budget' as Href)}
@@ -396,15 +410,15 @@ export default function DashboardScreen() {
                     <PhosphorIcon
                       name="Coins"
                       size={16}
-                      color="#10B981"
+                      color={theme.primary}
                       weight="duotone"
                     />
-                    <Text style={styles.spareChangeTitle}>
+                    <Text style={[styles.spareChangeTitle, { color: theme.primary }]}>
                       ACORNS SPARE CHANGE
                     </Text>
                   </View>
                   <Text style={[styles.spareChangeDesc, { color: theme.text }]}>
-                    You saved <Text style={styles.boldGreen}>{currencySymbol}{store.spareChangeAccumulated}</Text> in round-ups!
+                    You saved <Text style={[styles.boldGreen, { color: theme.primary }]}>{currencySymbol}{store.spareChangeAccumulated}</Text> in round-ups!
                   </Text>
                 </View>
 
@@ -417,7 +431,7 @@ export default function DashboardScreen() {
                       `${currencySymbol}${amount} transferred to Sandbox Cash! (+10 XP)`
                     );
                   }}
-                  style={styles.sweepBtn}
+                  style={[styles.sweepBtn, { backgroundColor: theme.primary }]}
                 >
                   <Text style={styles.sweepBtnText}>SWEEP</Text>
                 </InteractivePressable>
@@ -441,7 +455,7 @@ export default function DashboardScreen() {
                 onPress={() => router.push('/(tabs)/budget' as Href)}
                 style={styles.seeAllBtn}
               >
-                <Text style={styles.seeAllText}>{isFilipino ? 'Tingnan Lahat' : 'See All'}</Text>
+                <Text style={[styles.seeAllText, { color: theme.primary }]}>{isFilipino ? 'Tingnan Lahat' : 'See All'}</Text>
               </InteractivePressable>
             </View>
 
@@ -466,7 +480,7 @@ export default function DashboardScreen() {
                         name={exp.category}
                         size={20}
                         primaryColor={theme.mode === 'dark' ? '#1E293B' : '#0F172A'}
-                        accentColor="#10B981"
+                        accentColor={theme.primary}
                       />
                       <View style={styles.expenseMeta}>
                         <Text style={[styles.expenseName, { color: theme.text }]} numberOfLines={1}>
@@ -479,7 +493,7 @@ export default function DashboardScreen() {
                     </View>
 
                     <View style={{ alignItems: 'flex-end', gap: 1 }}>
-                      <Text style={[styles.expenseAmount, { color: exp.type === 'income' ? '#10B981' : '#EF4444' }]}>
+                      <Text style={[styles.expenseAmount, { color: exp.type === 'income' ? theme.primary : '#EF4444' }]}>
                         {exp.type === 'income' ? '+' : '-'}{currencySymbol}{exp.amount.toLocaleString()}
                       </Text>
                       <Text style={{ fontSize: 10, color: theme.textSecondary, fontFamily: Fonts.medium }}>

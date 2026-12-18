@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, Animated, Easing } from 'react-native';
 import Svg, { Path, Rect, Circle, Ellipse, G, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { Fonts } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 
 interface DashboardMascotProps {
   onPress?: () => void;
@@ -17,6 +18,10 @@ const GREETINGS = [
 ];
 
 export function DashboardMascot({ onPress, size = 114 }: DashboardMascotProps) {
+  const theme = useTheme();
+  const [gradStart, gradMid, gradEnd] = theme.heroGradient;
+  const fingerFill = theme.primaryLight;
+  const fingerHighlight = theme.heroTextLight;
   const [greetingIndex, setGreetingIndex] = useState(0);
   const [showBubble, setShowBubble] = useState(false);
   const [isWaving, setIsWaving] = useState(false);
@@ -121,13 +126,15 @@ export function DashboardMascot({ onPress, size = 114 }: DashboardMascotProps) {
           style={[
             styles.bubbleContainer,
             {
+              backgroundColor: theme.surfaceDark,
+              borderColor: theme.primary,
               transform: [{ scale: bubbleScale }],
               opacity: bubbleOpacity,
             },
           ]}
         >
           <Text style={styles.bubbleText}>{GREETINGS[greetingIndex]}</Text>
-          <View style={styles.bubbleArrow} />
+          <View style={[styles.bubbleArrow, { borderTopColor: theme.primary }]} />
         </Animated.View>
       )}
 
@@ -147,16 +154,16 @@ export function DashboardMascot({ onPress, size = 114 }: DashboardMascotProps) {
           <Svg width={size} height={size * 0.7} viewBox="0 0 144 100">
             <Defs>
               <LinearGradient id="walletGrad" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor="#239B56" />
-                <Stop offset="1" stopColor="#1D8348" />
+                <Stop offset="0" stopColor={gradStart} />
+                <Stop offset="1" stopColor={gradMid} />
               </LinearGradient>
               <LinearGradient id="coinGrad" x1="0" y1="0" x2="1" y2="1">
                 <Stop offset="0" stopColor="#FFE066" />
                 <Stop offset="1" stopColor="#F59E0B" />
               </LinearGradient>
               <LinearGradient id="handGrad" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor="#239B56" />
-                <Stop offset="1" stopColor="#145A32" />
+                <Stop offset="0" stopColor={gradStart} />
+                <Stop offset="1" stopColor={gradEnd} />
               </LinearGradient>
             </Defs>
 
@@ -189,7 +196,7 @@ export function DashboardMascot({ onPress, size = 114 }: DashboardMascotProps) {
             {/* Leather Wallet Snap Flap on Right */}
             <Path
               d="M 108 46 L 130 46 A 8 8 0 0 1 130 62 L 108 62 Z"
-              fill="#145A32"
+              fill={gradEnd}
             />
             <Circle cx={124} cy={54} r={4.5} fill="#F59E0B" />
             <Circle cx={124} cy={54} r={2.5} fill="#FEF3C7" />
@@ -218,14 +225,14 @@ export function DashboardMascot({ onPress, size = 114 }: DashboardMascotProps) {
               <G>
                 {/* Left Eye */}
                 <Circle cx={50} cy={54} r={9.5} fill="#051322" />
-                <Circle cx={50} cy={54} r={7.5} fill="#2ECC71" opacity={0.45} />
+                <Circle cx={50} cy={54} r={7.5} fill={fingerFill} opacity={0.45} />
                 <Circle cx={50} cy={54} r={6} fill="#051322" />
                 <Circle cx={47.5} cy={51} r={3.8} fill="#FFFFFF" />
                 <Circle cx={52.5} cy={56.5} r={1.8} fill="#FFFFFF" />
 
                 {/* Right Eye */}
                 <Circle cx={88} cy={54} r={9.5} fill="#051322" />
-                <Circle cx={88} cy={54} r={7.5} fill="#2ECC71" opacity={0.45} />
+                <Circle cx={88} cy={54} r={7.5} fill={fingerFill} opacity={0.45} />
                 <Circle cx={88} cy={54} r={6} fill="#051322" />
                 <Circle cx={85.5} cy={51} r={3.8} fill="#FFFFFF" />
                 <Circle cx={90.5} cy={56.5} r={1.8} fill="#FFFFFF" />
@@ -269,13 +276,13 @@ export function DashboardMascot({ onPress, size = 114 }: DashboardMascotProps) {
                 fill="url(#handGrad)"
               />
               {/* 3 Distinct Rounded Fingers Curling Over the Card Edge */}
-              <Rect x={1} y={6} width={6.5} height={16} rx={3.2} fill="#34D399" stroke="#145A32" strokeWidth={1.5} />
-              <Rect x={8} y={6} width={6.5} height={17.5} rx={3.2} fill="#34D399" stroke="#145A32" strokeWidth={1.5} />
-              <Rect x={15} y={6} width={6.5} height={16} rx={3.2} fill="#34D399" stroke="#145A32" strokeWidth={1.5} />
+              <Rect x={1} y={6} width={6.5} height={16} rx={3.2} fill={fingerFill} stroke={gradEnd} strokeWidth={1.5} />
+              <Rect x={8} y={6} width={6.5} height={17.5} rx={3.2} fill={fingerFill} stroke={gradEnd} strokeWidth={1.5} />
+              <Rect x={15} y={6} width={6.5} height={16} rx={3.2} fill={fingerFill} stroke={gradEnd} strokeWidth={1.5} />
               {/* Finger Tip Glossy Highlights */}
-              <Circle cx={4.2} cy={18} r={1.5} fill="#D1FAE5" />
-              <Circle cx={11.2} cy={19.5} r={1.5} fill="#D1FAE5" />
-              <Circle cx={18.2} cy={18} r={1.5} fill="#D1FAE5" />
+              <Circle cx={4.2} cy={18} r={1.5} fill={fingerHighlight} />
+              <Circle cx={11.2} cy={19.5} r={1.5} fill={fingerHighlight} />
+              <Circle cx={18.2} cy={18} r={1.5} fill={fingerHighlight} />
             </G>
 
             {/* 5. RIGHT HAND (When idle: resting on the ledge, gripping the card) */}
@@ -287,13 +294,13 @@ export function DashboardMascot({ onPress, size = 114 }: DashboardMascotProps) {
                   fill="url(#handGrad)"
                 />
                 {/* 3 Distinct Rounded Fingers Curling Over the Card Edge */}
-                <Rect x={1} y={6} width={6.5} height={16} rx={3.2} fill="#34D399" stroke="#145A32" strokeWidth={1.5} />
-                <Rect x={8} y={6} width={6.5} height={17.5} rx={3.2} fill="#34D399" stroke="#145A32" strokeWidth={1.5} />
-                <Rect x={15} y={6} width={6.5} height={16} rx={3.2} fill="#34D399" stroke="#145A32" strokeWidth={1.5} />
+                <Rect x={1} y={6} width={6.5} height={16} rx={3.2} fill={fingerFill} stroke={gradEnd} strokeWidth={1.5} />
+                <Rect x={8} y={6} width={6.5} height={17.5} rx={3.2} fill={fingerFill} stroke={gradEnd} strokeWidth={1.5} />
+                <Rect x={15} y={6} width={6.5} height={16} rx={3.2} fill={fingerFill} stroke={gradEnd} strokeWidth={1.5} />
                 {/* Finger Tip Glossy Highlights */}
-                <Circle cx={4.2} cy={18} r={1.5} fill="#D1FAE5" />
-                <Circle cx={11.2} cy={19.5} r={1.5} fill="#D1FAE5" />
-                <Circle cx={18.2} cy={18} r={1.5} fill="#D1FAE5" />
+                <Circle cx={4.2} cy={18} r={1.5} fill={fingerHighlight} />
+                <Circle cx={11.2} cy={19.5} r={1.5} fill={fingerHighlight} />
+                <Circle cx={18.2} cy={18} r={1.5} fill={fingerHighlight} />
               </G>
             )}
           </Svg>
@@ -316,26 +323,26 @@ export function DashboardMascot({ onPress, size = 114 }: DashboardMascotProps) {
                 {/* Arm Limb */}
                 <Path
                   d="M 8 36 C 12 26 20 18 26 10"
-                  stroke="#145A32"
+                  stroke={gradEnd}
                   strokeWidth={10}
                   strokeLinecap="round"
                   fill="none"
                 />
                 <Path
                   d="M 8 36 C 12 26 20 18 26 10"
-                  stroke="#239B56"
+                  stroke={gradStart}
                   strokeWidth={7.5}
                   strokeLinecap="round"
                   fill="none"
                 />
 
                 {/* Hand Palm & Waving Fingers */}
-                <Circle cx={28} cy={8} r={7.5} fill="#239B56" stroke="#145A32" strokeWidth={1} />
+                <Circle cx={28} cy={8} r={7.5} fill={gradStart} stroke={gradEnd} strokeWidth={1} />
                 {/* 4 Waving Fingers */}
-                <Rect x={26} y={1} width={4} height={8} rx={2} fill="#239B56" stroke="#145A32" strokeWidth={0.8} />
-                <Rect x={31} y={3} width={3.6} height={7.5} rx={1.8} fill="#239B56" stroke="#145A32" strokeWidth={0.8} />
-                <Rect x={21} y={3} width={3.6} height={7} rx={1.8} fill="#239B56" stroke="#145A32" strokeWidth={0.8} />
-                <Circle cx={32} cy={12} r={2.8} fill="#239B56" />
+                <Rect x={26} y={1} width={4} height={8} rx={2} fill={gradStart} stroke={gradEnd} strokeWidth={0.8} />
+                <Rect x={31} y={3} width={3.6} height={7.5} rx={1.8} fill={gradStart} stroke={gradEnd} strokeWidth={0.8} />
+                <Rect x={21} y={3} width={3.6} height={7} rx={1.8} fill={gradStart} stroke={gradEnd} strokeWidth={0.8} />
+                <Circle cx={32} cy={12} r={2.8} fill={gradStart} />
               </Svg>
             </Animated.View>
           )}

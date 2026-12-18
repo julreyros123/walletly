@@ -140,8 +140,8 @@ export function QuickExpenseModal({
           {/* Header */}
           <View style={styles.headerRow}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <View style={[styles.headerIconBadge, { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.15)' : '#E6F9F3' }]}>
-                <PhosphorIcon name="Receipt" size={18} color="#10B981" weight="bold" />
+              <View style={[styles.headerIconBadge, { backgroundColor: theme.primaryTint }]}>
+                <PhosphorIcon name="Receipt" size={18} color={theme.primary} weight="bold" />
               </View>
               <Text style={[styles.sheetTitle, { color: theme.text }]}>Quick Log Expense</Text>
             </View>
@@ -170,7 +170,7 @@ export function QuickExpenseModal({
             <View style={styles.inputGroup}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <Text style={[styles.inputLabel, { color: theme.textSecondary, marginBottom: 0 }]}>CATEGORY</Text>
-                <Text style={{ color: '#10B981', fontFamily: Fonts.bold, fontSize: 11.5 }}>
+                <Text style={{ color: theme.primary, fontFamily: Fonts.bold, fontSize: 11.5 }}>
                   {CATEGORY_DISPLAY_NAMES[category] || category}
                 </Text>
               </View>
@@ -192,16 +192,12 @@ export function QuickExpenseModal({
                         borderRadius: 20,
                         gap: 6,
                         backgroundColor: isSelected
-                          ? '#10B981'
-                          : isDark
-                          ? '#0F172A'
-                          : '#F8FAFC',
+                          ? theme.primary
+                          : theme.background,
                         borderWidth: 1,
                         borderColor: isSelected
-                          ? '#10B981'
-                          : isDark
-                          ? '#334155'
-                          : '#E2E8F0',
+                          ? theme.primary
+                          : theme.border,
                       }}
                     >
                       <PhosphorIcon
@@ -256,7 +252,7 @@ export function QuickExpenseModal({
                   },
                 ]}
               >
-                <Text style={styles.currencySymbol}>{currencySymbol}</Text>
+                <Text style={[styles.currencySymbol, { color: theme.primary }]}>{currencySymbol}</Text>
                 <TextInput
                   value={amount}
                   onChangeText={(val) => setAmount(formatNumberMask(val))}
@@ -271,7 +267,7 @@ export function QuickExpenseModal({
             {/* Confirm Button */}
             <InteractivePressable
               onPress={handleConfirm}
-              style={styles.confirmBtn}
+              style={[styles.confirmBtn, { backgroundColor: theme.primary }]}
             >
               <Text style={styles.confirmBtnText}>Confirm & Log Expense</Text>
             </InteractivePressable>

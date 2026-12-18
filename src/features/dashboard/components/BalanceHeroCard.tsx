@@ -5,6 +5,7 @@ import { PhosphorIcon } from '@/components/ui/PhosphorIcon';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { Fonts } from '@/constants/theme';
 import { InteractivePressable } from '@/components/ui/InteractivePressable';
+import { useTheme } from '@/hooks/use-theme';
 import { useCurrency } from '@/utils/currency';
 
 interface BalanceHeroCardProps {
@@ -26,7 +27,10 @@ export function BalanceHeroCard({
   displayLimit,
   onPressBudgetDetails,
 }: BalanceHeroCardProps) {
+  const theme = useTheme();
   const { symbol: currencySymbol } = useCurrency();
+  const [gradStart, gradMid, gradEnd] = theme.heroGradient;
+  const heroLightText = theme.heroTextLight;
   const progressRatio = Math.min(1, displayLimit > 0 ? displaySpent / displayLimit : 0);
   const animatedProgress = useSharedValue(0);
 
@@ -43,14 +47,19 @@ export function BalanceHeroCard({
   const isWarning = !isOverLimit && utilizationPct >= 80;
 
   return (
-    <View style={styles.cardContainer}>
-      {/* Background Gradient matching Budget Card — No ambient circles */}
+    <View
+      style={[
+        styles.cardContainer,
+        { backgroundColor: gradMid, shadowColor: gradMid },
+      ]}
+    >
+      {/* Background Gradient matching active Accent Palette */}
       <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
         <Defs>
           <LinearGradient id="heroCardGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <Stop offset="0%" stopColor="#239B56" stopOpacity={1} />
-            <Stop offset="50%" stopColor="#1D8348" stopOpacity={1} />
-            <Stop offset="100%" stopColor="#145A32" stopOpacity={1} />
+            <Stop offset="0%" stopColor={gradStart} stopOpacity={1} />
+            <Stop offset="50%" stopColor={gradMid} stopOpacity={1} />
+            <Stop offset="100%" stopColor={gradEnd} stopOpacity={1} />
           </LinearGradient>
         </Defs>
         <Rect width="100%" height="100%" rx={20} fill="url(#heroCardGrad)" />
@@ -60,7 +69,7 @@ export function BalanceHeroCard({
         {/* Header row: Title + Privacy Eye Toggle + Budget Details Pill */}
         <View style={styles.headerRow}>
           <View style={styles.titleGroup}>
-            <Text style={styles.cardTitle}>{cardTitle}</Text>
+            <Text style={[styles.cardTitle, { color: heroLightText }]}>{cardTitle}</Text>
             <InteractivePressable
               onPress={onToggleBalanceHidden}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -71,7 +80,7 @@ export function BalanceHeroCard({
               <PhosphorIcon
                 name={isBalanceHidden ? 'EyeSlash' : 'Eye'}
                 size={14}
-                color="#A7F3D0"
+                color={heroLightText}
                 weight="fill"
               />
             </InteractivePressable>
@@ -83,8 +92,8 @@ export function BalanceHeroCard({
             accessibilityLabel="View budget details"
             accessibilityHint="Opens your budget breakdown"
           >
-            <Text style={styles.budgetPillText}>Budget Details</Text>
-            <PhosphorIcon name="CaretRight" size={11} color="#D1FAE5" weight="bold" />
+            <Text style={[styles.budgetPillText, { color: heroLightText }]}>Budget Details</Text>
+            <PhosphorIcon name="CaretRight" size={11} color={heroLightText} weight="bold" />
           </InteractivePressable>
         </View>
 
@@ -100,7 +109,7 @@ export function BalanceHeroCard({
           }
           accessibilityHint="Remaining budget available to spend in your current cycle"
         >
-          <Text style={styles.currencySymbol}>{currencySymbol}</Text>
+          <Text style={[styles.currencySymbol, { color: heroLightText }]}>{currencySymbol}</Text>
           <Text style={styles.balanceDigits} numberOfLines={1} adjustsFontSizeToFit>
             {isBalanceHidden
               ? '• • • • • •'
@@ -125,7 +134,7 @@ export function BalanceHeroCard({
                   WARNING ≥80%
                 </Text>
               ) : null}
-              <Text style={styles.limitLabel} numberOfLines={1}>
+              <Text style={[styles.limitLabel, { color: heroLightText }]} numberOfLines={1}>
                 Limit: {currencySymbol} {displayLimit.toLocaleString()}
               </Text>
             </View>
@@ -143,7 +152,7 @@ export function BalanceHeroCard({
               style={[
                 styles.progressBarFill,
                 progressStyle,
-                { backgroundColor: isOverLimit ? '#EF4444' : isWarning ? '#FBBF24' : '#34D399' },
+                { backgroundColor: isOverLimit ? '#EF4444' : isWarning ? '#FBBF24' : theme.primaryLight },
               ]}
             />
           </View>
