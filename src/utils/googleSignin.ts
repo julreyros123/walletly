@@ -9,6 +9,15 @@ export function getGoogleSigninModule(): GoogleSigninModule | null {
   try {
     if (Platform.OS === 'web') return null;
 
+    // Native Google Sign-In requires a configured Web Client ID to issue an ID token
+    // accepted by Supabase's signInWithIdToken(). Without it, GoogleSignin.signIn()
+    // opens a native account picker that always fails and immediately falls back to
+    // a second browser OAuth sign-in screen.
+    const webClientId = (process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '').trim();
+    if (!webClientId || webClientId.includes('your-') || webClientId.includes('placeholder')) {
+      return null;
+    }
+
     // Check if the native binary actually has RNGoogleSignin registered
     // to avoid triggering TurboModuleRegistry.getEnforcing invariant crash
     const hasTurbo =
@@ -26,7 +35,7 @@ export function getGoogleSigninModule(): GoogleSigninModule | null {
     const googleSigninModule = require('@react-native-google-signin/google-signin') as GoogleSigninModule;
     if (!googleSigninConfigured && googleSigninModule?.GoogleSignin) {
       googleSigninModule.GoogleSignin.configure({
-        webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '',
+        webClientId,
         scopes: ['email', 'profile'],
         offlineAccess: false,
       });

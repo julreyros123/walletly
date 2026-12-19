@@ -41,6 +41,8 @@ function generateGuestToken(): string {
 
 // Track the Supabase auth subscription so we can unsubscribe before re-registering
 let authSubscription: { unsubscribe: () => void } | null = null;
+// Prevent overlapping Google sign-in prompts if triggered twice
+let activeGoogleSignInPromise: Promise<void> | null = null;
 
 /** Removes locally stored session keys and any pending (guest) sync items. */
 async function clearLocalSessionData(): Promise<void> {
@@ -108,127 +110,138 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   loginWithGoogle: async () => {
-    if (!isSupabaseConfigured) {
-      throw new Error(
-        'Supabase is not configured. Please ensure EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY are set in your environment.'
-      );
+    if (activeGoogleSignInPromise) {
+      return activeGoogleSignInPromise;
     }
 
-    // Local guest state is cleared by the auth listener only after sign-in succeeds
-    if (Platform.OS === 'web') {
-      const { error } = await supabase.auth.signInWithOAuth({
+    const runGoogleSignIn = async () => {
+      if (!isSupabaseConfigured) {
+        throw new Error(
+          'Supabase is not configured. Please ensure EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY are set in your environment.'
+        );
+      }
+
+      // Local guest state is cleared by the auth listener only after sign-in succeeds
+      if (Platform.OS === 'web') {
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: {
+            redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+            queryParams: {
+              prompt: 'select_account',
+              access_type: 'offline',
+            },
+          },
+        });
+        if (error) throw error;
+        return;
+      }
+
+      // 1. Native Google One-Tap Sign-In (only when EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID is configured)
+      const googleModule = getGoogleSigninModule();
+      if (googleModule?.GoogleSignin) {
+        const { GoogleSignin, isSuccessResponse, isErrorWithCode, statusCodes } = googleModule;
+        try {
+          await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+
+          // Ensure previous native session is cleared so the account chooser dialog is always presented
+          try {
+            await GoogleSignin.signOut();
+          } catch (signOutErr) {
+            console.warn('[Auth] GoogleSignin.signOut before login notice:', signOutErr);
+          }
+
+          const response = await GoogleSignin.signIn();
+
+          if (isSuccessResponse(response)) {
+            const idToken = response.data?.idToken ?? ('idToken' in response ? (response as { idToken?: string }).idToken : undefined);
+            if (!idToken) {
+              throw new Error(
+                'No ID token returned from Google. Please verify EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in your .env file.'
+              );
+            }
+            const { error } = await supabase.auth.signInWithIdToken({
+              provider: 'google',
+              token: idToken,
+            });
+            if (error) throw error;
+            await get().hydrate();
+            return;
+          } else {
+            console.warn('[Auth] Google sign in did not return success response:', response);
+            return;
+          }
+        } catch (error: unknown) {
+          if (isErrorWithCode && isErrorWithCode(error)) {
+            const errWithCode = error as { code: string };
+            if (errWithCode.code === statusCodes.SIGN_IN_CANCELLED) {
+              if (__DEV__) console.log('[Auth] User cancelled Google sign in flow');
+              return;
+            }
+            if (errWithCode.code === statusCodes.IN_PROGRESS) {
+              if (__DEV__) console.log('[Auth] Google sign in operation in progress');
+              return;
+            }
+          }
+          console.warn('[Auth] Native Google Sign-In not available or failed, falling back to browser OAuth:', error);
+        }
+      }
+
+      // 2. Single-prompt Browser OAuth flow (used when native Web Client ID is not configured, or on Expo Go)
+      const redirectUrl = Linking.createURL('auth/callback');
+      const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+          redirectTo: redirectUrl,
+          skipBrowserRedirect: true,
           queryParams: {
             prompt: 'select_account',
             access_type: 'offline',
           },
         },
       });
+
       if (error) throw error;
-      return;
-    }
 
-    // 1. Native Google One-Tap Sign-In (Direct Android/iOS native popup)
-    const googleModule = getGoogleSigninModule();
-    if (googleModule?.GoogleSignin) {
-      const { GoogleSignin, isSuccessResponse, isErrorWithCode, statusCodes } = googleModule;
-      try {
-        await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
-
-        // Ensure previous native session is cleared so the account chooser dialog is always presented
-        try {
-          await GoogleSignin.signOut();
-        } catch (signOutErr) {
-          console.warn('[Auth] GoogleSignin.signOut before login notice:', signOutErr);
-        }
-
-        const response = await GoogleSignin.signIn();
-
-        if (isSuccessResponse(response)) {
-          const idToken = response.data?.idToken ?? ('idToken' in response ? (response as { idToken?: string }).idToken : undefined);
-          if (!idToken) {
-            throw new Error(
-              'No ID token returned from Google. Please verify EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in your .env file.'
-            );
+      if (data?.url) {
+        const result = await WebBrowser.openAuthSessionAsync(data.url, redirectUrl);
+        if (result.type === 'success' && result.url) {
+          const url = result.url;
+          const params: Record<string, string> = {};
+          const hashIdx = url.indexOf('#');
+          const beforeHash = hashIdx >= 0 ? url.slice(0, hashIdx) : url;
+          const queryIdx = beforeHash.indexOf('?');
+          if (queryIdx >= 0) {
+            Object.assign(params, Object.fromEntries(new URLSearchParams(beforeHash.slice(queryIdx + 1))));
           }
-          const { error } = await supabase.auth.signInWithIdToken({
-            provider: 'google',
-            token: idToken,
-          });
-          if (error) throw error;
+          if (hashIdx >= 0) {
+            Object.assign(params, Object.fromEntries(new URLSearchParams(url.slice(hashIdx + 1))));
+          }
+
+          const rawCode = params.code ? params.code.split('#')[0] : undefined;
+          if (rawCode) {
+            const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(rawCode);
+            if (exchangeError) throw exchangeError;
+          } else if (params.access_token && params.refresh_token) {
+            const { error: sessionError } = await supabase.auth.setSession({
+              access_token: params.access_token,
+              refresh_token: params.refresh_token,
+            });
+            if (sessionError) throw sessionError;
+          } else if (params.error || params.error_description) {
+            throw new Error(params.error_description || params.error || 'Google authentication failed');
+          }
+
           await get().hydrate();
-          return;
-        } else {
-          console.warn('[Auth] Google sign in did not return success response:', response);
-          return;
         }
-      } catch (error: unknown) {
-        if (isErrorWithCode && isErrorWithCode(error)) {
-          const errWithCode = error as { code: string };
-          if (errWithCode.code === statusCodes.SIGN_IN_CANCELLED) {
-            if (__DEV__) console.log('[Auth] User cancelled Google sign in flow');
-            return;
-          }
-          if (errWithCode.code === statusCodes.IN_PROGRESS) {
-            if (__DEV__) console.log('[Auth] Google sign in operation in progress');
-            return;
-          }
-        }
-        console.warn('[Auth] Native Google Sign-In not available or failed, falling back to browser OAuth:', error);
+        return;
       }
-    }
+    };
 
-    // 2. Browser OAuth fallback for Web / Expo Go
-    const redirectUrl = Linking.createURL('auth/callback');
-    const { data, error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: redirectUrl,
-        skipBrowserRedirect: true,
-        queryParams: {
-          prompt: 'select_account',
-          access_type: 'offline',
-        },
-      },
+    activeGoogleSignInPromise = runGoogleSignIn().finally(() => {
+      activeGoogleSignInPromise = null;
     });
-
-    if (error) throw error;
-
-    if (data?.url) {
-      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectUrl);
-      if (result.type === 'success' && result.url) {
-        const url = result.url;
-        const params: Record<string, string> = {};
-        const hashIdx = url.indexOf('#');
-        const beforeHash = hashIdx >= 0 ? url.slice(0, hashIdx) : url;
-        const queryIdx = beforeHash.indexOf('?');
-        if (queryIdx >= 0) {
-          Object.assign(params, Object.fromEntries(new URLSearchParams(beforeHash.slice(queryIdx + 1))));
-        }
-        if (hashIdx >= 0) {
-          Object.assign(params, Object.fromEntries(new URLSearchParams(url.slice(hashIdx + 1))));
-        }
-
-        const rawCode = params.code ? params.code.split('#')[0] : undefined;
-        if (rawCode) {
-          const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(rawCode);
-          if (exchangeError) throw exchangeError;
-        } else if (params.access_token && params.refresh_token) {
-          const { error: sessionError } = await supabase.auth.setSession({
-            access_token: params.access_token,
-            refresh_token: params.refresh_token,
-          });
-          if (sessionError) throw sessionError;
-        } else if (params.error || params.error_description) {
-          throw new Error(params.error_description || params.error || 'Google authentication failed');
-        }
-
-        await get().hydrate();
-      }
-      return;
-    }
+    return activeGoogleSignInPromise;
   },
 
   loginWithFacebook: async () => {
