@@ -20,8 +20,12 @@ export function getGoogleSigninModule(): GoogleSigninModule | null {
     if (Platform.OS === 'web') return null;
     if (nativeGoogleSigninUnavailable) return null;
 
+    // Native Google Sign-In requires a configured Web Client ID to issue an ID token
+    // accepted by Supabase's signInWithIdToken(). Without it, GoogleSignin.signIn()
+    // opens a native account picker that always fails and immediately falls back to
+    // a second browser OAuth sign-in screen.
     const webClientId = (process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '').trim();
-    if (!webClientId) {
+    if (!webClientId || webClientId.includes('your-') || webClientId.includes('placeholder')) {
       console.warn(
         '[Auth] EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID is not set; skipping native Google Sign-In to avoid a failed account picker.'
       );

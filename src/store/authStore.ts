@@ -45,6 +45,8 @@ function generateGuestToken(): string {
 
 // Track the Supabase auth subscription so we can unsubscribe before re-registering
 let authSubscription: { unsubscribe: () => void } | null = null;
+// Prevent overlapping Google sign-in prompts if triggered twice
+let activeGoogleSignInPromise: Promise<void> | null = null;
 
 // Deduplication / coordination locks for OAuth callbacks shared between WebBrowser.openAuthSessionAsync
 // and Expo Router's /auth/callback route on Android (both fire for the same deep link).
@@ -180,106 +182,117 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   loginWithGoogle: async () => {
-    if (!isSupabaseConfigured) {
-      throw new Error(
-        'Supabase is not configured. Please ensure EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY are set in your environment.'
-      );
+    if (activeGoogleSignInPromise) {
+      return activeGoogleSignInPromise;
     }
 
-    // Local guest state is cleared only after sign-in succeeds
-    if (Platform.OS === 'web') {
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
-          queryParams: {
-            prompt: 'select_account',
-            access_type: 'offline',
-          },
-        },
-      });
-      if (error) throw error;
-      return;
-    }
-
-    // 1. Native Google Sign-In (Direct Android/iOS native popup)
-    let fallbackLoginHint: string | undefined;
-    const googleModule = getGoogleSigninModule();
-    if (googleModule?.GoogleSignin) {
-      const { GoogleSignin, isSuccessResponse, isErrorWithCode, statusCodes } = googleModule;
-      try {
-        await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
-
-        // Ensure previous native session is cleared so the account chooser dialog is always presented
-        try {
-          await GoogleSignin.signOut();
-        } catch (signOutErr) {
-          console.warn('[Auth] GoogleSignin.signOut before login notice:', signOutErr);
-        }
-
-        const response = await GoogleSignin.signIn();
-        const isSuccess =
-          typeof isSuccessResponse === 'function' ? isSuccessResponse(response) : Boolean(response);
-
-        if (isSuccess) {
-          const responseData =
-            response && typeof response === 'object' && 'data' in response
-              ? (response as { data?: { idToken?: string | null; user?: { email?: string } } }).data
-              : undefined;
-          fallbackLoginHint = responseData?.user?.email;
-
-          const idToken =
-            responseData?.idToken ??
-            (response && typeof response === 'object' && 'idToken' in response
-              ? (response as { idToken?: string | null }).idToken
-              : undefined);
-
-          if (!idToken) {
-            markNativeGoogleSigninUnavailable();
-            throw new Error(
-              'No ID token returned from Google. Please verify EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in your .env file.'
-            );
-          }
-
-          const { data, error } = await supabase.auth.signInWithIdToken({
-            provider: 'google',
-            token: idToken,
-          });
-          if (error) {
-            markNativeGoogleSigninUnavailable();
-            throw error;
-          }
-
-          const activeSession = data.session ?? (await supabase.auth.getSession()).data.session;
-          if (activeSession) {
-            await applySupabaseSession(activeSession);
-          }
-          return;
-        } else {
-          // User dismissed/cancelled the native Google picker
-          if (__DEV__) console.log('[Auth] Google sign in did not return success response:', response);
-          return;
-        }
-      } catch (error: unknown) {
-        if (isErrorWithCode && isErrorWithCode(error)) {
-          const errWithCode = error as { code: string };
-          if (errWithCode.code === statusCodes.SIGN_IN_CANCELLED) {
-            if (__DEV__) console.log('[Auth] User cancelled Google sign in flow');
-            return;
-          }
-          if (errWithCode.code === statusCodes.IN_PROGRESS) {
-            if (__DEV__) console.log('[Auth] Google sign in operation in progress');
-            return;
-          }
-        }
-        // Mark native sign-in unavailable for this session so retries don't show a broken native picker again
-        markNativeGoogleSigninUnavailable();
-        console.warn('[Auth] Native Google Sign-In not available or failed, falling back to browser OAuth:', error);
+    const runGoogleSignIn = async () => {
+      if (!isSupabaseConfigured) {
+        throw new Error(
+          'Supabase is not configured. Please ensure EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY are set in your environment.'
+        );
       }
-    }
 
-    // 2. Browser OAuth fallback for Web / Expo Go / unconfigured native builds
-    await runBrowserOAuth('google', fallbackLoginHint);
+      // Local guest state is cleared only after sign-in succeeds
+      if (Platform.OS === 'web') {
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: {
+            redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+            queryParams: {
+              prompt: 'select_account',
+              access_type: 'offline',
+            },
+          },
+        });
+        if (error) throw error;
+        return;
+      }
+
+      // 1. Native Google Sign-In (Direct Android/iOS native popup — only when Web Client ID is configured)
+      let fallbackLoginHint: string | undefined;
+      const googleModule = getGoogleSigninModule();
+      if (googleModule?.GoogleSignin) {
+        const { GoogleSignin, isSuccessResponse, isErrorWithCode, statusCodes } = googleModule;
+        try {
+          await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+
+          // Ensure previous native session is cleared so the account chooser dialog is always presented
+          try {
+            await GoogleSignin.signOut();
+          } catch (signOutErr) {
+            console.warn('[Auth] GoogleSignin.signOut before login notice:', signOutErr);
+          }
+
+          const response = await GoogleSignin.signIn();
+          const isSuccess =
+            typeof isSuccessResponse === 'function' ? isSuccessResponse(response) : Boolean(response);
+
+          if (isSuccess) {
+            const responseData =
+              response && typeof response === 'object' && 'data' in response
+                ? (response as { data?: { idToken?: string | null; user?: { email?: string } } }).data
+                : undefined;
+            fallbackLoginHint = responseData?.user?.email;
+
+            const idToken =
+              responseData?.idToken ??
+              (response && typeof response === 'object' && 'idToken' in response
+                ? (response as { idToken?: string | null }).idToken
+                : undefined);
+
+            if (!idToken) {
+              markNativeGoogleSigninUnavailable();
+              throw new Error(
+                'No ID token returned from Google. Please verify EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in your .env file.'
+              );
+            }
+
+            const { data, error } = await supabase.auth.signInWithIdToken({
+              provider: 'google',
+              token: idToken,
+            });
+            if (error) {
+              markNativeGoogleSigninUnavailable();
+              throw error;
+            }
+
+            const activeSession = data.session ?? (await supabase.auth.getSession()).data.session;
+            if (activeSession) {
+              await applySupabaseSession(activeSession);
+            }
+            return;
+          } else {
+            // User dismissed/cancelled the native Google picker
+            if (__DEV__) console.log('[Auth] Google sign in did not return success response:', response);
+            return;
+          }
+        } catch (error: unknown) {
+          if (isErrorWithCode && isErrorWithCode(error)) {
+            const errWithCode = error as { code: string };
+            if (errWithCode.code === statusCodes.SIGN_IN_CANCELLED) {
+              if (__DEV__) console.log('[Auth] User cancelled Google sign in flow');
+              return;
+            }
+            if (errWithCode.code === statusCodes.IN_PROGRESS) {
+              if (__DEV__) console.log('[Auth] Google sign in operation in progress');
+              return;
+            }
+          }
+          // Mark native sign-in unavailable for this session so retries don't show a broken native picker again
+          markNativeGoogleSigninUnavailable();
+          console.warn('[Auth] Native Google Sign-In not available or failed, falling back to browser OAuth:', error);
+        }
+      }
+
+      // 2. Single-prompt Browser OAuth fallback for Web / Expo Go / unconfigured native builds
+      await runBrowserOAuth('google', fallbackLoginHint);
+    };
+
+    activeGoogleSignInPromise = runGoogleSignIn().finally(() => {
+      activeGoogleSignInPromise = null;
+    });
+    return activeGoogleSignInPromise;
   },
 
   loginWithFacebook: async () => {
