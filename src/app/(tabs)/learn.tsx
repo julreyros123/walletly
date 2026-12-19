@@ -390,15 +390,15 @@ export default function LearnScreen() {
                               styles.chapterBadge,
                               {
                                 backgroundColor: isChapterAllDone
-                                  ? 'rgba(16, 185, 129, 0.15)'
-                                  : `${theme.primary}15`,
+                                  ? theme.primaryTint
+                                  : theme.primaryTint,
                               },
                             ]}
                           >
                             <Text
                               style={[
                                 styles.chapterBadgeText,
-                                { color: isChapterAllDone ? '#10B981' : theme.primary },
+                                { color: theme.primary },
                               ]}
                             >
                               {chapter.badge.toUpperCase()}
@@ -441,12 +441,12 @@ export default function LearnScreen() {
                                     styles.spineNode,
                                     {
                                       backgroundColor: completed
-                                        ? '#10B981'
+                                        ? theme.primary
                                         : unlocked
-                                        ? `${theme.primary}18`
+                                        ? theme.primaryTint
                                         : theme.backgroundElement,
                                       borderColor: completed
-                                        ? '#10B981'
+                                        ? theme.primary
                                         : unlocked
                                         ? theme.primary
                                         : theme.border,
@@ -505,14 +505,14 @@ export default function LearnScreen() {
                                     </View>
 
                                     {completed ? (
-                                      <View style={styles.statusPillSuccess}>
-                                        <PhosphorIcon name="CheckCircle" size={12} color="#059669" weight="bold" />
-                                        <Text style={styles.statusPillSuccessText}>MASTERED</Text>
+                                      <View style={[styles.statusPillSuccess, { backgroundColor: theme.primaryTint }]}>
+                                        <PhosphorIcon name="CheckCircle" size={12} color={theme.primary} weight="bold" />
+                                        <Text style={[styles.statusPillSuccessText, { color: theme.primary }]}>MASTERED</Text>
                                       </View>
                                     ) : unlocked ? (
-                                      <View style={styles.statusPillActive}>
-                                        <View style={styles.statusActiveDot} />
-                                        <Text style={styles.statusPillActiveText}>READY</Text>
+                                      <View style={[styles.statusPillActive, { backgroundColor: theme.primaryTint }]}>
+                                        <View style={[styles.statusActiveDot, { backgroundColor: theme.primary }]} />
+                                        <Text style={[styles.statusPillActiveText, { color: theme.primary }]}>READY</Text>
                                       </View>
                                     ) : (
                                       <View style={styles.statusPillLocked}>

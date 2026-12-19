@@ -88,13 +88,13 @@ export default function ArcadeScreen() {
               style={[
                 styles.trophyCard,
                 {
-                  backgroundColor: isDark ? '#131D31' : '#FFFFFF',
-                  borderColor: hasAlphaGuru ? '#10B981' : theme.border,
+                  backgroundColor: theme.surface,
+                  borderColor: hasAlphaGuru ? theme.primary : theme.border,
                 },
               ]}
             >
               <XStack alignItems="center" gap={12}>
-                <View style={[styles.trophyIconBox, hasAlphaGuru && { backgroundColor: 'rgba(16, 185, 129, 0.15)' }]}>
+                <View style={[styles.trophyIconBox, hasAlphaGuru && { backgroundColor: theme.primaryTint }]}>
                   <Text fontSize={22}>🏆</Text>
                 </View>
                 <YStack flex={1} gap={2}>
@@ -105,8 +105,8 @@ export default function ArcadeScreen() {
                     Predict 5/5 headlines in Headline Trader
                   </Text>
                 </YStack>
-                <View style={[styles.unlockedPill, !hasAlphaGuru && styles.lockedPill]}>
-                  <Text color={hasAlphaGuru ? '#10B981' : theme.textSecondary} fontSize={10} fontFamily={Fonts.bold}>
+                <View style={[styles.unlockedPill, hasAlphaGuru ? { backgroundColor: theme.primaryTint, borderColor: theme.primaryBorder } : styles.lockedPill]}>
+                  <Text color={hasAlphaGuru ? theme.primary : theme.textSecondary} fontSize={10} fontFamily={Fonts.bold}>
                     {hasAlphaGuru ? 'UNLOCKED 🏆' : '+100 XP'}
                   </Text>
                 </View>
@@ -118,13 +118,13 @@ export default function ArcadeScreen() {
               style={[
                 styles.trophyCard,
                 {
-                  backgroundColor: isDark ? '#131D31' : '#FFFFFF',
-                  borderColor: hasMoonShot ? '#10B981' : theme.border,
+                  backgroundColor: theme.surface,
+                  borderColor: hasMoonShot ? theme.primary : theme.border,
                 },
               ]}
             >
               <XStack alignItems="center" gap={12}>
-                <View style={[styles.trophyIconBox, hasMoonShot && { backgroundColor: 'rgba(16, 185, 129, 0.15)' }]}>
+                <View style={[styles.trophyIconBox, hasMoonShot && { backgroundColor: theme.primaryTint }]}>
                   <Text fontSize={22}>🚀</Text>
                 </View>
                 <YStack flex={1} gap={2}>
@@ -135,8 +135,8 @@ export default function ArcadeScreen() {
                     Cash out Crypto Rocket at 3.00x or higher
                   </Text>
                 </YStack>
-                <View style={[styles.unlockedPill, !hasMoonShot && styles.lockedPill]}>
-                  <Text color={hasMoonShot ? '#10B981' : theme.textSecondary} fontSize={10} fontFamily={Fonts.bold}>
+                <View style={[styles.unlockedPill, hasMoonShot ? { backgroundColor: theme.primaryTint, borderColor: theme.primaryBorder } : styles.lockedPill]}>
+                  <Text color={hasMoonShot ? theme.primary : theme.textSecondary} fontSize={10} fontFamily={Fonts.bold}>
                     {hasMoonShot ? 'UNLOCKED 🏆' : '+150 XP'}
                   </Text>
                 </View>
@@ -148,13 +148,13 @@ export default function ArcadeScreen() {
               style={[
                 styles.trophyCard,
                 {
-                  backgroundColor: isDark ? '#131D31' : '#FFFFFF',
-                  borderColor: hasStreakChamp ? '#10B981' : theme.border,
+                  backgroundColor: theme.surface,
+                  borderColor: hasStreakChamp ? theme.primary : theme.border,
                 },
               ]}
             >
               <XStack alignItems="center" gap={12}>
-                <View style={[styles.trophyIconBox, hasStreakChamp && { backgroundColor: 'rgba(16, 185, 129, 0.15)' }]}>
+                <View style={[styles.trophyIconBox, hasStreakChamp && { backgroundColor: theme.primaryTint }]}>
                   <Text fontSize={22}>⚡</Text>
                 </View>
                 <YStack flex={1} gap={2}>
@@ -165,8 +165,8 @@ export default function ArcadeScreen() {
                     Activate 2x Fire Streak in any mini-game
                   </Text>
                 </YStack>
-                <View style={[styles.unlockedPill, !hasStreakChamp && styles.lockedPill]}>
-                  <Text color={hasStreakChamp ? '#10B981' : theme.textSecondary} fontSize={10} fontFamily={Fonts.bold}>
+                <View style={[styles.unlockedPill, hasStreakChamp ? { backgroundColor: theme.primaryTint, borderColor: theme.primaryBorder } : styles.lockedPill]}>
+                  <Text color={hasStreakChamp ? theme.primary : theme.textSecondary} fontSize={10} fontFamily={Fonts.bold}>
                     {hasStreakChamp ? 'UNLOCKED 🏆' : '+80 XP'}
                   </Text>
                 </View>

@@ -4,6 +4,7 @@ import { FormInput } from '@/components/ui/FormInput';
 import { PhosphorCategoryIcon } from '@/components/ui/PhosphorCategoryIcon';
 import { PhosphorIcon, PhosphorIconName } from '@/components/ui/PhosphorIcon';
 import { Fonts } from '@/constants/theme';
+import { AllocateUnspentModal } from '@/features/budget/components/AllocateUnspentModal';
 import { BudgetInsightsCard } from '@/features/budget/components/BudgetInsightsCard';
 import { EmergencyFundPlannerCard } from '@/features/budget/components/EmergencyFundPlannerCard';
 import { MonthlyRecapCard } from '@/features/budget/components/MonthlyRecapCard';
@@ -129,6 +130,36 @@ export default function BudgetScreen() {
   // Per-Category Spending Limit Modal states
   const [editingLimitCategory, setEditingLimitCategory] = useState<string | null>(null);
   const [categoryLimitInput, setCategoryLimitInput] = useState('');
+
+  // Savings Vault Deposit & Return-to-Budget Modal states
+  const [showAllocateUnspentModal, setShowAllocateUnspentModal] = useState(false);
+  const [showWithdrawVaultModal, setShowWithdrawVaultModal] = useState(false);
+  const [withdrawVaultInput, setWithdrawVaultInput] = useState('');
+
+  const handleWithdrawFromVault = () => {
+    const amt = parseMaskedNumber(withdrawVaultInput);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      Alert.alert('Invalid Amount', 'Enter a valid amount to return to your tracked budget.');
+      return;
+    }
+    if (amt > (store.unspentSavingsVault || 0)) {
+      Alert.alert(
+        'Exceeds Vault Balance',
+        `Your Savings Vault currently tracks ${currencySymbol}${(store.unspentSavingsVault || 0).toLocaleString()}.`
+      );
+      return;
+    }
+    safeHaptic('success');
+    const ok = store.withdrawUnspentSavings(amt, savingsCycleFilter);
+    if (ok) {
+      setWithdrawVaultInput('');
+      setShowWithdrawVaultModal(false);
+      toast.success(
+        'Returned to Budget',
+        `${currencySymbol}${amt.toLocaleString()} moved back to your spendable allowance balance.`
+      );
+    }
+  };
 
   const handleOpenCategoryLimit = (cat: string) => {
     safeHaptic('light');
@@ -275,6 +306,7 @@ export default function BudgetScreen() {
 
     if (params.action === 'savings') {
       setActiveTab('savings');
+      setShowAllocateUnspentModal(true);
     } else if (params.action === 'goals') {
       setActiveTab('goals');
       setShowAddGoalModal(true);
@@ -2473,15 +2505,19 @@ export default function BudgetScreen() {
           {/* ========================================================================= */}
           {activeTab === 'savings' && (() => {
             const allSavingsRecords = store.savingsRecords || [];
-            const dailyTotal = allSavingsRecords
-              .filter((r) => r.cycle === 'daily')
-              .reduce((sum, r) => sum + r.amount, 0);
-            const weeklyTotal = allSavingsRecords
-              .filter((r) => r.cycle === 'weekly')
-              .reduce((sum, r) => sum + r.amount, 0);
-            const monthlyTotal = allSavingsRecords
-              .filter((r) => (r.cycle || 'monthly') === 'monthly')
-              .reduce((sum, r) => sum + r.amount, 0);
+            const sumNetRecords = (records: typeof allSavingsRecords) =>
+              Math.max(
+                0,
+                records.reduce(
+                  (sum, r) => sum + (r.source === 'withdrawal' ? -r.amount : r.amount),
+                  0
+                )
+              );
+            const dailyTotal = sumNetRecords(allSavingsRecords.filter((r) => r.cycle === 'daily'));
+            const weeklyTotal = sumNetRecords(allSavingsRecords.filter((r) => r.cycle === 'weekly'));
+            const monthlyTotal = sumNetRecords(
+              allSavingsRecords.filter((r) => (r.cycle || 'monthly') === 'monthly')
+            );
             const filteredSavingsRecords = allSavingsRecords.filter(
               (r) => (r.cycle || 'monthly') === savingsCycleFilter
             );
@@ -2493,6 +2529,7 @@ export default function BudgetScreen() {
                 : monthlyTotal;
             const activeCycleLabel =
               savingsCycleFilter.charAt(0).toUpperCase() + savingsCycleFilter.slice(1);
+            const vaultBalance = store.unspentSavingsVault || 0;
 
             return (
             <YStack gap={16}>
@@ -2519,7 +2556,7 @@ export default function BudgetScreen() {
                     {currencySymbol}{activeCycleTotal.toLocaleString()}
                   </Text>
                   <Text color={theme.textSecondary} fontSize={12} fontFamily={Fonts.medium} textAlign="center" marginTop={2}>
-                    Total Savings Vault: {currencySymbol}{store.unspentSavingsVault.toLocaleString()}
+                    Total Savings Vault: {currencySymbol}{vaultBalance.toLocaleString()}
                   </Text>
 
                   {/* Cycle Breakdown Summary */}
@@ -2574,6 +2611,68 @@ export default function BudgetScreen() {
                       );
                     })}
                   </XStack>
+
+                  {/* Quick Vault Actions: Save Unspent Baon & Return to Budget */}
+                  <XStack width="100%" gap={10} marginTop={14}>
+                    <TouchableOpacity
+                      onPress={() => {
+                        safeHaptic('light');
+                        setShowAllocateUnspentModal(true);
+                      }}
+                      activeOpacity={0.85}
+                      style={{
+                        flex: 1.3,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 6,
+                        paddingVertical: 11,
+                        paddingHorizontal: 12,
+                        borderRadius: 12,
+                        backgroundColor: theme.primary,
+                      }}
+                    >
+                      <PhosphorIcon name="PiggyBank" size={16} color="#FFFFFF" weight="fill" />
+                      <Text color="#FFFFFF" fontSize={12.5} fontFamily={Fonts.bold} numberOfLines={1}>
+                        Save Unspent Baon
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      onPress={() => {
+                        if (vaultBalance <= 0) {
+                          Alert.alert('Vault Empty', 'Save some unspent baon first before returning funds to your budget.');
+                          return;
+                        }
+                        safeHaptic('light');
+                        setWithdrawVaultInput('');
+                        setShowWithdrawVaultModal(true);
+                      }}
+                      activeOpacity={0.8}
+                      style={{
+                        flex: 1,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 5,
+                        paddingVertical: 11,
+                        paddingHorizontal: 10,
+                        borderRadius: 12,
+                        backgroundColor: theme.backgroundElement,
+                        borderWidth: 1,
+                        borderColor: theme.border,
+                        opacity: vaultBalance > 0 ? 1 : 0.55,
+                      }}
+                    >
+                      <PhosphorIcon name="ArrowRight" size={15} color={theme.text} weight="bold" />
+                      <Text color={theme.text} fontSize={12} fontFamily={Fonts.bold} numberOfLines={1}>
+                        Return to Budget
+                      </Text>
+                    </TouchableOpacity>
+                  </XStack>
+                  <Text color={theme.textSecondary} fontSize={10.5} fontFamily={Fonts.medium} textAlign="center" marginTop={6}>
+                    Personal allowance tracker only — no real bank or money transfers.
+                  </Text>
                 </YStack>
               </View>
 
@@ -2589,7 +2688,9 @@ export default function BudgetScreen() {
                 </XStack>
                 {filteredSavingsRecords.length > 0 ? (
                   <YStack>
-                    {filteredSavingsRecords.map((record, i) => (
+                    {filteredSavingsRecords.map((record, i) => {
+                      const isWithdrawal = record.source === 'withdrawal';
+                      return (
                       <XStack
                         key={record.id}
                         justifyContent="space-between"
@@ -2599,8 +2700,22 @@ export default function BudgetScreen() {
                         borderBottomColor={theme.border}
                       >
                         <XStack alignItems="center" gap={12} flex={1} marginRight={8}>
-                          <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: theme.primaryTint, alignItems: 'center', justifyContent: 'center' }}>
-                            <PhosphorIcon name="PiggyBank" size={20} color={theme.primary} weight="duotone" />
+                          <View
+                            style={{
+                              width: 36,
+                              height: 36,
+                              borderRadius: 18,
+                              backgroundColor: isWithdrawal ? 'rgba(239, 68, 68, 0.14)' : theme.primaryTint,
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <PhosphorIcon
+                              name={isWithdrawal ? 'ArrowRight' : 'PiggyBank'}
+                              size={18}
+                              color={isWithdrawal ? '#EF4444' : theme.primary}
+                              weight={isWithdrawal ? 'bold' : 'duotone'}
+                            />
                           </View>
                           <YStack flex={1}>
                             <Text color={theme.text} fontSize={14} fontFamily={Fonts.bold} numberOfLines={1}>
@@ -2611,11 +2726,12 @@ export default function BudgetScreen() {
                             </Text>
                           </YStack>
                         </XStack>
-                        <Text color={theme.primary} fontSize={15} fontFamily={Fonts.bold}>
-                          +{currencySymbol}{record.amount.toLocaleString()}
+                        <Text color={isWithdrawal ? '#EF4444' : theme.primary} fontSize={15} fontFamily={Fonts.bold}>
+                          {isWithdrawal ? '-' : '+'}{currencySymbol}{record.amount.toLocaleString()}
                         </Text>
                       </XStack>
-                    ))}
+                      );
+                    })}
                   </YStack>
                 ) : (
                   <YStack alignItems="center" paddingVertical={24} gap={8}>
@@ -2623,7 +2739,7 @@ export default function BudgetScreen() {
                       <PhosphorIcon name="Receipt" size={32} color={theme.textSecondary} />
                     </View>
                     <Text color={theme.textSecondary} fontSize={13} fontFamily={Fonts.medium} textAlign="center">
-                      No {savingsCycleFilter} savings yet.{'\n'}Switch your budget cycle to {activeCycleLabel} and log a Savings entry, or save unspent {savingsCycleFilter} allowance!
+                      No {savingsCycleFilter} savings yet.{'\n'}Tap "Save Unspent Baon" above to track unspent allowance in your {activeCycleLabel} Savings Vault!
                     </Text>
                   </YStack>
                 )}
@@ -3648,6 +3764,98 @@ export default function BudgetScreen() {
           );
         }}
       />
+
+      {/* ==================== MODAL: SAVE UNSPENT BAON TO VAULT ==================== */}
+      <AllocateUnspentModal
+        visible={showAllocateUnspentModal}
+        onClose={() => setShowAllocateUnspentModal(false)}
+        targetCycle={savingsCycleFilter}
+      />
+
+      {/* ==================== MODAL: RETURN FROM SAVINGS VAULT TO BUDGET ==================== */}
+      <Modal
+        visible={showWithdrawVaultModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowWithdrawVaultModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View
+            style={[
+              styles.modalCard,
+              {
+                backgroundColor: theme.surface,
+                borderColor: theme.border,
+              },
+            ]}
+          >
+            <XStack
+              justifyContent="space-between"
+              alignItems="center"
+              borderBottomWidth={1}
+              borderBottomColor={theme.border}
+              paddingBottom={12}
+            >
+              <XStack alignItems="center" gap={10}>
+                <View style={[styles.modalHeaderIconBadge, { backgroundColor: theme.primaryTint }]}>
+                  <PhosphorIcon name="ArrowRight" size={18} color={theme.primary} weight="bold" />
+                </View>
+                <Text color={theme.text} fontSize={16} fontFamily={Fonts.bold}>
+                  Return to Budget
+                </Text>
+              </XStack>
+              <TouchableOpacity
+                onPress={() => setShowWithdrawVaultModal(false)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <PhosphorIcon name="XCircle" size={22} color={theme.textSecondary} weight="fill" />
+              </TouchableOpacity>
+            </XStack>
+
+            <YStack gap={12} paddingTop={14}>
+              <Text color={theme.textSecondary} fontSize={12} fontFamily={Fonts.medium}>
+                Tracked Savings Vault:{' '}
+                <Text color={theme.primary} fontFamily={Fonts.bold}>
+                  {currencySymbol}{(store.unspentSavingsVault || 0).toLocaleString()}
+                </Text>
+              </Text>
+              <FormInput
+                variant="default"
+                label={`Amount to Return (${currencySymbol})`}
+                placeholder="e.g. 200"
+                keyboardType="numeric"
+                value={withdrawVaultInput}
+                onChangeText={(val) => setWithdrawVaultInput(formatNumberMask(val))}
+              />
+              <XStack gap={10} marginTop={4}>
+                <TouchableOpacity
+                  onPress={() => setShowWithdrawVaultModal(false)}
+                  style={[
+                    styles.modalCancelBtn,
+                    {
+                      backgroundColor: theme.backgroundElement,
+                      borderWidth: 1,
+                      borderColor: theme.border,
+                    },
+                  ]}
+                >
+                  <Text color={theme.textSecondary} fontSize={13} fontFamily={Fonts.bold}>
+                    Cancel
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={handleWithdrawFromVault}
+                  style={[styles.modalSubmitBtn, { backgroundColor: theme.primary }]}
+                >
+                  <Text color="#FFFFFF" fontSize={13} fontFamily={Fonts.bold}>
+                    Return Amount
+                  </Text>
+                </TouchableOpacity>
+              </XStack>
+            </YStack>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }

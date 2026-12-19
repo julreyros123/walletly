@@ -463,12 +463,14 @@ export default function InvestDetailsScreen() {
           </TouchableOpacity>
 
           <View
-            backgroundColor={market.isLive ? 'rgba(16, 185, 129, 0.12)' : 'rgba(56, 189, 248, 0.12)'}
+            style={{
+              backgroundColor: market.isLive ? theme.primaryTint : 'rgba(56, 189, 248, 0.12)',
+              borderColor: market.isLive ? theme.primaryBorder : 'rgba(56, 189, 248, 0.28)',
+            }}
             paddingHorizontal={10}
             paddingVertical={5}
             borderRadius={999}
             borderWidth={1}
-            borderColor={market.isLive ? 'rgba(16, 185, 129, 0.28)' : 'rgba(56, 189, 248, 0.28)'}
             flexDirection="row"
             alignItems="center"
             gap={5}
@@ -478,11 +480,11 @@ export default function InvestDetailsScreen() {
               width={6}
               height={6}
               borderRadius={3}
-              backgroundColor={market.isLive ? '#10B981' : '#38BDF8'}
+              backgroundColor={market.isLive ? theme.primary : '#38BDF8'}
               flexShrink={0}
             />
             <Text
-              color={market.isLive ? '#10B981' : '#38BDF8'}
+              color={market.isLive ? theme.primary : '#38BDF8'}
               fontSize={10}
               fontFamily={Fonts.bold}
               letterSpacing={0.5}
@@ -570,29 +572,29 @@ export default function InvestDetailsScreen() {
                   </View>
 
                   <View
-                    backgroundColor={
-                      asset.riskProfile === 'Conservative'
-                        ? 'rgba(16, 185, 129, 0.12)'
-                        : asset.riskProfile === 'Moderate'
-                        ? 'rgba(245, 158, 11, 0.12)'
-                        : 'rgba(239, 68, 68, 0.12)'
-                    }
+                    style={{
+                      backgroundColor:
+                        asset.riskProfile === 'Conservative'
+                          ? theme.primaryTint
+                          : asset.riskProfile === 'Moderate'
+                          ? 'rgba(245, 158, 11, 0.12)'
+                          : 'rgba(239, 68, 68, 0.12)',
+                      borderColor:
+                        asset.riskProfile === 'Conservative'
+                          ? theme.primaryBorder
+                          : asset.riskProfile === 'Moderate'
+                          ? 'rgba(245, 158, 11, 0.28)'
+                          : 'rgba(239, 68, 68, 0.28)',
+                    }}
                     paddingHorizontal={8}
                     paddingVertical={3}
                     borderRadius={6}
                     borderWidth={1}
-                    borderColor={
-                      asset.riskProfile === 'Conservative'
-                        ? 'rgba(16, 185, 129, 0.28)'
-                        : asset.riskProfile === 'Moderate'
-                        ? 'rgba(245, 158, 11, 0.28)'
-                        : 'rgba(239, 68, 68, 0.28)'
-                    }
                   >
                     <Text
                       color={
                         asset.riskProfile === 'Conservative'
-                          ? '#10B981'
+                          ? theme.primary
                           : asset.riskProfile === 'Moderate'
                           ? '#D97706'
                           : '#EF4444'
@@ -676,7 +678,7 @@ export default function InvestDetailsScreen() {
                     style={[
                       styles.timeframeToggle,
                       chartTimeframe === tf && {
-                        backgroundColor: '#10B981',
+                        backgroundColor: theme.primary,
                       },
                     ]}
                   >
@@ -747,17 +749,19 @@ export default function InvestDetailsScreen() {
                   justifyContent="space-between"
                   alignItems="center"
                   gap={10}
-                  backgroundColor={isDark ? 'rgba(16, 185, 129, 0.08)' : '#ECFDF5'}
+                  style={{
+                    backgroundColor: theme.primaryTint,
+                    borderColor: theme.primaryBorder,
+                  }}
                   padding={12}
                   borderRadius={12}
                   borderWidth={1}
-                  borderColor={isDark ? 'rgba(16, 185, 129, 0.2)' : '#A7F3D0'}
                 >
                   <YStack gap={2} flex={1}>
-                    <Text color={isDark ? '#34D399' : '#059669'} fontSize={11} fontFamily={Fonts.bold} letterSpacing={0.4}>
+                    <Text color={isDark ? theme.primaryLight : theme.primaryDark} fontSize={11} fontFamily={Fonts.bold} letterSpacing={0.4}>
                       SIMULATED DIVIDEND BONUS (3.5%/YR)
                     </Text>
-                    <Text color={isDark ? 'rgba(255, 255, 255, 0.6)' : '#065F46'} fontSize={10.5} fontFamily={Fonts.medium}>
+                    <Text color={theme.textSecondary} fontSize={10.5} fontFamily={Fonts.medium}>
                       {isDividendClaimedToday
                         ? "Today's virtual dividend payout collected into sim cash"
                         : 'Claim a small daily virtual cash payout for holding shares'}
@@ -770,7 +774,7 @@ export default function InvestDetailsScreen() {
                     style={{
                       backgroundColor: isDividendClaimedToday
                         ? (isDark ? 'rgba(255, 255, 255, 0.06)' : '#E2E8F0')
-                        : '#10B981',
+                        : theme.primary,
                       paddingHorizontal: 14,
                       paddingVertical: 7,
                       borderRadius: 8,
@@ -826,7 +830,7 @@ export default function InvestDetailsScreen() {
                   setUnitsAmount('');
                 }}
                 activeOpacity={0.8}
-                style={styles.actionBtnPrimary}
+                style={[styles.actionBtnPrimary, { backgroundColor: theme.primary }]}
               >
                 <XStack alignItems="center" justifyContent="center" gap={6}>
                   <PhosphorIcon name="PlusCircle" size={15} color="#FFFFFF" weight="bold" />
@@ -1141,7 +1145,7 @@ export default function InvestDetailsScreen() {
                     }}
                     style={[
                       styles.orderSwitchBtn,
-                      allocationType === 'buy' && { backgroundColor: '#10B981' },
+                      allocationType === 'buy' && { backgroundColor: theme.primary },
                     ]}
                   >
                     <Text
@@ -1242,7 +1246,7 @@ export default function InvestDetailsScreen() {
                       },
                     ]}
                   >
-                    <Text color="#10B981" fontSize={18} fontFamily={Fonts.bold} marginRight={8}>
+                    <Text color={theme.primary} fontSize={18} fontFamily={Fonts.bold} marginRight={8}>
                       {tradeMode === 'pesos' ? currencySymbol : 'Qty'}
                     </Text>
                     <TextInput
@@ -1277,14 +1281,14 @@ export default function InvestDetailsScreen() {
                             backgroundColor: isActiveMax
                               ? allocationType === 'sell'
                                 ? 'rgba(239, 68, 68, 0.2)'
-                                : 'rgba(16, 185, 129, 0.2)'
+                                : theme.primaryTint
                               : isDark
                               ? 'rgba(255, 255, 255, 0.06)'
                               : '#F1F5F9',
                             borderColor: isActiveMax
                               ? allocationType === 'sell'
                                 ? '#EF4444'
-                                : '#10B981'
+                                : theme.primary
                               : isDark
                               ? 'rgba(255, 255, 255, 0.08)'
                               : '#E2E8F0',
@@ -1296,7 +1300,7 @@ export default function InvestDetailsScreen() {
                             isActiveMax
                               ? allocationType === 'sell'
                                 ? '#EF4444'
-                                : '#10B981'
+                                : theme.primary
                               : textColor
                           }
                           fontSize={11}
@@ -1358,7 +1362,7 @@ export default function InvestDetailsScreen() {
                             ? 'rgba(255, 255, 255, 0.08)'
                             : '#E2E8F0'
                           : allocationType === 'buy'
-                          ? '#10B981'
+                          ? theme.primary
                           : '#EF4444',
                     },
                   ]}
@@ -1423,7 +1427,7 @@ export default function InvestDetailsScreen() {
                   <View height={1} backgroundColor={dividerColor} />
 
                   <YStack gap={3}>
-                    <Text color="#10B981" fontSize={12} fontFamily={Fonts.bold}>
+                    <Text color={theme.primary} fontSize={12} fontFamily={Fonts.bold}>
                       Dividend Yield
                     </Text>
                     <Text color={textMuted} fontSize={11.5} lineHeight={16.5} fontFamily={Fonts.regular}>

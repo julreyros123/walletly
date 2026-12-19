@@ -403,7 +403,7 @@ export interface SavingsRecord {
   time: string; // 12-hour format e.g., "09:15 PM"
   note: string;
   cycle: 'daily' | 'weekly' | 'monthly';
-  source?: 'logged_expense' | 'rollover' | 'allocation';
+  source?: 'logged_expense' | 'rollover' | 'allocation' | 'withdrawal';
   transactionId?: string;
   createdAtISO: string;
 }
@@ -566,6 +566,7 @@ export interface CycleMetrics {
   effectiveBudget: number;
   spent: number;
   income: number;
+  carryoverPocketMoney: number;
   netSpent: number;
   balance: number;
 }
@@ -588,9 +589,17 @@ export function getCycleMetrics(
       ? "This Week's Allowance"
       : "Current Balance";
 
+  const todayISO = getLocalDateString();
   let expenses = 0;
   let allowanceIncome = 0;
   let extraIncome = 0;
+
+  // Group transactions from earlier days (prior to the active cycle) so unspent
+  // Pocket Money carries forward chronologically instead of disappearing at midnight.
+  const priorDays = new Map<
+    string,
+    { extraIncome: number; normalExpenses: number; autoRollover: number }
+  >();
 
   for (const item of state.loggedExpenses) {
     const isRelevant =
@@ -611,15 +620,54 @@ export function getCycleMetrics(
       } else {
         expenses += item.amount;
       }
+    } else if (item.date) {
+      const itemISO = getLocalDateString(parseExpenseDate(item.date));
+      if (itemISO < todayISO) {
+        const bucket = priorDays.get(itemISO) || {
+          extraIncome: 0,
+          normalExpenses: 0,
+          autoRollover: 0,
+        };
+        if (item.type === 'income') {
+          const isAllowanceCategory = (item.category || '').trim().toLowerCase() === 'allowance';
+          if (!isAllowanceCategory) {
+            bucket.extraIncome += item.amount;
+          }
+        } else if ((item.name || '').startsWith('Savings Rollover')) {
+          bucket.autoRollover += item.amount;
+        } else {
+          bucket.normalExpenses += item.amount;
+        }
+        priorDays.set(itemISO, bucket);
+      }
+    }
+  }
+
+  let carryoverPocketMoney = 0;
+  if (priorDays.size > 0) {
+    const sortedPriorDays = Array.from(priorDays.keys()).sort();
+    for (const dayKey of sortedPriorDays) {
+      const day = priorDays.get(dayKey)!;
+      // If end-of-day rollover swept that day's unspent base allowance into Savings,
+      // only expenses exceeding the base allowance should reduce carried-over Pocket Money.
+      const netExpenseAgainstPocketMoney =
+        day.autoRollover > 0
+          ? Math.max(0, day.normalExpenses + day.autoRollover - limit)
+          : day.normalExpenses;
+      carryoverPocketMoney = Math.max(
+        0,
+        carryoverPocketMoney + day.extraIncome - netExpenseAgainstPocketMoney
+      );
     }
   }
 
   // Allowance income (such as Recurring Allowance) represents the cycle's allowance itself
   // rather than extra pocket money stacked on top of an existing budget limit.
   const effectiveAllowanceBase = Math.max(limit, allowanceIncome);
-  const effectiveBudget = effectiveAllowanceBase + extraIncome;
-  const income = allowanceIncome + extraIncome;
-  const netSpent = Math.max(0, expenses - extraIncome);
+  const totalExtraIncome = extraIncome + carryoverPocketMoney;
+  const effectiveBudget = effectiveAllowanceBase + totalExtraIncome;
+  const income = allowanceIncome + totalExtraIncome;
+  const netSpent = Math.max(0, expenses - totalExtraIncome);
   const balance = Math.max(0, effectiveBudget - expenses);
 
   return {
@@ -629,6 +677,7 @@ export function getCycleMetrics(
     effectiveBudget,
     spent: expenses,
     income,
+    carryoverPocketMoney,
     netSpent,
     balance,
   };
@@ -735,8 +784,15 @@ interface GamificationState {
   contributeToSavingsGoal: (goalId: string, amount: number) => boolean;
   withdrawSavingsGoal: (goalId: string, amount: number) => boolean;
   deleteSavingsGoal: (goalId: string) => void;
-  allocateUnspentSavings: (amount: number, note?: string) => boolean;
-  withdrawUnspentSavings: (amount: number) => boolean;
+  allocateUnspentSavings: (
+    amount: number,
+    note?: string,
+    cycleOverride?: 'daily' | 'weekly' | 'monthly'
+  ) => boolean;
+  withdrawUnspentSavings: (
+    amount: number,
+    cycleOverride?: 'daily' | 'weekly' | 'monthly'
+  ) => boolean;
 
   // Simulator & Games Actions
   allocateToSimulation: (amount: number) => boolean;
@@ -2853,7 +2909,7 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
     });
   },
 
-  allocateUnspentSavings: (amount, note) => {
+  allocateUnspentSavings: (amount, note, cycleOverride) => {
     let success = false;
     set((state) => {
       const metrics = getCycleMetrics(state);
@@ -2867,6 +2923,7 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
       const expenseId = generateUUID();
       const formattedDate = formatShortDate(now);
       const formattedTime = format12HourTime(now);
+      const targetCycle = cycleOverride || metrics.cycle;
       const defaultNote = note?.trim() || `Unspent ${metrics.cycleName.toLowerCase()} surplus`;
 
       const newRecord: SavingsRecord = {
@@ -2875,7 +2932,7 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
         date: formattedDate,
         time: formattedTime,
         note: defaultNote,
-        cycle: metrics.cycle,
+        cycle: targetCycle,
         source: 'allocation',
         transactionId: expenseId,
         createdAtISO: now.toISOString(),
@@ -2932,7 +2989,7 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
                 id: recordId,
                 user_id: session.user.id,
                 amount,
-                cycle: metrics.cycle,
+                cycle: targetCycle,
                 note: defaultNote,
                 source: 'allocation',
                 transaction_id: expenseId,
@@ -2951,7 +3008,7 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
     return success;
   },
 
-  withdrawUnspentSavings: (amount) => {
+  withdrawUnspentSavings: (amount, cycleOverride) => {
     let success = false;
     set((state) => {
       const currentVault = state.unspentSavingsVault || 0;
@@ -2960,8 +3017,23 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
       }
       success = true;
       const now = new Date();
+      const recordId = generateUUID();
       const incomeId = generateUUID();
+      const formattedDate = formatShortDate(now);
       const formattedTime = format12HourTime(now);
+      const targetCycle = cycleOverride || state.budgetType || 'monthly';
+
+      const withdrawalRecord: SavingsRecord = {
+        id: recordId,
+        amount,
+        date: formattedDate,
+        time: formattedTime,
+        note: 'Withdrawn to spendable balance',
+        cycle: targetCycle,
+        source: 'withdrawal',
+        transactionId: incomeId,
+        createdAtISO: now.toISOString(),
+      };
 
       const withdrawalIncome: Expense = {
         id: incomeId,
@@ -2975,9 +3047,11 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
       };
 
       const nextVault = Math.max(0, currentVault - amount);
+      const updatedRecords = [withdrawalRecord, ...(state.savingsRecords || [])];
       const updatedExpenses = [withdrawalIncome, ...state.loggedExpenses];
       const next = {
         unspentSavingsVault: nextVault,
+        savingsRecords: updatedRecords,
         loggedExpenses: updatedExpenses,
       };
       persistState({ ...state, ...next });
@@ -3553,7 +3627,8 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
       state.lastRolloverCycleKey !== cycleKey
     ) {
       const metrics = getCycleMetrics(state, state.currency || 'PHP');
-      const unspent = metrics.balance;
+      // Only auto-rollover unspent base cycle allowance; keep extra Pocket Money liquid
+      const unspent = Math.max(0, Math.min(metrics.balance, metrics.limit - metrics.spent));
       if (unspent > 0) {
         const now = new Date();
         const recordId = generateUUID();
@@ -4225,7 +4300,11 @@ export const useGamificationStore = create<GamificationState>()((set, get) => ({
           try {
             const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
             const records = (get().savingsRecords || []).filter(
-              (r) => r.amount > 0 && typeof r.id === 'string' && uuidRegex.test(r.id)
+              (r) =>
+                r.amount > 0 &&
+                r.source !== 'withdrawal' &&
+                typeof r.id === 'string' &&
+                uuidRegex.test(r.id)
             );
             if (records.length > 0) {
               const vaultRows = records.map((r) => ({

@@ -13,10 +13,16 @@ interface AllocateUnspentModalProps {
   visible: boolean;
   onClose: () => void;
   onSuccess?: () => void;
+  targetCycle?: 'daily' | 'weekly' | 'monthly';
 }
 
-export function AllocateUnspentModal({ visible, onClose, onSuccess }: AllocateUnspentModalProps) {
-  const theme = useTheme() as any;
+export function AllocateUnspentModal({
+  visible,
+  onClose,
+  onSuccess,
+  targetCycle,
+}: AllocateUnspentModalProps) {
+  const theme = useTheme();
   const isDark = theme.mode === 'dark';
   const store = useGamificationStore();
   const { currency: currencyCode, symbol: currencySymbol } = useCurrency();
@@ -62,7 +68,7 @@ export function AllocateUnspentModal({ visible, onClose, onSuccess }: AllocateUn
     }
 
     const defaultNote = noteInput.trim() || `Unspent ${cycleMetrics.cycleName.toLowerCase()} surplus`;
-    const success = store.allocateUnspentSavings(amt, defaultNote);
+    const success = store.allocateUnspentSavings(amt, defaultNote, targetCycle);
 
     if (success) {
       setAmountInput('');
@@ -87,20 +93,20 @@ export function AllocateUnspentModal({ visible, onClose, onSuccess }: AllocateUn
           style={[
             styles.modalCard,
             {
-              backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
-              borderColor: isDark ? '#334155' : '#E2E8F0',
+              backgroundColor: theme.surface,
+              borderColor: theme.border,
             },
           ]}
         >
           {/* Header */}
-          <XStack justifyContent="space-between" alignItems="center" paddingBottom={12} borderBottomWidth={1} borderBottomColor={isDark ? '#334155' : '#E2E8F0'}>
+          <XStack justifyContent="space-between" alignItems="center" paddingBottom={12} borderBottomWidth={1} borderBottomColor={theme.border}>
             <XStack alignItems="center" gap={10}>
-              <View style={[styles.iconCircle, { backgroundColor: '#10B981' }]}>
+              <View style={[styles.iconCircle, { backgroundColor: theme.primary }]}>
                 <PhosphorIcon name="PiggyBank" size={18} color="#FFFFFF" weight="fill" />
               </View>
               <YStack gap={1}>
                 <Text style={[styles.title, { color: theme.text }]}>Save Unspent Baon</Text>
-                <Text style={[styles.subtitle, { color: theme.textSecondary }]}>Allocate surplus balance to Savings Vault</Text>
+                <Text style={[styles.subtitle, { color: theme.textSecondary }]}>Track unspent allowance in your Savings Vault</Text>
               </YStack>
             </XStack>
             <TouchableOpacity onPress={onClose} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -111,12 +117,12 @@ export function AllocateUnspentModal({ visible, onClose, onSuccess }: AllocateUn
           {/* Body */}
           <YStack gap={14} paddingTop={14}>
             {/* Available Balance Box */}
-            <View style={[styles.balanceBox, { backgroundColor: isDark ? '#0F172A' : '#F8FAFC', borderColor: isDark ? '#334155' : '#E2E8F0' }]}>
+            <View style={[styles.balanceBox, { backgroundColor: theme.background, borderColor: theme.border }]}>
               <XStack justifyContent="space-between" alignItems="center">
                 <Text style={[styles.balanceBoxLabel, { color: theme.textSecondary }]}>
                   {cycleMetrics.cycleName} Leftover:
                 </Text>
-                <Text style={[styles.balanceBoxValue, { color: '#10B981' }]}>
+                <Text style={[styles.balanceBoxValue, { color: isDark ? theme.primaryLight : theme.primary }]}>
                   {currencySymbol}{availableBalance.toLocaleString()}
                 </Text>
               </XStack>
@@ -125,23 +131,23 @@ export function AllocateUnspentModal({ visible, onClose, onSuccess }: AllocateUn
             {/* Quick Action Chips */}
             {availableBalance > 0 && (
               <XStack gap={8} flexWrap="wrap">
-                <TouchableOpacity onPress={handleSaveAll} style={[styles.chip, { backgroundColor: '#10B98120', borderColor: '#10B981' }]}>
-                  <Text style={[styles.chipText, { color: '#10B981', fontFamily: Fonts.bold }]}>
+                <TouchableOpacity onPress={handleSaveAll} style={[styles.chip, { backgroundColor: theme.primaryTint, borderColor: theme.primary }]}>
+                  <Text style={[styles.chipText, { color: isDark ? theme.primaryLight : theme.primary, fontFamily: Fonts.bold }]}>
                     Save All ({currencySymbol}{availableBalance.toLocaleString()})
                   </Text>
                 </TouchableOpacity>
                 {availableBalance >= 10 && (
-                  <TouchableOpacity onPress={() => handleQuickAdd(10)} style={[styles.chip, { backgroundColor: isDark ? '#1E293B' : '#F1F5F9', borderColor: theme.border }]}>
+                  <TouchableOpacity onPress={() => handleQuickAdd(10)} style={[styles.chip, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
                     <Text style={[styles.chipText, { color: theme.text }]}>{currencySymbol}10</Text>
                   </TouchableOpacity>
                 )}
                 {availableBalance >= 20 && (
-                  <TouchableOpacity onPress={() => handleQuickAdd(20)} style={[styles.chip, { backgroundColor: isDark ? '#1E293B' : '#F1F5F9', borderColor: theme.border }]}>
+                  <TouchableOpacity onPress={() => handleQuickAdd(20)} style={[styles.chip, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
                     <Text style={[styles.chipText, { color: theme.text }]}>{currencySymbol}20</Text>
                   </TouchableOpacity>
                 )}
                 {availableBalance >= 50 && (
-                  <TouchableOpacity onPress={() => handleQuickAdd(50)} style={[styles.chip, { backgroundColor: isDark ? '#1E293B' : '#F1F5F9', borderColor: theme.border }]}>
+                  <TouchableOpacity onPress={() => handleQuickAdd(50)} style={[styles.chip, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
                     <Text style={[styles.chipText, { color: theme.text }]}>{currencySymbol}50</Text>
                   </TouchableOpacity>
                 )}
@@ -168,8 +174,8 @@ export function AllocateUnspentModal({ visible, onClose, onSuccess }: AllocateUn
             />
 
             {/* 12-Hour Timestamp Preview */}
-            <View style={[styles.timestampRow, { backgroundColor: isDark ? '#0F172A' : '#F1F5F9' }]}>
-              <PhosphorIcon name="Clock" size={14} color="#10B981" weight="bold" />
+            <View style={[styles.timestampRow, { backgroundColor: theme.background }]}>
+              <PhosphorIcon name="Clock" size={14} color={isDark ? theme.primaryLight : theme.primary} weight="bold" />
               <Text style={[styles.timestampText, { color: theme.textSecondary }]}>
                 Timestamp: <Text style={{ color: theme.text, fontFamily: Fonts.bold }}>{formattedDate} • {formattedTime}</Text>
               </Text>
@@ -179,16 +185,16 @@ export function AllocateUnspentModal({ visible, onClose, onSuccess }: AllocateUn
             <XStack gap={10} marginTop={4}>
               <TouchableOpacity
                 onPress={onClose}
-                style={[styles.cancelBtn, { backgroundColor: isDark ? '#0F172A' : '#F1F5F9' }]}
+                style={[styles.cancelBtn, { backgroundColor: theme.backgroundElement, borderWidth: 1, borderColor: theme.border }]}
               >
                 <Text style={[styles.cancelBtnText, { color: theme.textSecondary }]}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={handleSubmit}
-                style={[styles.submitBtn, { opacity: availableBalance <= 0 ? 0.6 : 1 }]}
+                style={[styles.submitBtn, { backgroundColor: theme.primary, opacity: availableBalance <= 0 ? 0.6 : 1 }]}
                 disabled={availableBalance <= 0}
               >
-                <Text style={styles.submitBtnText}>Deposit to Vault (+15 XP)</Text>
+                <Text style={styles.submitBtnText}>Save to Vault (+15 XP)</Text>
               </TouchableOpacity>
             </XStack>
           </YStack>

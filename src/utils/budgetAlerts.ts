@@ -272,7 +272,7 @@ export function computeMonthlyRecap(params: {
     date: string;
     type?: 'expense' | 'income';
   }>;
-  savingsRecords: ReadonlyArray<{ amount: number; date: string; createdAtISO?: string }>;
+  savingsRecords: ReadonlyArray<{ amount: number; date: string; createdAtISO?: string; source?: string }>;
   monthOffset?: number;
   currencySymbol: string;
   now?: Date;
@@ -320,9 +320,11 @@ export function computeMonthlyRecap(params: {
     const parsed = parseSimpleDate(rec.createdAtISO || rec.date);
     if (!parsed) continue;
     if (parsed.getFullYear() === targetY && parsed.getMonth() === targetM) {
-      totalSaved += Number(rec.amount || 0);
+      const amt = Number(rec.amount || 0);
+      totalSaved += rec.source === 'withdrawal' ? -amt : amt;
     }
   }
+  totalSaved = Math.max(0, totalSaved);
 
   let topCategory: { name: string; amount: number } | null = null;
   for (const [name, amount] of Object.entries(categoryTotals)) {

@@ -23,8 +23,15 @@ export interface SavingsStoreState {
   contributeToSavingsGoal: (goalId: string, amount: number) => boolean;
   withdrawSavingsGoal: (goalId: string, amount: number) => boolean;
   deleteSavingsGoal: (goalId: string) => void;
-  allocateUnspentSavings: (amount: number, note?: string) => boolean;
-  withdrawUnspentSavings: (amount: number) => boolean;
+  allocateUnspentSavings: (
+    amount: number,
+    note?: string,
+    cycleOverride?: 'daily' | 'weekly' | 'monthly'
+  ) => boolean;
+  withdrawUnspentSavings: (
+    amount: number,
+    cycleOverride?: 'daily' | 'weekly' | 'monthly'
+  ) => boolean;
 }
 
 /**
