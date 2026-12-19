@@ -114,6 +114,7 @@ export function SettingsView({ showBackButton = false }: SettingsViewProps) {
     setWeeklyReportEnabled,
     setSoundEffectsEnabled,
     setHapticsEnabled,
+    openTutorialReplay,
   } = usePreferencesStore();
 
   const isDark = theme.mode === 'dark';
@@ -628,6 +629,21 @@ export function SettingsView({ showBackButton = false }: SettingsViewProps) {
       id: 'about',
       title: 'ABOUT & SUPPORT',
       rows: [
+        {
+          id: 'app-tutorial',
+          title: 'App Tutorial',
+          subtitle: 'Replay the 5-step beginner walkthrough',
+          icon: 'GraduationCap',
+          iconBgColor: primaryAccent,
+          type: 'navigation',
+          onPress: () => {
+            safeHaptic('light');
+            openTutorialReplay();
+            if (showBackButton && router.canGoBack()) {
+              router.back();
+            }
+          },
+        },
         {
           id: 'help',
           title: 'Help & FAQ',
