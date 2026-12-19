@@ -49,5 +49,6 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     autoRefreshToken: isSupabaseConfigured,
     persistSession: true,
     detectSessionInUrl: false,
+    flowType: 'pkce',
   },
 });

@@ -23,7 +23,6 @@
       "predictiveBackGestureEnabled": true,
       "versionCode": 31,
       "package": "com.julreyros123.cbudget",
-      "googleServicesFile": "./google-services.json",
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.POST_NOTIFICATIONS",
