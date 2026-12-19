@@ -174,7 +174,7 @@ export function SetBudgetModal({
                 <Text
                   style={[
                     styles.title,
-                    { color: isDark ? '#F1F5F9' : '#0F172A', fontFamily: Fonts.bold },
+                    { color: theme.text, fontFamily: Fonts.bold },
                   ]}
                   numberOfLines={1}
                 >
@@ -183,7 +183,7 @@ export function SetBudgetModal({
                 <Text
                   style={[
                     styles.subtitle,
-                    { color: isDark ? '#94A3B8' : '#64748B', fontFamily: Fonts.medium },
+                    { color: theme.textSecondary, fontFamily: Fonts.medium },
                   ]}
                   numberOfLines={2}
                 >
@@ -199,14 +199,18 @@ export function SetBudgetModal({
               }}
               style={[
                 styles.closeButton,
-                { backgroundColor: isDark ? '#334155' : '#F5F5F5' },
+                {
+                  backgroundColor: theme.backgroundElement,
+                  borderWidth: 1,
+                  borderColor: theme.border,
+                },
               ]}
               activeOpacity={0.7}
             >
               <PhosphorIcon
                 name="X"
-                size={16}
-                color={isDark ? '#94A3B8' : '#64748B'}
+                size={15}
+                color={theme.textSecondary}
                 weight="bold"
               />
             </TouchableOpacity>
@@ -219,8 +223,8 @@ export function SetBudgetModal({
               {
                 marginHorizontal: 20,
                 marginBottom: 12,
-                backgroundColor: isDark ? '#0F172A' : '#F5F5F5',
-                borderColor: isDark ? '#334155' : '#E5E7EB',
+                backgroundColor: theme.background,
+                borderColor: theme.border,
               },
             ]}
           >
@@ -241,11 +245,11 @@ export function SetBudgetModal({
                   style={[
                     styles.cycleTab,
                     active && {
-                      backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
-                      shadowColor: '#000',
-                      shadowOffset: { width: 0, height: 1 },
-                      shadowOpacity: 0.08,
-                      shadowRadius: 3,
+                      backgroundColor: theme.primary,
+                      shadowColor: theme.primary,
+                      shadowOffset: { width: 0, height: 2 },
+                      shadowOpacity: 0.22,
+                      shadowRadius: 4,
                       elevation: 2,
                     },
                   ]}
@@ -255,10 +259,11 @@ export function SetBudgetModal({
                     style={[
                       styles.cycleTabText,
                       {
-                        color: active ? theme.primary : theme.textSecondary,
+                        color: active ? '#FFFFFF' : theme.textSecondary,
                         fontFamily: active ? Fonts.bold : Fonts.medium,
                       },
                     ]}
+                    numberOfLines={1}
                   >
                     {tab.label}
                   </Text>
@@ -279,8 +284,8 @@ export function SetBudgetModal({
               style={[
                 styles.cycleTrack,
                 {
-                  backgroundColor: isDark ? '#0F172A' : '#F5F5F5',
-                  borderColor: isDark ? '#334155' : '#E5E7EB',
+                  backgroundColor: theme.background,
+                  borderColor: theme.border,
                 },
               ]}
             >
@@ -294,12 +299,9 @@ export function SetBudgetModal({
                     style={[
                       styles.cycleTab,
                       isSelected && {
-                        backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
-                        shadowColor: '#000',
-                        shadowOffset: { width: 0, height: 1 },
-                        shadowOpacity: isDark ? 0.25 : 0.08,
-                        shadowRadius: 3,
-                        elevation: 2,
+                        backgroundColor: theme.primaryTint,
+                        borderWidth: 1,
+                        borderColor: theme.primaryBorder,
                       },
                     ]}
                     activeOpacity={0.8}
@@ -309,10 +311,10 @@ export function SetBudgetModal({
                         styles.cycleTabText,
                         {
                           color: isSelected
-                            ? '#10B981'
-                            : isDark
-                            ? '#94A3B8'
-                            : '#64748B',
+                            ? isDark
+                              ? theme.primaryLight
+                              : theme.primary
+                            : theme.textSecondary,
                           fontFamily: isSelected ? Fonts.bold : Fonts.medium,
                         },
                       ]}
@@ -329,7 +331,7 @@ export function SetBudgetModal({
               <Text
                 style={[
                   styles.inputLabel,
-                  { color: isDark ? '#CBD5E1' : '#475569', fontFamily: Fonts.semiBold },
+                  { color: theme.textSecondary, fontFamily: Fonts.semiBold },
                 ]}
               >
                 Target Amount
@@ -345,7 +347,7 @@ export function SetBudgetModal({
                 ]}
               >
                 <View style={styles.currencyBadge}>
-                  <Text style={[styles.currencyText, { fontFamily: Fonts.bold, color: theme.primary }]}>
+                  <Text style={[styles.currencyText, { fontFamily: Fonts.bold, color: isDark ? theme.primaryLight : theme.primary }]}>
                     {currencySymbol}
                   </Text>
                 </View>
@@ -358,11 +360,11 @@ export function SetBudgetModal({
                   }}
                   keyboardType="decimal-pad"
                   placeholder="0.00"
-                  placeholderTextColor={isDark ? '#475569' : '#94A3B8'}
+                  placeholderTextColor={theme.textSecondary}
                   style={[
                     styles.textInput,
                     {
-                      color: isDark ? '#F8FAFC' : '#0F172A',
+                      color: theme.text,
                       fontFamily: Fonts.extraBold,
                     },
                   ]}
@@ -380,7 +382,7 @@ export function SetBudgetModal({
                     <PhosphorIcon
                       name="XCircle"
                       size={18}
-                      color={isDark ? '#64748B' : '#94A3B8'}
+                      color={theme.textSecondary}
                       weight="fill"
                     />
                   </TouchableOpacity>
@@ -393,7 +395,7 @@ export function SetBudgetModal({
               <Text
                 style={[
                   styles.presetSectionLabel,
-                  { color: isDark ? '#94A3B8' : '#64748B', fontFamily: Fonts.semiBold },
+                  { color: theme.textSecondary, fontFamily: Fonts.semiBold },
                 ]}
               >
                 Quick Presets
@@ -423,7 +425,9 @@ export function SetBudgetModal({
                           styles.presetChipText,
                           {
                             color: isCurrent
-                              ? theme.primary
+                              ? isDark
+                                ? theme.primaryLight
+                                : theme.primary
                               : theme.text,
                             fontFamily: isCurrent ? Fonts.bold : Fonts.semiBold,
                           },
@@ -456,20 +460,20 @@ export function SetBudgetModal({
                   ? theme.primaryTint
                   : theme.backgroundElement,
                 borderColor: autoRepeat
-                  ? theme.primary
+                  ? theme.primaryBorder
                   : theme.border,
               }}
             >
               <PhosphorIcon
                 name={autoRepeat ? 'CheckCircle' : 'Clock'}
                 size={20}
-                color={autoRepeat ? theme.primary : theme.textSecondary}
+                color={autoRepeat ? (isDark ? theme.primaryLight : theme.primary) : theme.textSecondary}
                 weight="fill"
               />
               <View style={{ flex: 1 }}>
                 <Text
                   style={{
-                    color: isDark ? '#F1F5F9' : '#0F172A',
+                    color: theme.text,
                     fontSize: 13,
                     fontFamily: Fonts.bold,
                   }}
@@ -478,7 +482,7 @@ export function SetBudgetModal({
                 </Text>
                 <Text
                   style={{
-                    color: isDark ? '#94A3B8' : '#64748B',
+                    color: theme.textSecondary,
                     fontSize: 11,
                     fontFamily: Fonts.medium,
                     marginTop: 1,
@@ -497,17 +501,17 @@ export function SetBudgetModal({
               style={[
                 styles.previewContainer,
                 {
-                  backgroundColor: isDark ? 'rgba(15, 23, 42, 0.7)' : '#F8FAFC',
-                  borderColor: isDark ? '#334155' : '#E2E8F0',
+                  backgroundColor: theme.background,
+                  borderColor: theme.border,
                 },
               ]}
             >
               <View style={styles.previewHeader}>
-                <PhosphorIcon name="Sparkle" size={15} color={theme.primary} weight="fill" />
+                <PhosphorIcon name="Sparkle" size={15} color={isDark ? theme.primaryLight : theme.primary} weight="fill" />
                 <Text
                   style={[
                     styles.previewTitle,
-                    { color: isDark ? '#E2E8F0' : '#334155', fontFamily: Fonts.bold },
+                    { color: theme.text, fontFamily: Fonts.bold },
                   ]}
                 >
                   Recommended Category Split
@@ -517,40 +521,40 @@ export function SetBudgetModal({
               {categoryBreakdown ? (
                 <View style={styles.breakdownList}>
                   <View style={styles.breakdownRow}>
-                    <Text style={[styles.breakdownLabel, { color: isDark ? '#94A3B8' : '#64748B', fontFamily: Fonts.medium }]}>
+                    <Text style={[styles.breakdownLabel, { color: theme.textSecondary, fontFamily: Fonts.medium }]}>
                       🍔 Food & Drinks (40%)
                     </Text>
-                    <Text style={[styles.breakdownVal, { color: isDark ? '#F1F5F9' : '#0F172A', fontFamily: Fonts.bold }]}>
+                    <Text style={[styles.breakdownVal, { color: theme.text, fontFamily: Fonts.bold }]}>
                       {currencySymbol}{categoryBreakdown.food.toLocaleString()}
                     </Text>
                   </View>
                   <View style={styles.breakdownRow}>
-                    <Text style={[styles.breakdownLabel, { color: isDark ? '#94A3B8' : '#64748B', fontFamily: Fonts.medium }]}>
+                    <Text style={[styles.breakdownLabel, { color: theme.textSecondary, fontFamily: Fonts.medium }]}>
                       🚌 Commute / Transport (25%)
                     </Text>
-                    <Text style={[styles.breakdownVal, { color: isDark ? '#F1F5F9' : '#0F172A', fontFamily: Fonts.bold }]}>
+                    <Text style={[styles.breakdownVal, { color: theme.text, fontFamily: Fonts.bold }]}>
                       {currencySymbol}{categoryBreakdown.transport.toLocaleString()}
                     </Text>
                   </View>
                   <View style={styles.breakdownRow}>
-                    <Text style={[styles.breakdownLabel, { color: isDark ? '#94A3B8' : '#64748B', fontFamily: Fonts.medium }]}>
+                    <Text style={[styles.breakdownLabel, { color: theme.textSecondary, fontFamily: Fonts.medium }]}>
                       📦 Miscellaneous (20%)
                     </Text>
-                    <Text style={[styles.breakdownVal, { color: isDark ? '#F1F5F9' : '#0F172A', fontFamily: Fonts.bold }]}>
+                    <Text style={[styles.breakdownVal, { color: theme.text, fontFamily: Fonts.bold }]}>
                       {currencySymbol}{categoryBreakdown.miscellaneous.toLocaleString()}
                     </Text>
                   </View>
                   <View style={styles.breakdownRow}>
-                    <Text style={[styles.breakdownLabel, { color: isDark ? '#94A3B8' : '#64748B', fontFamily: Fonts.medium }]}>
+                    <Text style={[styles.breakdownLabel, { color: theme.textSecondary, fontFamily: Fonts.medium }]}>
                       🎮 Entertainment (15%)
                     </Text>
-                    <Text style={[styles.breakdownVal, { color: isDark ? '#F1F5F9' : '#0F172A', fontFamily: Fonts.bold }]}>
+                    <Text style={[styles.breakdownVal, { color: theme.text, fontFamily: Fonts.bold }]}>
                       {currencySymbol}{categoryBreakdown.entertainment.toLocaleString()}
                     </Text>
                   </View>
                   <Text
                     style={{
-                      color: isDark ? '#94A3B8' : '#64748B',
+                      color: theme.textSecondary,
                       fontSize: 11,
                       fontFamily: Fonts.medium,
                       marginTop: 8,
@@ -564,7 +568,7 @@ export function SetBudgetModal({
                 <Text
                   style={[
                     styles.emptyPreviewText,
-                    { color: isDark ? '#64748B' : '#94A3B8', fontFamily: Fonts.medium },
+                    { color: theme.textSecondary, fontFamily: Fonts.medium },
                   ]}
                 >
                   Enter an allowance amount in the Allowance tab to preview the recommended split.
@@ -579,7 +583,7 @@ export function SetBudgetModal({
             style={[
               styles.buttonRow,
               {
-                borderTopColor: isDark ? '#334155' : '#E2E8F0',
+                borderTopColor: theme.border,
               },
             ]}
           >
@@ -590,14 +594,18 @@ export function SetBudgetModal({
               }}
               style={[
                 styles.cancelBtn,
-                { backgroundColor: isDark ? '#334155' : '#F5F5F5' },
+                {
+                  backgroundColor: theme.backgroundElement,
+                  borderWidth: 1,
+                  borderColor: theme.border,
+                },
               ]}
               activeOpacity={0.7}
             >
               <Text
                 style={[
                   styles.cancelBtnText,
-                  { color: isDark ? '#CBD5E1' : '#475569', fontFamily: Fonts.bold },
+                  { color: theme.textSecondary, fontFamily: Fonts.bold },
                 ]}
               >
                 Cancel
@@ -758,10 +766,14 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   presetChip: {
-    paddingVertical: 7,
-    paddingHorizontal: 12,
+    width: '31%',
+    flexGrow: 1,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
     borderRadius: 10,
     borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   presetChipText: {
     fontSize: 12,

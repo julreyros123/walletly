@@ -347,6 +347,72 @@ describe('gamificationStore and business logic', () => {
       expect(Math.round(metrics.effectiveBudget * 0.2)).toBe(300);
       expect(Math.round(metrics.effectiveBudget * 0.15)).toBe(225);
     });
+
+    test('getCycleMetrics carries unspent Pocket Money forward across days on daily cycle', () => {
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+      const yesterdayISO = getLocalDateString(yesterday);
+
+      const state = {
+        totalBudget: 1000,
+        budgetType: 'daily' as const,
+        loggedExpenses: [
+          { id: '1', name: 'Weekly Allowance', category: 'Allowance', amount: 1000, date: yesterdayISO, type: 'income' as const },
+          { id: '2', name: 'Pocket Money', category: 'Pocket Money', amount: 5000, date: yesterdayISO, type: 'income' as const },
+          { id: '3', name: 'Transportation', category: 'Transportation', amount: 100, date: yesterdayISO, type: 'expense' as const },
+        ],
+      };
+
+      const metrics = getCycleMetrics(state, 'PHP');
+      expect(metrics.carryoverPocketMoney).toBe(4900);
+      expect(metrics.effectiveBudget).toBe(5900);
+      expect(metrics.spent).toBe(0);
+      expect(metrics.balance).toBe(5900);
+    });
+
+    test('getCycleMetrics prior expenses before Pocket Money do not reduce future Pocket Money carryover', () => {
+      const twoDaysAgo = new Date();
+      twoDaysAgo.setDate(twoDaysAgo.getDate() - 2);
+      const twoDaysAgoISO = getLocalDateString(twoDaysAgo);
+
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+      const yesterdayISO = getLocalDateString(yesterday);
+
+      const state = {
+        totalBudget: 1000,
+        budgetType: 'daily' as const,
+        loggedExpenses: [
+          { id: 'old-exp', name: 'Old Lunch', category: 'Food', amount: 800, date: twoDaysAgoISO, type: 'expense' as const },
+          { id: 'pm', name: 'Pocket Money', category: 'Pocket Money', amount: 5000, date: yesterdayISO, type: 'income' as const },
+          { id: 'y-exp', name: 'Jeepney', category: 'Transportation', amount: 100, date: yesterdayISO, type: 'expense' as const },
+        ],
+      };
+
+      const metrics = getCycleMetrics(state, 'PHP');
+      expect(metrics.carryoverPocketMoney).toBe(4900);
+      expect(metrics.balance).toBe(5900);
+    });
+
+    test('getCycleMetrics deducts manual Savings transfers from carried-over Pocket Money to prevent double-counting', () => {
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+      const yesterdayISO = getLocalDateString(yesterday);
+
+      const state = {
+        totalBudget: 1000,
+        budgetType: 'daily' as const,
+        loggedExpenses: [
+          { id: 'pm', name: 'Pocket Money', category: 'Pocket Money', amount: 5000, date: yesterdayISO, type: 'income' as const },
+          { id: 'sav', name: 'Saved to Vault', category: 'Savings', amount: 2000, date: yesterdayISO, type: 'expense' as const },
+        ],
+      };
+
+      const metrics = getCycleMetrics(state, 'PHP');
+      expect(metrics.carryoverPocketMoney).toBe(3000);
+      expect(metrics.effectiveBudget).toBe(4000);
+      expect(metrics.balance).toBe(4000);
+    });
   });
 
   describe('Daily Login decoupled from Streak, skipped days, and XP-only rewards', () => {
