@@ -1,10 +1,14 @@
 import { Platform } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
+import type { Session } from '@supabase/supabase-js';
 import { create } from 'zustand';
 import { storage } from '@/utils/storage';
 import { supabase, isSupabaseConfigured } from '@/utils/supabase';
-import { getGoogleSigninModule } from '@/utils/googleSignin';
+import {
+  getGoogleSigninModule,
+  markNativeGoogleSigninUnavailable,
+} from '@/utils/googleSignin';
 import {
   useGamificationStore,
   setActiveGamificationUser,
@@ -43,6 +47,74 @@ function generateGuestToken(): string {
 let authSubscription: { unsubscribe: () => void } | null = null;
 // Prevent overlapping Google sign-in prompts if triggered twice
 let activeGoogleSignInPromise: Promise<void> | null = null;
+
+// Deduplication / coordination locks for OAuth callbacks shared between WebBrowser.openAuthSessionAsync
+// and Expo Router's /auth/callback route on Android (both fire for the same deep link).
+const OAUTH_DEDUPE_WINDOW_MS = 15000;
+let inFlightBrowserAuthPromise: Promise<void> | null = null;
+let inFlightOAuthCallbackPromise: Promise<boolean> | null = null;
+let inFlightOAuthCallbackKey: string | null = null;
+let lastHandledOAuthKey: string | null = null;
+let lastHandledOAuthTimestamp = 0;
+
+export interface ParsedOAuthCallbackParams {
+  code?: string;
+  accessToken?: string;
+  refreshToken?: string;
+  error?: string;
+  errorDescription?: string;
+}
+
+/**
+ * Extracts OAuth callback parameters from BOTH query string (`?...`) and hash fragment (`#...`),
+ * handling URLs that include both (e.g. `cbudget://auth/callback?code=abc#`).
+ */
+export function parseOAuthCallbackParams(url: string): ParsedOAuthCallbackParams {
+  const params: Record<string, string> = {};
+  const hashIdx = url.indexOf('#');
+  const beforeHash = hashIdx >= 0 ? url.slice(0, hashIdx) : url;
+  const queryIdx = beforeHash.indexOf('?');
+
+  if (queryIdx >= 0) {
+    Object.assign(params, Object.fromEntries(new URLSearchParams(beforeHash.slice(queryIdx + 1))));
+  }
+  if (hashIdx >= 0) {
+    const fragment = url.slice(hashIdx + 1);
+    if (fragment) {
+      Object.assign(params, Object.fromEntries(new URLSearchParams(fragment)));
+    }
+  }
+
+  return {
+    code: params.code ? params.code.split('#')[0] : undefined,
+    accessToken: params.access_token || undefined,
+    refreshToken: params.refresh_token || undefined,
+    error: params.error || undefined,
+    errorDescription: params.error_description || undefined,
+  };
+}
+
+/**
+ * Waits for any in-flight browser OAuth flow or callback exchange started by authStore.
+ * Used by `/auth/callback` so it never races with `WebBrowser.openAuthSessionAsync` and
+ * prematurely redirects an authenticating user back to `/(auth)/login`.
+ */
+export async function waitForInFlightOAuth(): Promise<void> {
+  if (inFlightOAuthCallbackPromise) {
+    try {
+      await inFlightOAuthCallbackPromise;
+    } catch (err) {
+      console.warn('[Auth] In-flight OAuth callback promise settled with error:', err);
+    }
+  }
+  if (inFlightBrowserAuthPromise) {
+    try {
+      await inFlightBrowserAuthPromise;
+    } catch (err) {
+      console.warn('[Auth] In-flight browser OAuth promise settled with error:', err);
+    }
+  }
+}
 
 /** Removes locally stored session keys and any pending (guest) sync items. */
 async function clearLocalSessionData(): Promise<void> {
@@ -121,7 +193,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         );
       }
 
-      // Local guest state is cleared by the auth listener only after sign-in succeeds
+      // Local guest state is cleared only after sign-in succeeds
       if (Platform.OS === 'web') {
         const { error } = await supabase.auth.signInWithOAuth({
           provider: 'google',
@@ -137,7 +209,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return;
       }
 
-      // 1. Native Google One-Tap Sign-In (only when EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID is configured)
+      // 1. Native Google Sign-In (Direct Android/iOS native popup — only when Web Client ID is configured)
+      let fallbackLoginHint: string | undefined;
       const googleModule = getGoogleSigninModule();
       if (googleModule?.GoogleSignin) {
         const { GoogleSignin, isSuccessResponse, isErrorWithCode, statusCodes } = googleModule;
@@ -152,23 +225,46 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           }
 
           const response = await GoogleSignin.signIn();
+          const isSuccess =
+            typeof isSuccessResponse === 'function' ? isSuccessResponse(response) : Boolean(response);
 
-          if (isSuccessResponse(response)) {
-            const idToken = response.data?.idToken ?? ('idToken' in response ? (response as { idToken?: string }).idToken : undefined);
+          if (isSuccess) {
+            const responseData =
+              response && typeof response === 'object' && 'data' in response
+                ? (response as { data?: { idToken?: string | null; user?: { email?: string } } }).data
+                : undefined;
+            fallbackLoginHint = responseData?.user?.email;
+
+            const idToken =
+              responseData?.idToken ??
+              (response && typeof response === 'object' && 'idToken' in response
+                ? (response as { idToken?: string | null }).idToken
+                : undefined);
+
             if (!idToken) {
+              markNativeGoogleSigninUnavailable();
               throw new Error(
                 'No ID token returned from Google. Please verify EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in your .env file.'
               );
             }
-            const { error } = await supabase.auth.signInWithIdToken({
+
+            const { data, error } = await supabase.auth.signInWithIdToken({
               provider: 'google',
               token: idToken,
             });
-            if (error) throw error;
-            await get().hydrate();
+            if (error) {
+              markNativeGoogleSigninUnavailable();
+              throw error;
+            }
+
+            const activeSession = data.session ?? (await supabase.auth.getSession()).data.session;
+            if (activeSession) {
+              await applySupabaseSession(activeSession);
+            }
             return;
           } else {
-            console.warn('[Auth] Google sign in did not return success response:', response);
+            // User dismissed/cancelled the native Google picker
+            if (__DEV__) console.log('[Auth] Google sign in did not return success response:', response);
             return;
           }
         } catch (error: unknown) {
@@ -183,59 +279,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
               return;
             }
           }
+          // Mark native sign-in unavailable for this session so retries don't show a broken native picker again
+          markNativeGoogleSigninUnavailable();
           console.warn('[Auth] Native Google Sign-In not available or failed, falling back to browser OAuth:', error);
         }
       }
 
-      // 2. Single-prompt Browser OAuth flow (used when native Web Client ID is not configured, or on Expo Go)
-      const redirectUrl = Linking.createURL('auth/callback');
-      const { data, error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: redirectUrl,
-          skipBrowserRedirect: true,
-          queryParams: {
-            prompt: 'select_account',
-            access_type: 'offline',
-          },
-        },
-      });
-
-      if (error) throw error;
-
-      if (data?.url) {
-        const result = await WebBrowser.openAuthSessionAsync(data.url, redirectUrl);
-        if (result.type === 'success' && result.url) {
-          const url = result.url;
-          const params: Record<string, string> = {};
-          const hashIdx = url.indexOf('#');
-          const beforeHash = hashIdx >= 0 ? url.slice(0, hashIdx) : url;
-          const queryIdx = beforeHash.indexOf('?');
-          if (queryIdx >= 0) {
-            Object.assign(params, Object.fromEntries(new URLSearchParams(beforeHash.slice(queryIdx + 1))));
-          }
-          if (hashIdx >= 0) {
-            Object.assign(params, Object.fromEntries(new URLSearchParams(url.slice(hashIdx + 1))));
-          }
-
-          const rawCode = params.code ? params.code.split('#')[0] : undefined;
-          if (rawCode) {
-            const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(rawCode);
-            if (exchangeError) throw exchangeError;
-          } else if (params.access_token && params.refresh_token) {
-            const { error: sessionError } = await supabase.auth.setSession({
-              access_token: params.access_token,
-              refresh_token: params.refresh_token,
-            });
-            if (sessionError) throw sessionError;
-          } else if (params.error || params.error_description) {
-            throw new Error(params.error_description || params.error || 'Google authentication failed');
-          }
-
-          await get().hydrate();
-        }
-        return;
-      }
+      // 2. Single-prompt Browser OAuth fallback for Web / Expo Go / unconfigured native builds
+      await runBrowserOAuth('google', fallbackLoginHint);
     };
 
     activeGoogleSignInPromise = runGoogleSignIn().finally(() => {
@@ -250,49 +301,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         'Supabase is not configured. Please ensure EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY are set in your environment.'
       );
     }
-    const redirectUrl = Linking.createURL('auth/callback');
-    const { data, error } = await supabase.auth.signInWithOAuth({
-      provider: 'facebook',
-      options: {
-        redirectTo: redirectUrl,
-        skipBrowserRedirect: true,
-      },
-    });
-
-    if (error) throw error;
-
-    if (data?.url) {
-      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectUrl);
-      if (result.type === 'success' && result.url) {
-        const url = result.url;
-        const params: Record<string, string> = {};
-        const hashIdx = url.indexOf('#');
-        const beforeHash = hashIdx >= 0 ? url.slice(0, hashIdx) : url;
-        const queryIdx = beforeHash.indexOf('?');
-        if (queryIdx >= 0) {
-          Object.assign(params, Object.fromEntries(new URLSearchParams(beforeHash.slice(queryIdx + 1))));
-        }
-        if (hashIdx >= 0) {
-          Object.assign(params, Object.fromEntries(new URLSearchParams(url.slice(hashIdx + 1))));
-        }
-
-        const rawCode = params.code ? params.code.split('#')[0] : undefined;
-        if (rawCode) {
-          const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(rawCode);
-          if (exchangeError) throw exchangeError;
-        } else if (params.access_token && params.refresh_token) {
-          const { error: sessionError } = await supabase.auth.setSession({
-            access_token: params.access_token,
-            refresh_token: params.refresh_token,
-          });
-          if (sessionError) throw sessionError;
-        } else if (params.error || params.error_description) {
-          throw new Error(params.error_description || params.error || 'Facebook authentication failed');
-        }
-
-        await get().hydrate();
-      }
-    }
+    await runBrowserOAuth('facebook');
   },
 
   signUp: async (email, password) => {
@@ -507,118 +516,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // 2. Initialize Supabase session listener
       const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
         if (session) {
-          const current = get();
-
-          // Token refreshes / repeat events for the same signed-in user: only update the token.
-          if (current.isAuthenticated && current.user?.id === session.user.id) {
-            set({ token: session.access_token, isLoading: false });
-            await storage.setItem(AUTH_TOKEN_KEY, session.access_token);
-            return;
-          }
-
-          // A real sign-in just succeeded: drop any local guest session
-          if (isGuestToken(current.token)) {
-            try {
-              await clearLocalSessionData();
-            } catch (err) {
-              console.warn('[Auth] Failed to clear guest session after sign-in:', err);
-            }
-          }
-
-          const meta = session.user.user_metadata || {};
-          const initialUser: User = {
-            id: session.user.id,
-            name:
-              meta.nickname ||
-              meta.full_name ||
-              meta.name ||
-              session.user.email?.split('@')[0] ||
-              'User',
-            email: session.user.email || '',
-            avatarColor: '#0EA5E9',
-            avatarEmoji: '💼',
-            avatarUrl: meta.avatar_url || meta.picture || undefined,
-            age: meta.age ? Number(meta.age) : undefined,
-            isOnboarded: Boolean(meta.is_onboarded),
-          };
-
-          // Persist JWT strictly in SecureStore (never plaintext SQLite); cache non-sensitive profile metadata in SQLite
-          await storage.setItem(AUTH_TOKEN_KEY, session.access_token);
-          await storage.setItem(USER_KEY, JSON.stringify(initialUser));
-          await saveLocalAppState(USER_KEY, JSON.stringify(initialUser));
-
-          setActiveGamificationUser(session.user.id);
-
-          set({
-            token: session.access_token,
-            user: initialUser,
-            isAuthenticated: true,
-            isLoading: false,
-          });
-
-          // Hydrate user-specific gamification state (activities, portfolio & completed lessons)
-          useGamificationStore.getState().hydrate(session.user.id);
-
-          // Concurrently fetch or create user profile in background
-          (async () => {
-            try {
-              const { data: profile } = await supabase
-                .from('profiles')
-                .select('*')
-                .eq('id', session.user.id)
-                .maybeSingle();
-
-              if (!profile) {
-                await supabase.from('profiles').upsert({
-                  id: session.user.id,
-                  email: session.user.email,
-                  name: initialUser.name,
-                  avatar_color: initialUser.avatarColor,
-                  avatar_emoji: initialUser.avatarEmoji,
-                  avatar_url: initialUser.avatarUrl || null,
-                });
-              } else {
-                const profileAny = profile as Record<string, unknown>;
-                const resolvedAge = profileAny.age ? Number(profileAny.age) : initialUser.age;
-                const resolvedOnboarded = Boolean(
-                  initialUser.isOnboarded ||
-                    profileAny.is_onboarded === true ||
-                    (profileAny.is_onboarded === undefined &&
-                      profile.name &&
-                      profile.name !== 'User' &&
-                      resolvedAge)
-                );
-
-                const updatedUser: User = {
-                  ...initialUser,
-                  name: profile.name || initialUser.name,
-                  avatarColor: profile.avatar_color || initialUser.avatarColor,
-                  avatarEmoji: profile.avatar_emoji || initialUser.avatarEmoji,
-                  avatarUrl: (profileAny.avatar_url as string) || initialUser.avatarUrl,
-                  phone: (profileAny.phone as string) || initialUser.phone,
-                  city: (profileAny.city as string) || initialUser.city,
-                  schoolGrade: (profileAny.school_grade as string) || initialUser.schoolGrade,
-                  age: resolvedAge,
-                  isOnboarded: resolvedOnboarded,
-                };
-
-                await storage.setItem(USER_KEY, JSON.stringify(updatedUser));
-                await saveLocalAppState(USER_KEY, JSON.stringify(updatedUser));
-                set((state) => ({
-                  user:
-                    state.user && state.user.id === session.user.id
-                      ? {
-                          ...updatedUser,
-                          // Never downgrade an in-flight local onboarding completion
-                          isOnboarded: Boolean(state.user.isOnboarded || updatedUser.isOnboarded),
-                        }
-                      : state.user,
-                }));
-              }
-            } catch (err) {
-              console.warn('[Auth] Background profile sync warning:', err);
-            }
-          })();
+          await applySupabaseSession(session);
         } else if (event === 'SIGNED_OUT') {
           // Explicit sign out: clear user session and transition to guest mode
           setActiveGamificationUser('guest');
@@ -779,3 +677,254 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (error) throw error;
   },
 }));
+
+/**
+ * Applies a live Supabase session directly to the auth store and persists credentials,
+ * without tearing down and re-registering `onAuthStateChange`.
+ */
+export async function applySupabaseSession(session: Session): Promise<void> {
+  const current = useAuthStore.getState();
+
+  // Token refreshes / repeat events for the same signed-in user: only update the token.
+  if (current.isAuthenticated && current.user?.id === session.user.id) {
+    useAuthStore.setState({ token: session.access_token, isLoading: false });
+    await storage.setItem(AUTH_TOKEN_KEY, session.access_token);
+    return;
+  }
+
+  // A real sign-in just succeeded: drop any local guest session
+  if (isGuestToken(current.token)) {
+    try {
+      await clearLocalSessionData();
+    } catch (err) {
+      console.warn('[Auth] Failed to clear guest session after sign-in:', err);
+    }
+  }
+
+  const meta = session.user.user_metadata || {};
+  const initialUser: User = {
+    id: session.user.id,
+    name:
+      meta.nickname ||
+      meta.full_name ||
+      meta.name ||
+      session.user.email?.split('@')[0] ||
+      'User',
+    email: session.user.email || '',
+    avatarColor: '#0EA5E9',
+    avatarEmoji: '💼',
+    avatarUrl: meta.avatar_url || meta.picture || undefined,
+    age: meta.age ? Number(meta.age) : undefined,
+    isOnboarded: Boolean(meta.is_onboarded),
+  };
+
+  // Persist JWT strictly in SecureStore (never plaintext SQLite); cache non-sensitive profile metadata in SQLite
+  await storage.setItem(AUTH_TOKEN_KEY, session.access_token);
+  await storage.setItem(USER_KEY, JSON.stringify(initialUser));
+  await saveLocalAppState(USER_KEY, JSON.stringify(initialUser));
+
+  setActiveGamificationUser(session.user.id);
+
+  useAuthStore.setState({
+    token: session.access_token,
+    user: initialUser,
+    isAuthenticated: true,
+    isLoading: false,
+  });
+
+  // Hydrate user-specific gamification state (activities, portfolio & completed lessons)
+  useGamificationStore.getState().hydrate(session.user.id);
+
+  // Concurrently fetch or create user profile in background
+  (async () => {
+    try {
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', session.user.id)
+        .maybeSingle();
+
+      if (!profile) {
+        await supabase.from('profiles').upsert({
+          id: session.user.id,
+          email: session.user.email,
+          name: initialUser.name,
+          avatar_color: initialUser.avatarColor,
+          avatar_emoji: initialUser.avatarEmoji,
+          avatar_url: initialUser.avatarUrl || null,
+        });
+      } else {
+        const profileAny = profile as Record<string, unknown>;
+        const resolvedAge = profileAny.age ? Number(profileAny.age) : initialUser.age;
+        const resolvedOnboarded = Boolean(
+          initialUser.isOnboarded ||
+            profileAny.is_onboarded === true ||
+            (profileAny.is_onboarded === undefined &&
+              profile.name &&
+              profile.name !== 'User' &&
+              resolvedAge)
+        );
+
+        const updatedUser: User = {
+          ...initialUser,
+          name: profile.name || initialUser.name,
+          avatarColor: profile.avatar_color || initialUser.avatarColor,
+          avatarEmoji: profile.avatar_emoji || initialUser.avatarEmoji,
+          avatarUrl: (profileAny.avatar_url as string) || initialUser.avatarUrl,
+          phone: (profileAny.phone as string) || initialUser.phone,
+          city: (profileAny.city as string) || initialUser.city,
+          schoolGrade: (profileAny.school_grade as string) || initialUser.schoolGrade,
+          age: resolvedAge,
+          isOnboarded: resolvedOnboarded,
+        };
+
+        await storage.setItem(USER_KEY, JSON.stringify(updatedUser));
+        await saveLocalAppState(USER_KEY, JSON.stringify(updatedUser));
+        useAuthStore.setState((state) => ({
+          user:
+            state.user && state.user.id === session.user.id
+              ? {
+                  ...updatedUser,
+                  // Never downgrade an in-flight local onboarding completion
+                  isOnboarded: Boolean(state.user.isOnboarded || updatedUser.isOnboarded),
+                }
+              : state.user,
+        }));
+      }
+    } catch (err) {
+      console.warn('[Auth] Background profile sync warning:', err);
+    }
+  })();
+}
+
+/**
+ * Exchanges a PKCE code or applies access/refresh tokens from an OAuth callback URL.
+ * Deduplicated across concurrent callers (`WebBrowser.openAuthSessionAsync` and `/auth/callback`)
+ * so one-time PKCE codes are never consumed twice.
+ */
+export async function completeOAuthCallbackUrl(url: string): Promise<boolean> {
+  const parsed = parseOAuthCallbackParams(url);
+
+  if (parsed.error || parsed.errorDescription) {
+    throw new Error(parsed.errorDescription || parsed.error || 'Authentication failed');
+  }
+
+  const dedupeKey = parsed.code
+    ? `code:${parsed.code}`
+    : parsed.accessToken && parsed.refreshToken
+      ? `token:${parsed.accessToken.slice(0, 24)}`
+      : null;
+
+  if (!dedupeKey) {
+    return false;
+  }
+
+  if (inFlightOAuthCallbackPromise && inFlightOAuthCallbackKey === dedupeKey) {
+    return await inFlightOAuthCallbackPromise;
+  }
+
+  if (
+    lastHandledOAuthKey === dedupeKey &&
+    Date.now() - lastHandledOAuthTimestamp < OAUTH_DEDUPE_WINDOW_MS
+  ) {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session) {
+      await applySupabaseSession(session);
+      return true;
+    }
+    return useAuthStore.getState().isAuthenticated;
+  }
+
+  inFlightOAuthCallbackKey = dedupeKey;
+  inFlightOAuthCallbackPromise = (async () => {
+    let session: Session | null = null;
+
+    if (parsed.code) {
+      const { data, error: exchangeError } = await supabase.auth.exchangeCodeForSession(parsed.code);
+      if (exchangeError) throw exchangeError;
+      session = data.session;
+    } else if (parsed.accessToken && parsed.refreshToken) {
+      const { data, error: sessionError } = await supabase.auth.setSession({
+        access_token: parsed.accessToken,
+        refresh_token: parsed.refreshToken,
+      });
+      if (sessionError) throw sessionError;
+      session = data.session;
+    }
+
+    if (!session) {
+      const { data } = await supabase.auth.getSession();
+      session = data.session;
+    }
+
+    if (session) {
+      await applySupabaseSession(session);
+    }
+
+    lastHandledOAuthKey = dedupeKey;
+    lastHandledOAuthTimestamp = Date.now();
+    return Boolean(session);
+  })();
+
+  try {
+    return await inFlightOAuthCallbackPromise;
+  } finally {
+    inFlightOAuthCallbackPromise = null;
+    inFlightOAuthCallbackKey = null;
+  }
+}
+
+/**
+ * Runs Supabase browser OAuth via `WebBrowser.openAuthSessionAsync` and coordinates with
+ * `/auth/callback` so Android deep-link routing never races with the auth session exchange.
+ */
+async function runBrowserOAuth(
+  provider: 'google' | 'facebook',
+  loginHint?: string
+): Promise<void> {
+  const redirectUrl = Linking.createURL('auth/callback');
+  const queryParams: Record<string, string> | undefined =
+    provider === 'google'
+      ? loginHint
+        ? {
+            access_type: 'offline',
+            login_hint: loginHint,
+          }
+        : {
+            prompt: 'select_account',
+            access_type: 'offline',
+          }
+      : undefined;
+
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider,
+    options: {
+      redirectTo: redirectUrl,
+      skipBrowserRedirect: true,
+      ...(queryParams ? { queryParams } : {}),
+    },
+  });
+
+  if (error) throw error;
+  if (!data?.url) return;
+
+  const authPromise = (async () => {
+    const result = await WebBrowser.openAuthSessionAsync(data.url, redirectUrl);
+    if (result.type === 'success' && result.url) {
+      await completeOAuthCallbackUrl(result.url);
+    } else if (inFlightOAuthCallbackPromise) {
+      // On Android, Expo Router's /auth/callback may have intercepted the redirect while
+      // openAuthSessionAsync reported dismiss; wait for it to finish cleanly.
+      await inFlightOAuthCallbackPromise;
+    }
+  })();
+
+  inFlightBrowserAuthPromise = authPromise;
+  try {
+    await authPromise;
+  } finally {
+    if (inFlightBrowserAuthPromise === authPromise) {
+      inFlightBrowserAuthPromise = null;
+    }
+  }
+}

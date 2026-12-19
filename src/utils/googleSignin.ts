@@ -4,10 +4,21 @@ import type * as GoogleSigninPackage from '@react-native-google-signin/google-si
 export type GoogleSigninModule = typeof GoogleSigninPackage;
 
 let googleSigninConfigured = false;
+let nativeGoogleSigninUnavailable = false;
+
+export function markNativeGoogleSigninUnavailable(): void {
+  nativeGoogleSigninUnavailable = true;
+}
+
+export function resetNativeGoogleSigninState(): void {
+  googleSigninConfigured = false;
+  nativeGoogleSigninUnavailable = false;
+}
 
 export function getGoogleSigninModule(): GoogleSigninModule | null {
   try {
     if (Platform.OS === 'web') return null;
+    if (nativeGoogleSigninUnavailable) return null;
 
     // Native Google Sign-In requires a configured Web Client ID to issue an ID token
     // accepted by Supabase's signInWithIdToken(). Without it, GoogleSignin.signIn()
@@ -15,6 +26,9 @@ export function getGoogleSigninModule(): GoogleSigninModule | null {
     // a second browser OAuth sign-in screen.
     const webClientId = (process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '').trim();
     if (!webClientId || webClientId.includes('your-') || webClientId.includes('placeholder')) {
+      console.warn(
+        '[Auth] EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID is not set; skipping native Google Sign-In to avoid a failed account picker.'
+      );
       return null;
     }
 
