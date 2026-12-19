@@ -9,6 +9,7 @@ import { useAuthStore } from '@/store/authStore';
 import { Fonts } from '@/constants/theme';
 import { YStack, Text, Button, View } from 'tamagui';
 import { DisclaimerInterstitial } from '@/components/DisclaimerInterstitial';
+import { FirstTimeTutorialModal } from '@/components/FirstTimeTutorialModal';
 import { useTranslation } from '@/localization';
 
 export default function TabsLayout() {
@@ -169,6 +170,9 @@ export default function TabsLayout() {
 
       {/* Mandatory Financial Disclaimer — blocks access until accepted */}
       <DisclaimerInterstitial theme={theme} />
+
+      {/* Skippable First-Time User Tutorial (opens after disclaimer, or on replay from Settings) */}
+      <FirstTimeTutorialModal />
 
       {/* Quick Actions (Rainbow Style) Modal */}
       <Modal

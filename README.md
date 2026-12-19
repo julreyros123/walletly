@@ -1,76 +1,97 @@
 # Cbudget (Walletly) 📱💳
 
-Smart personal finance and budgeting mobile application built with Expo (SDK 56), React Native, and Supabase.
+An educational personal baon tracker, savings coach, and risk-free investing simulator designed for students and beginners — built with **Expo (SDK 56)**, **React Native**, **Tamagui**, **SQLite**, and **Supabase**.
+
+> **Educational & Practice Only**: Cbudget tracks personal allowance/baon and simulates investing using **100% virtual practice money**. It never connects to real bank accounts, e-wallets, credit cards, or real brokerages.
 
 ---
 
 ## 📥 Download & Installation (Android)
 
-You can download and install the latest pre-compiled Android APK directly on your device:
+Download and install the latest pre-compiled Android APK directly on your device:
 
-| Architecture | Package | Direct Download |
-| :--- | :--- | :--- |
-| **Android (Universal)** | `com.julreyros123.cbudget` | [⬇️ **Download Cbudget-v1.0.27.apk (v1.0.27)**](https://github.com/julreyros123/walletly/releases/download/v1.0.27/Cbudget-v1.0.27.apk) |
+| Platform | Package ID | Version | Direct Download |
+| :--- | :--- | :--- | :--- |
+| **Android (Universal)** | `com.julreyros123.cbudget` | `v1.0.32` (`versionCode` 33) | [⬇️ **Download Cbudget-v1.0.32.apk**](https://github.com/julreyros123/walletly/releases/download/v1.0.32/Cbudget-v1.0.32.apk) |
 
-> 🔗 You can also browse all versions and assets on the [GitHub Releases Page](https://github.com/julreyros123/walletly/releases/latest).
+- **All Releases**: [GitHub Releases Page](https://github.com/julreyros123/walletly/releases/latest)
+- **APK SHA-256 (`v1.0.32`)**: `3AF9FEDF2ABF53207E014ADEDAFC8B17007C2CDD98D68F0D2479E8B6486C47F0`
 
-### How to Install on Android:
-1. **Download**: Tap the [Download Cbudget-v1.0.27.apk](https://github.com/julreyros123/walletly/releases/download/v1.0.27/Cbudget-v1.0.27.apk) link on your Android device.
-2. **Open the File**: Open your device's **Downloads** folder or tap the completed download notification.
-3. **Allow Unknown Apps**: If prompted with *"For your security, your phone is not allowed to install unknown apps from this source"*, tap **Settings** and switch **Allow from this source** to ON.
-4. **Complete Installation**: Tap **Install**, then open **Cbudget**.
+### How to Install on Android
+1. **Download**: Tap [Download Cbudget-v1.0.32.apk](https://github.com/julreyros123/walletly/releases/download/v1.0.32/Cbudget-v1.0.32.apk) on your Android device.
+2. **Open the File**: Open your **Downloads** folder or tap the completed download notification.
+3. **Allow Unknown Apps**: If prompted with *"For your security, your phone is not allowed to install unknown apps from this source"*, tap **Settings** and toggle **Allow from this source** ON.
+4. **Install**: Tap **Install**, then launch **Cbudget**.
 
 ---
 
-## 🛠️ Development & Getting Started
+## ✨ Key Features
 
-1. Install dependencies
+- **Baon & Pocket Money Budgeting**:
+  - Track **Daily**, **Weekly**, or **Monthly** allowance limits with visual category breakdown charts (`Food`, `Transportation`, `Miscellaneous`, `Entertainment`, plus custom categories and per-category spending caps).
+  - Log purchases or extra **Pocket Money** — unspent Pocket Money automatically carries forward chronologically across days and cycles.
+  - **Recommended Category Split (40/25/20/15)**, **Recurring Schedules**, **Monthly Recap**, **Period-over-Period Insights**, and an explainable **Rule-Based Advisor**.
+- **Personal Savings Vault & Goals**:
+  - Track unspent allowance with one-tap **Save Unspent Baon** and **Return to Budget** controls across Daily, Weekly, and Monthly history.
+  - Create custom **Savings Goals** and plan an **Emergency Fund** with pace guidance.
+- **Risk-Free Invest Lab**:
+  - Practice investing with separate **virtual cash** (never mixed with your real allowance), demo tickers (`NOVA`, `VOLT`, `BREW`, and more), interactive performance charts, **Trade History**, **Price Replay Simulator**, **Compound Interest Forecast**, and a built-in **Financial Glossary**.
+- **Learn Academy & Mini-Games**:
+  - Bite-sized financial literacy lessons with Pre/Post assessments, daily streaks, XP/leveling, badges, and arcade mini-games (**Headline Trader**, **Crypto Rocket**, **Dividend Snowball**, **Portfolio Balancer**).
+- **Skippable First-Time User Tutorial**:
+  - Welcomes new users with a choice to **Start Quick Tour** (5 beginner-friendly steps) or **Skip for Now**, and can be replayed anytime under **Profile → Settings → App Tutorial**.
+- **Theme & Color Studio**:
+  - Choose from curated **Light & Dark Color Combinations** and **8 accent palettes** applied consistently across Home, Budget, Invest Lab, Profile, modals, and sub-screens.
+- **Offline-First & Cloud Sync**:
+  - Local **SQLite** database with persistent offline `sync_outbox` queue, optional **Supabase** cloud sync (Google / Email / Facebook OAuth), and full **Guest Mode**.
 
-   ```bash
-   npm install
-   ```
+---
 
-2. Start the app
+## 🧱 Tech Stack
 
-   ```bash
-   npx expo start
-   ```
+- **Framework**: Expo SDK 56, React Native, Expo Router (file-based routing), TypeScript
+- **UI & Charts**: Tamagui, Phosphor Icons, `react-native-svg`, Reanimated
+- **State & Storage**: Zustand, `expo-sqlite`, AsyncStorage / SecureStore
+- **Backend (Optional Cloud Sync)**: Supabase Auth & PostgreSQL (Row-Level Security)
+- **Testing**: Jest (`37` test suites / `354` unit tests)
 
-In the output, you'll find options to open the app in a
+---
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+## 🛠️ Local Development Setup
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
+### 1. Install Dependencies
 ```bash
-npm run reset-project
+npm install
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+### 2. Configure Environment Variables
+Copy `.env.example` to `.env` and fill in your Supabase keys (the app also runs 100% locally in **Guest Mode** without cloud keys):
+```env
+EXPO_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+EXPO_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+# Optional: enable Native Android Google One-Tap Sign-In
+# EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
+```
 
-### Other setup steps
+If setting up a fresh Supabase project, run [`supabase/complete_setup.sql`](./supabase/complete_setup.sql) in the Supabase SQL Editor to create all tables, indexes, and RLS policies.
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+### 3. Start the Dev Server
+```bash
+npx expo start
+```
 
-## Learn more
+### 4. Type-Check & Run Tests
+```bash
+npx tsc --noEmit
+npm test -- --watchAll=false
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+### 5. Build an Android Release APK Locally
+> Requires **JDK 17** (`JAVA_HOME` pointing to JDK 17) and Android SDK configured.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Microsoft\jdk-17.0.21.21-hotspot'
+cd android
+.\gradlew.bat assembleRelease --no-daemon
+```
+The compiled APK is generated at `android/app/build/outputs/apk/release/app-release.apk`.

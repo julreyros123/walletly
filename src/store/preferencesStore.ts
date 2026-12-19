@@ -22,6 +22,8 @@ export interface UserPreferences {
   guardianLinked: boolean;
   /** Whether the user has accepted the mandatory financial disclaimer */
   disclaimerAccepted: boolean;
+  /** Whether the user has completed or skipped the first-time app tutorial */
+  tutorialCompleted: boolean;
   expoPushToken: string | null;
 }
 
@@ -37,6 +39,7 @@ const DEFAULT_PREFERENCES: UserPreferences = {
   guardianEmail: '',
   guardianLinked: false,
   disclaimerAccepted: false,
+  tutorialCompleted: false,
   expoPushToken: null,
 };
 
@@ -44,6 +47,7 @@ let isPreferencesHydrated = false;
 
 interface PreferencesState extends UserPreferences {
   isHydrated: boolean;
+  tutorialReplayOpen: boolean;
   setSoundEffectsEnabled: (enabled: boolean) => Promise<void>;
   setHapticsEnabled: (enabled: boolean) => Promise<void>;
   setNotificationsEnabled: (enabled: boolean) => Promise<void>;
@@ -53,6 +57,9 @@ interface PreferencesState extends UserPreferences {
   setLanguage: (language: string) => Promise<void>;
   setGuardianInfo: (email: string, linked: boolean) => Promise<void>;
   setDisclaimerAccepted: () => Promise<void>;
+  setTutorialCompleted: (completed: boolean) => Promise<void>;
+  openTutorialReplay: () => void;
+  closeTutorialReplay: () => void;
   setExpoPushToken: (token: string | null) => Promise<void>;
   hydrate: () => Promise<void>;
 }
@@ -60,6 +67,7 @@ interface PreferencesState extends UserPreferences {
 export const usePreferencesStore = create<PreferencesState>((set, get) => ({
   ...DEFAULT_PREFERENCES,
   isHydrated: false,
+  tutorialReplayOpen: false,
 
   setSoundEffectsEnabled: async (enabled: boolean) => {
     set({ soundEffectsEnabled: enabled });
@@ -140,6 +148,19 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
     await savePreferences(get());
   },
 
+  setTutorialCompleted: async (completed: boolean) => {
+    set({ tutorialCompleted: completed, tutorialReplayOpen: false });
+    await savePreferences(get());
+  },
+
+  openTutorialReplay: () => {
+    set({ tutorialReplayOpen: true });
+  },
+
+  closeTutorialReplay: () => {
+    set({ tutorialReplayOpen: false });
+  },
+
   setExpoPushToken: async (token: string | null) => {
     if (!isPreferencesHydrated) {
       await get().hydrate();
@@ -172,6 +193,7 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
           guardianEmail: parsed.guardianEmail ?? DEFAULT_PREFERENCES.guardianEmail,
           guardianLinked: parsed.guardianLinked ?? DEFAULT_PREFERENCES.guardianLinked,
           disclaimerAccepted: parsed.disclaimerAccepted ?? DEFAULT_PREFERENCES.disclaimerAccepted,
+          tutorialCompleted: parsed.tutorialCompleted ?? DEFAULT_PREFERENCES.tutorialCompleted,
           expoPushToken: parsed.expoPushToken ?? DEFAULT_PREFERENCES.expoPushToken,
         });
 
@@ -206,6 +228,7 @@ async function savePreferences(state: PreferencesState) {
       guardianEmail: state.guardianEmail,
       guardianLinked: state.guardianLinked,
       disclaimerAccepted: state.disclaimerAccepted,
+      tutorialCompleted: state.tutorialCompleted,
       expoPushToken: state.expoPushToken,
     };
     await storage.setItem(PREFERENCE_STORAGE_KEYS.PREFERENCES, JSON.stringify(dataToSave));

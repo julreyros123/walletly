@@ -7,6 +7,7 @@ import { Image } from 'expo-image';
 import { PhosphorIcon } from '@/components/ui/PhosphorIcon';
 
 import { useAuthStore } from '@/store/authStore';
+import { usePreferencesStore } from '@/store/preferencesStore';
 import {
   useGamificationStore,
   getLocalDateString,
@@ -87,6 +88,9 @@ export default function DashboardScreen() {
   const store = useGamificationStore();
   const user = useAuthStore((state) => state.user);
   const isAuthLoading = useAuthStore((state) => state.isLoading);
+  const preferencesHydrated = usePreferencesStore((state) => state.isHydrated);
+  const disclaimerAccepted = usePreferencesStore((state) => state.disclaimerAccepted);
+  const tutorialCompleted = usePreferencesStore((state) => state.tutorialCompleted);
   const marketAssets = useMarketStore((state) => state.assets);
   const { currency: currencyCode, symbol: currencySymbol } = useCurrency();
 
@@ -123,9 +127,9 @@ export default function DashboardScreen() {
     }
   }, [currentUserId]);
 
-  // Automatically pop up Daily Sign-In Reward if not yet claimed today
+  // Automatically pop up Daily Sign-In Reward only after disclaimer & first-time tutorial finish
   useEffect(() => {
-    if (isAuthLoading) return;
+    if (isAuthLoading || !preferencesHydrated || !disclaimerAccepted || !tutorialCompleted) return;
     const today = getLocalDateString();
     if (!hasAutoPromptedReward.current && store.lastClaimedRewardDate?.slice(0, 10) !== today) {
       hasAutoPromptedReward.current = true;
@@ -134,7 +138,7 @@ export default function DashboardScreen() {
       }, 700);
       return () => clearTimeout(timer);
     }
-  }, [isAuthLoading, store.lastClaimedRewardDate]);
+  }, [isAuthLoading, preferencesHydrated, disclaimerAccepted, tutorialCompleted, store.lastClaimedRewardDate]);
 
   const handleSaveQuickExpense = (num: number, name: string, category: string) => {
     const today = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
