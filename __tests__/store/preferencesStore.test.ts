@@ -15,6 +15,8 @@ describe('preferencesStore', () => {
       guardianEmail: '',
       guardianLinked: false,
       disclaimerAccepted: false,
+      tutorialCompleted: false,
+      tutorialReplayOpen: false,
       expoPushToken: null,
     });
   });
@@ -65,6 +67,28 @@ describe('preferencesStore', () => {
   test('setDisclaimerAccepted marks disclaimerAccepted true', async () => {
     await usePreferencesStore.getState().setDisclaimerAccepted();
     expect(usePreferencesStore.getState().disclaimerAccepted).toBe(true);
+  });
+
+  test('setTutorialCompleted persists tutorial choice and replay controls toggle cleanly', async () => {
+    const setSpy = jest.spyOn(storage, 'setItem');
+    expect(usePreferencesStore.getState().tutorialCompleted).toBe(false);
+
+    // Skipping or completing marks tutorialCompleted = true and persists
+    await usePreferencesStore.getState().setTutorialCompleted(true);
+    expect(usePreferencesStore.getState().tutorialCompleted).toBe(true);
+    expect(usePreferencesStore.getState().tutorialReplayOpen).toBe(false);
+    expect(setSpy).toHaveBeenCalledWith(
+      'cbudget_user_preferences',
+      expect.stringContaining('"tutorialCompleted":true')
+    );
+
+    // Replay from Settings opens without clearing persisted completion
+    usePreferencesStore.getState().openTutorialReplay();
+    expect(usePreferencesStore.getState().tutorialReplayOpen).toBe(true);
+    expect(usePreferencesStore.getState().tutorialCompleted).toBe(true);
+
+    usePreferencesStore.getState().closeTutorialReplay();
+    expect(usePreferencesStore.getState().tutorialReplayOpen).toBe(false);
   });
 
   test('setExpoPushToken saves token string', async () => {

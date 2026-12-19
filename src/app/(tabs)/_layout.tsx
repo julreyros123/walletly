@@ -9,7 +9,7 @@ import { useAuthStore } from '@/store/authStore';
 import { Fonts } from '@/constants/theme';
 import { YStack, Text, Button, View } from 'tamagui';
 import { DisclaimerInterstitial } from '@/components/DisclaimerInterstitial';
-import { AllocateUnspentModal } from '@/features/budget/components/AllocateUnspentModal';
+import { FirstTimeTutorialModal } from '@/components/FirstTimeTutorialModal';
 import { useTranslation } from '@/localization';
 
 export default function TabsLayout() {
@@ -19,7 +19,6 @@ export default function TabsLayout() {
   const pathname = usePathname();
   const router = useRouter();
   const [actionModalVisible, setActionModalVisible] = useState(false);
-  const [showAllocateUnspent, setShowAllocateUnspent] = useState(false);
 
   // Dynamic tab bar height scaling for accessibility
   const fontScale = PixelRatio.getFontScale();
@@ -172,6 +171,9 @@ export default function TabsLayout() {
       {/* Mandatory Financial Disclaimer — blocks access until accepted */}
       <DisclaimerInterstitial theme={theme} />
 
+      {/* Skippable First-Time User Tutorial (opens after disclaimer, or on replay from Settings) */}
+      <FirstTimeTutorialModal />
+
       {/* Quick Actions (Rainbow Style) Modal */}
       <Modal
         visible={actionModalVisible}
@@ -248,16 +250,16 @@ export default function TabsLayout() {
               }}
               activeOpacity={0.7}
               accessibilityRole="button"
-              accessibilityLabel="Add Savings"
-              accessibilityHint="Contribute to savings goal progress"
+              accessibilityLabel="Save Unspent Baon"
+              accessibilityHint="Save unspent allowance to your Savings Vault"
               style={[styles.modalActionRow, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}
             >
-              <View style={[styles.modalActionIconCircle, { backgroundColor: '#10B981' }]}>
-                <PhosphorIcon name="Money" size={15} color="#FFFFFF" weight="fill" />
+              <View style={[styles.modalActionIconCircle, { backgroundColor: theme.primary }]}>
+                <PhosphorIcon name="PiggyBank" size={15} color="#FFFFFF" weight="fill" />
               </View>
               <YStack flex={1} gap={2}>
-                <Text color={theme.text} fontSize={13} style={{ fontFamily: "Inter_700Bold" }}>Add Savings</Text>
-                <Text color={theme.textSecondary} fontSize={10} style={{ fontFamily: "Inter_400Regular" }}>Contribute to savings goal progress</Text>
+                <Text color={theme.text} fontSize={13} style={{ fontFamily: "Inter_700Bold" }}>Save Unspent Baon</Text>
+                <Text color={theme.textSecondary} fontSize={10} style={{ fontFamily: "Inter_400Regular" }}>Track unspent allowance in your Savings Vault</Text>
               </YStack>
               <PhosphorIcon name="CaretRight" size={10} color={theme.textSecondary} weight="bold" />
             </TouchableOpacity>
