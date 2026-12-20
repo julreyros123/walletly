@@ -13,6 +13,7 @@ import { setStatusBarStyle } from 'expo-status-bar';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { useTheme } from '@/hooks/use-theme';
+import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { PhosphorIcon, PhosphorIconName } from '@/components/ui/PhosphorIcon';
 import { useGamificationStore } from '@/store/gamificationStore';
 import { CbudgetCard } from '@/components/ui/CbudgetCard';
@@ -45,6 +46,7 @@ type FilterOption = 'all' | 'in_progress' | 'completed';
 
 export default function LearnScreen() {
   const theme = useTheme();
+  const keyboardHeight = useKeyboardHeight();
   const store = useGamificationStore();
   const completeLesson = store.completeLesson;
   const streakDays = store.streakDays;
@@ -177,9 +179,13 @@ export default function LearnScreen() {
       <BackgroundSystem mode="tabs" height={380} />
       <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
         <ScrollView
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            keyboardHeight > 0 ? { paddingBottom: keyboardHeight + 48 } : null,
+          ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
         >
           {/* Header Title (Roadmap only) */}
           {screenState === 'roadmap' && (

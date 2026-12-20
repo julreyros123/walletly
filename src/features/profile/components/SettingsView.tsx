@@ -14,6 +14,7 @@ import { useRouter, Href } from 'expo-router';
 import Constants from 'expo-constants';
 import { Image } from 'expo-image';
 import { useTheme } from '@/hooks/use-theme';
+import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { useThemeStore } from '@/store/themeStore';
 import { usePreferencesStore } from '@/store/preferencesStore';
 import { useAuthStore, isGuestToken } from '@/store/authStore';
@@ -80,6 +81,7 @@ interface SettingsViewProps {
 export function SettingsView({ showBackButton = false }: SettingsViewProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
   const theme = useTheme();
   const {
     mode,
@@ -784,9 +786,11 @@ export function SettingsView({ showBackButton = false }: SettingsViewProps) {
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: Math.max(insets.bottom, 24) + 40 },
+          { paddingBottom: Math.max(insets.bottom, 24) + 40 + keyboardHeight },
         ]}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
       >
         {/* Profile Hero Header */}
         <View style={styles.profileHeroSection}>

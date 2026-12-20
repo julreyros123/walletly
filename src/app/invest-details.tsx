@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
+  Keyboard,
   ScrollView,
   StyleSheet,
   Alert,
@@ -30,9 +31,11 @@ import { InteractiveChart } from '@/features/invest/components/InteractiveChart'
 import { Fonts } from '@/constants/theme';
 import { safeHaptic } from '@/utils/haptics';
 import { useTheme } from '@/hooks/use-theme';
+import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 
 export default function InvestDetailsScreen() {
   const router = useRouter();
+  const keyboardHeight = useKeyboardHeight(Platform.OS === 'android');
   const theme = useTheme();
   const isDark = theme.mode === 'dark';
   const screenBg = theme.background;
@@ -1103,15 +1106,36 @@ export default function InvestDetailsScreen() {
         <Modal
           visible={isTrading}
           transparent={true}
+          statusBarTranslucent={true}
           animationType="slide"
           onRequestClose={() => setIsTrading(false)}
         >
-          <View style={styles.modalOverlay}>
+          <View
+            style={[
+              styles.modalOverlay,
+              Platform.OS === 'android' && keyboardHeight > 0
+                ? { paddingBottom: keyboardHeight }
+                : null,
+            ]}
+          >
+            <TouchableOpacity
+              style={StyleSheet.absoluteFill}
+              activeOpacity={1}
+              onPress={() => {
+                Keyboard.dismiss();
+                setIsTrading(false);
+              }}
+            />
             <KeyboardAvoidingView
               behavior={Platform.OS === 'ios' ? 'padding' : undefined}
               style={styles.modalKeyboardAvoid}
             >
-              <View style={[styles.tradeModalCard, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+              <View style={[styles.tradeModalCard, { backgroundColor: cardBg, borderColor: cardBorder, maxHeight: '90%' }]}>
+                <ScrollView
+                  showsVerticalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                  keyboardDismissMode="on-drag"
+                >
                 <XStack justifyContent="space-between" alignItems="center" marginBottom={14}>
                   <YStack gap={2}>
                     <Text color={textColor} fontSize={17} fontFamily={Fonts.bold} letterSpacing={-0.3}>
@@ -1387,6 +1411,7 @@ export default function InvestDetailsScreen() {
                       : 'Confirm Sale'}
                   </Text>
                 </TouchableOpacity>
+                </ScrollView>
               </View>
             </KeyboardAvoidingView>
           </View>

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Keyboard,
   Modal,
   StyleSheet,
   View,
@@ -12,6 +13,7 @@ import {
 } from 'react-native';
 import { PhosphorIcon } from '@/components/ui/PhosphorIcon';
 import { useTheme } from '@/hooks/use-theme';
+import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { Fonts } from '@/constants/theme';
 import { safeHaptic } from '@/utils/haptics';
 import { formatNumberMask, parseMaskedNumber } from '@/utils/currency';
@@ -83,6 +85,7 @@ export function RecurringTransactionsCard({
   const [frequency, setFrequency] = useState<'daily' | 'weekly' | 'monthly'>('weekly');
   const [startImmediately, setStartImmediately] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
+  const androidKeyboardHeight = useKeyboardHeight(showModal && Platform.OS === 'android');
 
   const cardBg = theme.surface;
   const cardBorder = theme.border;
@@ -253,10 +256,26 @@ export function RecurringTransactionsCard({
       <Modal
         visible={showModal}
         transparent={true}
+        statusBarTranslucent={true}
         animationType="slide"
         onRequestClose={() => setShowModal(false)}
       >
-        <View style={styles.modalOverlay}>
+        <View
+          style={[
+            styles.modalOverlay,
+            Platform.OS === 'android' && androidKeyboardHeight > 0
+              ? { paddingBottom: androidKeyboardHeight }
+              : null,
+          ]}
+        >
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={() => {
+              Keyboard.dismiss();
+              setShowModal(false);
+            }}
+          />
           <KeyboardAvoidingView
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             style={styles.modalKeyboard}
@@ -271,11 +290,23 @@ export function RecurringTransactionsCard({
                 <Text style={[styles.modalTitle, { color: theme.text }]}>
                   New Recurring Schedule
                 </Text>
-                <TouchableOpacity onPress={() => setShowModal(false)}>
+                <TouchableOpacity
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    setShowModal(false);
+                  }}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
                   <PhosphorIcon name="X" size={18} color={theme.textSecondary} weight="bold" />
                 </TouchableOpacity>
               </View>
 
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="on-drag"
+                contentContainerStyle={styles.modalFormContent}
+              >
               {/* Type Switch */}
               <View style={[styles.segmentRow, { backgroundColor: subBg }]}>
                 {(['income', 'expense'] as const).map((t) => {
@@ -434,6 +465,7 @@ export function RecurringTransactionsCard({
               >
                 <Text style={styles.saveBtnText}>Save Recurring Schedule</Text>
               </TouchableOpacity>
+              </ScrollView>
             </View>
           </KeyboardAvoidingView>
         </View>
@@ -549,6 +581,7 @@ const styles = StyleSheet.create({
   },
   modalKeyboard: {
     width: '100%',
+    maxHeight: '90%',
   },
   modalSheet: {
     borderTopLeftRadius: 22,
@@ -556,7 +589,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 18,
     gap: 12,
-    paddingBottom: 28,
+    paddingBottom: 24,
+    maxHeight: '100%',
+  },
+  modalFormContent: {
+    gap: 12,
+    paddingBottom: 8,
   },
   modalHeader: {
     flexDirection: 'row',

@@ -1,10 +1,11 @@
 import React, { useState, useMemo } from 'react';
-import { StyleSheet, View, Text, Modal, TouchableOpacity, Alert, Platform } from 'react-native';
+import { StyleSheet, View, Text, Modal, TouchableOpacity, Alert, Platform, Keyboard, ScrollView, KeyboardAvoidingView } from 'react-native';
 import { YStack, XStack } from 'tamagui';
 import { PhosphorIcon } from '@/components/ui/PhosphorIcon';
 import { FormInput } from '@/components/ui/FormInput';
 import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { useGamificationStore, getCycleMetrics, format12HourTime, formatShortDate } from '@/store/gamificationStore';
 import { useCurrency } from '@/utils/currency';
 import { safeHaptic } from '@/utils/haptics';
@@ -34,6 +35,7 @@ export function AllocateUnspentModal({
 
   const [amountInput, setAmountInput] = useState('');
   const [noteInput, setNoteInput] = useState('');
+  const androidKeyboardHeight = useKeyboardHeight(visible && Platform.OS === 'android');
 
   const now = new Date();
   const formattedDate = formatShortDate(now);
@@ -87,14 +89,31 @@ export function AllocateUnspentModal({
   if (!visible) return null;
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.modalOverlay}>
+    <Modal visible={visible} transparent statusBarTranslucent animationType="fade" onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={[
+          styles.modalOverlay,
+          Platform.OS === 'android' && androidKeyboardHeight > 0
+            ? { paddingBottom: androidKeyboardHeight + 12 }
+            : null,
+        ]}
+      >
+        <TouchableOpacity
+          style={StyleSheet.absoluteFill}
+          activeOpacity={1}
+          onPress={() => {
+            Keyboard.dismiss();
+            onClose();
+          }}
+        />
         <View
           style={[
             styles.modalCard,
             {
               backgroundColor: theme.surface,
               borderColor: theme.border,
+              maxHeight: '90%',
             },
           ]}
         >
@@ -115,6 +134,7 @@ export function AllocateUnspentModal({
           </XStack>
 
           {/* Body */}
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
           <YStack gap={14} paddingTop={14}>
             {/* Available Balance Box */}
             <View style={[styles.balanceBox, { backgroundColor: theme.background, borderColor: theme.border }]}>
@@ -198,8 +218,9 @@ export function AllocateUnspentModal({
               </TouchableOpacity>
             </XStack>
           </YStack>
+          </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

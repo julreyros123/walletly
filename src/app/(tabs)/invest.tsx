@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, TouchableOpacity, TextInput, Animated, Easing, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { YStack, XStack, Text, View } from 'tamagui';
 import { useTheme } from '@/hooks/use-theme';
+import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { PhosphorIcon, PhosphorIconName } from '@/components/ui/PhosphorIcon';
 import { getCycleMetrics, useGamificationStore } from '@/store/gamificationStore';
 import { CbudgetCard } from '@/components/ui/CbudgetCard';
@@ -445,6 +446,7 @@ export default function InvestScreen() {
     lastHapticIndex.current = null;
   };
 
+  const keyboardHeight = useKeyboardHeight();
   const cycleMetrics = useMemo(
     () => getCycleMetrics(store, currencyCode),
     [store.totalBudget, store.budgetType, store.loggedExpenses, currencyCode]
@@ -585,7 +587,15 @@ export default function InvestScreen() {
           />
         </View>
 
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          contentContainerStyle={[
+            styles.scrollContent,
+            keyboardHeight > 0 ? { paddingBottom: keyboardHeight + 48 } : null,
+          ]}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+        >
 
           {/* ==================== TAB 1: YOUR PERSONAL PORTFOLIO ==================== */}
           {activeTab === 'portfolio' && (

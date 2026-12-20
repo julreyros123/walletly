@@ -12,6 +12,7 @@ import { RecurringTransactionsCard } from '@/features/budget/components/Recurrin
 import { SetBudgetModal } from '@/features/budget/components/SetBudgetModal';
 import { DecisionSupportCard } from '@/features/dashboard/components/DecisionSupportCard';
 import { useTheme } from '@/hooks/use-theme';
+import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { useAuthStore } from '@/store/authStore';
 import {
   advanceRecurringDate,
@@ -34,7 +35,7 @@ import { NOTIFICATION_CHANNELS, sendPhoneNotificationAsync } from '@/utils/notif
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Modal, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity } from 'react-native';
+import { Alert, Keyboard, Modal, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { Text as TamaguiText, View, XStack, YStack } from 'tamagui';
@@ -95,6 +96,11 @@ export default function BudgetScreen() {
   const theme = useTheme() as any;
   const isDark = theme.mode === 'dark';
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
+  const modalOverlayStyle = [
+    styles.modalOverlay,
+    keyboardHeight > 0 ? { paddingBottom: keyboardHeight + 12 } : null,
+  ];
   const store = useGamificationStore();
   const marketAssets = useMarketStore((state) => state.assets);
   const { user } = useAuthStore();
@@ -601,10 +607,20 @@ export default function BudgetScreen() {
     return groups;
   }, [store.loggedExpenses, selectedDate, activeSelectedDay, activityFilter, transactionSearchQuery]);
 
+  // Always fall back to the 4 core categories so fresh/guest accounts never show "0/0"
+  const displayCategories = useMemo(() => {
+    const base =
+      store.selectedCategories && store.selectedCategories.length > 0
+        ? store.selectedCategories
+        : ['Food', 'Transportation', 'Miscellaneous', 'Entertainment'];
+    const custom = store.customCategories || [];
+    return Array.from(new Set([...base, ...custom]));
+  }, [store.selectedCategories, store.customCategories]);
+
   // Filtered categories (live search query + status dropdown against overall allowance)
   const filteredCategories = useMemo(() => {
     const allowanceCap = effectiveBudget > 0 ? effectiveBudget : 0;
-    return store.selectedCategories.filter((cat) => {
+    return displayCategories.filter((cat) => {
       if (categorySearchQuery.trim()) {
         const query = categorySearchQuery.trim().toLowerCase();
         if (!cat.toLowerCase().includes(query)) return false;
@@ -619,7 +635,7 @@ export default function BudgetScreen() {
       return true;
     });
   }, [
-    store.selectedCategories,
+    displayCategories,
     cycleExpenses,
     effectiveBudget,
     categoryFilter,
@@ -926,8 +942,13 @@ export default function BudgetScreen() {
 
         <ScrollView
           style={styles.scrollContainer}
-          contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 60 }]}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: insets.bottom + 60 + keyboardHeight },
+          ]}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
         >
           {/* ========================================================================= */}
           {/* TAB 1: BUDGET OVERVIEW (Radial Gauge Hero Dashboard)                      */}
@@ -1706,7 +1727,7 @@ export default function BudgetScreen() {
                       }}
                     >
                       <Text color={theme.textSecondary} fontSize={11} fontFamily={Fonts.bold}>
-                        {filteredCategories.length}/{store.selectedCategories.length}
+                        {filteredCategories.length}/{displayCategories.length}
                       </Text>
                     </View>
                   </XStack>
@@ -2045,8 +2066,8 @@ export default function BudgetScreen() {
                       style={[
                         styles.emptyStateCard,
                         {
-                          backgroundColor: theme.mode === 'hybrid' || theme.mode === 'light' ? '#FFFFFF' : '#131D31',
-                          borderColor: theme.mode === 'hybrid' || theme.mode === 'light' ? '#E2E8F0' : 'rgba(255, 255, 255, 0.08)',
+                          backgroundColor: theme.surface,
+                          borderColor: theme.border,
                         },
                       ]}
                     >
@@ -2065,12 +2086,14 @@ export default function BudgetScreen() {
                       >
                         {categorySearchQuery.trim()
                           ? `No categories matching "${categorySearchQuery}"`
+                          : categoryFilter === 'all'
+                          ? 'Tap "+ Category" above to add your first spending category.'
                           : `No categories currently matching the "${
                               categoryFilter === 'overspent'
                                 ? 'Overspent'
                                 : categoryFilter === 'warning'
                                 ? 'Near Limit'
-                                : 'In budget'
+                                : 'Within Budget'
                             }" filter.`}
                       </Text>
                       <TouchableOpacity
@@ -2974,7 +2997,12 @@ export default function BudgetScreen() {
 
       {/* ==================== MODAL: LOG EXPENSE ==================== */}
       <Modal visible={showExpenseForm} transparent animationType="slide" onRequestClose={() => setShowExpenseForm(false)}>
-        <View style={styles.modalOverlay}>
+        <View style={modalOverlayStyle}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={Keyboard.dismiss}
+          />
           <View style={[styles.modalCard, { backgroundColor: isDark ? '#1E293B' : '#FFFFFF', borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : '#E2E8F0' }]}>
             <XStack justifyContent="space-between" alignItems="center" borderBottomWidth={1} borderBottomColor={isDark ? '#334155' : '#E2E8F0'} paddingBottom={12}>
               <XStack alignItems="center" gap={10}>
@@ -2990,7 +3018,12 @@ export default function BudgetScreen() {
               </TouchableOpacity>
             </XStack>
 
-            <ScrollView contentContainerStyle={{ gap: 14, paddingTop: 14 }} showsVerticalScrollIndicator={false}>
+            <ScrollView
+              contentContainerStyle={{ gap: 14, paddingTop: 14 }}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+            >
               {/* Transaction Type Switch: Expense vs Pocket Money */}
               <XStack gap={8}>
                 {(['expense', 'income'] as const).map((txKind) => {
@@ -3172,7 +3205,12 @@ export default function BudgetScreen() {
 
       {/* ==================== MODAL: EDIT TRANSACTION ==================== */}
       <Modal visible={showEditExpenseModal} transparent animationType="slide" onRequestClose={() => setShowEditExpenseModal(false)}>
-        <View style={styles.modalOverlay}>
+        <View style={modalOverlayStyle}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={Keyboard.dismiss}
+          />
           <View style={[styles.modalCard, { backgroundColor: isDark ? '#1E293B' : '#FFFFFF', borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : '#E2E8F0' }]}>
             <XStack justifyContent="space-between" alignItems="center" borderBottomWidth={1} borderBottomColor={isDark ? '#334155' : '#E2E8F0'} paddingBottom={12}>
               <XStack alignItems="center" gap={10}>
@@ -3188,7 +3226,12 @@ export default function BudgetScreen() {
               </TouchableOpacity>
             </XStack>
 
-            <ScrollView contentContainerStyle={{ gap: 14, paddingTop: 14 }} showsVerticalScrollIndicator={false}>
+            <ScrollView
+              contentContainerStyle={{ gap: 14, paddingTop: 14 }}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+            >
               {/* Streamlined Category Selector: Horizontal Chip Strip */}
               <YStack gap={8}>
                 <XStack justifyContent="space-between" alignItems="center">
@@ -3314,7 +3357,12 @@ export default function BudgetScreen() {
 
       {/* ==================== MODAL: EDIT SAVINGS GOAL ==================== */}
       <Modal visible={editGoalId !== null} transparent animationType="slide" onRequestClose={() => setEditGoalId(null)}>
-        <View style={styles.modalOverlay}>
+        <View style={modalOverlayStyle}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={Keyboard.dismiss}
+          />
           <View style={[styles.modalCard, { backgroundColor: isDark ? '#1E293B' : '#FFFFFF', borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : '#E2E8F0' }]}>
             <XStack justifyContent="space-between" alignItems="center" borderBottomWidth={1} borderBottomColor={isDark ? '#334155' : '#E2E8F0'} paddingBottom={12}>
               <XStack alignItems="center" gap={8}>
@@ -3367,7 +3415,12 @@ export default function BudgetScreen() {
 
       {/* ==================== MODAL: ADD SAVINGS GOAL ==================== */}
       <Modal visible={showAddGoalModal} transparent animationType="slide" onRequestClose={() => setShowAddGoalModal(false)}>
-        <View style={styles.modalOverlay}>
+        <View style={modalOverlayStyle}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={Keyboard.dismiss}
+          />
           <View style={[styles.modalCard, { backgroundColor: isDark ? '#1E293B' : '#FFFFFF', borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : '#E2E8F0' }]}>
             <XStack justifyContent="space-between" alignItems="center" borderBottomWidth={1} borderBottomColor={isDark ? '#334155' : '#E2E8F0'} paddingBottom={12}>
               <XStack alignItems="center" gap={8}>
@@ -3381,7 +3434,12 @@ export default function BudgetScreen() {
               </TouchableOpacity>
             </XStack>
 
-            <ScrollView contentContainerStyle={{ gap: 14, paddingTop: 12 }}>
+            <ScrollView
+              contentContainerStyle={{ gap: 14, paddingTop: 12 }}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+            >
               <FormInput variant="default" label="Goal Name" placeholder="e.g. Emergency Fund" value={goalName} onChangeText={setGoalName} />
               <FormInput
                 variant="default"
@@ -3407,7 +3465,12 @@ export default function BudgetScreen() {
 
       {/* ==================== MODAL: CONTRIBUTE SAVINGS ==================== */}
       <Modal visible={contributeGoalId !== null} transparent animationType="slide" onRequestClose={() => setContributeGoalId(null)}>
-        <View style={styles.modalOverlay}>
+        <View style={modalOverlayStyle}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={Keyboard.dismiss}
+          />
           <View style={[styles.modalCard, { backgroundColor: isDark ? '#1E293B' : '#FFFFFF', borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : '#E2E8F0' }]}>
             <XStack justifyContent="space-between" alignItems="center" borderBottomWidth={1} borderBottomColor={isDark ? '#334155' : '#E2E8F0'} paddingBottom={12}>
               <XStack alignItems="center" gap={8}>
@@ -3449,7 +3512,12 @@ export default function BudgetScreen() {
 
       {/* ==================== MODAL: CATEGORY BREAKDOWN ==================== */}
       <Modal visible={!!selectedCategoryBreakdown} transparent animationType="slide" onRequestClose={() => setSelectedCategoryBreakdown(null)}>
-        <View style={styles.modalOverlay}>
+        <View style={modalOverlayStyle}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={Keyboard.dismiss}
+          />
           {(() => {
             if (!selectedCategoryBreakdown) return null;
             const cat = selectedCategoryBreakdown;
@@ -3518,7 +3586,12 @@ export default function BudgetScreen() {
         animationType="fade"
         onRequestClose={() => setEditingLimitCategory(null)}
       >
-        <View style={styles.modalOverlay}>
+        <View style={modalOverlayStyle}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={Keyboard.dismiss}
+          />
           <View
             style={[
               styles.modalCard,
@@ -3601,7 +3674,12 @@ export default function BudgetScreen() {
         animationType="fade"
         onRequestClose={() => setShowCustomCategoryModal(false)}
       >
-        <View style={styles.modalOverlay}>
+        <View style={modalOverlayStyle}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={Keyboard.dismiss}
+          />
           <View
             style={[
               styles.modalCard,
@@ -3779,7 +3857,12 @@ export default function BudgetScreen() {
         animationType="fade"
         onRequestClose={() => setShowWithdrawVaultModal(false)}
       >
-        <View style={styles.modalOverlay}>
+        <View style={modalOverlayStyle}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={Keyboard.dismiss}
+          />
           <View
             style={[
               styles.modalCard,
@@ -4580,6 +4663,7 @@ const styles = StyleSheet.create({
   modalCard: {
     width: '100%',
     maxWidth: 360,
+    maxHeight: '88%',
     borderRadius: 22,
     padding: 18,
     borderWidth: 1,

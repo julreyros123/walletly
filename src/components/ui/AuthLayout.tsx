@@ -1,8 +1,9 @@
 import React from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TouchableWithoutFeedback, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { YStack, XStack, Button, Text, Theme } from 'tamagui';
 import { useTheme } from '@/hooks/use-theme';
+import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { PhosphorIcon } from '@/components/ui/PhosphorIcon';
 import { useRouter } from 'expo-router';
 import { HeroGraphic } from '@/components/ui/HeroGraphic';
@@ -25,6 +26,7 @@ export function AuthLayout({
 }: AuthLayoutProps) {
   const theme = useTheme();
   const router = useRouter();
+  const androidKeyboardHeight = useKeyboardHeight(Platform.OS === 'android');
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -45,14 +47,21 @@ export function AuthLayout({
 
         <SafeAreaView style={styles.safeArea}>
           <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             style={styles.keyboardAvoid}
           >
             <ScrollView
-              contentContainerStyle={styles.scrollContent}
+              contentContainerStyle={[
+                styles.scrollContent,
+                Platform.OS === 'android' && androidKeyboardHeight > 0
+                  ? { paddingBottom: androidKeyboardHeight + 24 }
+                  : null,
+              ]}
               keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
               showsVerticalScrollIndicator={false}
             >
+              <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
               <YStack
                 width="100%"
                 maxWidth={440}
@@ -95,6 +104,7 @@ export function AuthLayout({
                   </YStack>
                 </View>
               </YStack>
+              </TouchableWithoutFeedback>
             </ScrollView>
           </KeyboardAvoidingView>
         </SafeAreaView>
