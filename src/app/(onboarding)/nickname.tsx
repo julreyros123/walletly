@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { StyleSheet, Platform, View, Alert, TouchableOpacity, Text, ScrollView, KeyboardAvoidingView } from 'react-native';
+import { Keyboard, StyleSheet, Platform, View, Alert, TouchableOpacity, TouchableWithoutFeedback, Text, ScrollView, KeyboardAvoidingView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { YStack, XStack } from 'tamagui';
 import { useRouter, Href } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -17,6 +18,7 @@ const QUICK_AGES = [14, 16, 18, 21, 25];
 export default function NicknameScreen() {
   const theme = useTheme();
   const router = useRouter();
+  const androidKeyboardHeight = useKeyboardHeight(Platform.OS === 'android');
 
   const user = useAuthStore((state) => state.user);
   const updateProfile = useAuthStore((state) => state.updateProfile);
@@ -95,14 +97,21 @@ export default function NicknameScreen() {
 
       <SafeAreaView style={styles.safeArea}>
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={{ flex: 1 }}
         >
           <ScrollView
-            contentContainerStyle={styles.scrollContent}
+            contentContainerStyle={[
+              styles.scrollContent,
+              Platform.OS === 'android' && androidKeyboardHeight > 0
+                ? { paddingBottom: androidKeyboardHeight + 24 }
+                : null,
+            ]}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
           >
+            <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
             <YStack
               flex={1}
               justifyContent="center"
@@ -228,6 +237,7 @@ export default function NicknameScreen() {
             </View>
           </Animated.View>
             </YStack>
+            </TouchableWithoutFeedback>
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>

@@ -1,15 +1,18 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Keyboard,
   StyleSheet,
   Platform,
   View,
   Text,
   TouchableOpacity,
+  TouchableWithoutFeedback,
   TextInput,
   ScrollView,
   KeyboardAvoidingView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { YStack, XStack } from 'tamagui';
 import { useRouter, Href } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -33,6 +36,7 @@ const PRESETS: Record<AllowanceCycle, number[]> = {
 
 export default function OnboardingAllowanceScreen() {
   const router = useRouter();
+  const androidKeyboardHeight = useKeyboardHeight(Platform.OS === 'android');
   const { symbol: currencySymbol } = useCurrency();
   const user = useAuthStore((state) => state.user);
   const updateProfile = useAuthStore((state) => state.updateProfile);
@@ -137,10 +141,18 @@ export default function OnboardingAllowanceScreen() {
           style={styles.flexOne}
         >
           <ScrollView
-            contentContainerStyle={styles.scrollContent}
+            contentContainerStyle={[
+              styles.scrollContent,
+              Platform.OS === 'android' && androidKeyboardHeight > 0
+                ? { paddingBottom: androidKeyboardHeight + 24 }
+                : null,
+            ]}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
           >
+            <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+            <View style={{ width: '100%' }}>
             <Animated.View entering={FadeInDown.delay(80).duration(500)} style={styles.headerBlock}>
               <View style={styles.iconCircle}>
                 <PhosphorIcon name="Wallet" size={30} color="#10B981" weight="duotone" />
@@ -359,6 +371,8 @@ export default function OnboardingAllowanceScreen() {
                 </Text>
               </TouchableOpacity>
             </Animated.View>
+            </View>
+            </TouchableWithoutFeedback>
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>

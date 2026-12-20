@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Keyboard,
   Modal,
   View,
   Text,
@@ -13,6 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { PhosphorIcon, PhosphorIconName } from '@/components/ui/PhosphorIcon';
+import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { safeHaptic } from '@/utils/haptics';
 import {
   ACCENT_PALETTES,
@@ -105,18 +107,30 @@ export function EditProfileModal({
   onSave,
 }: EditProfileModalProps) {
   const insets = useSafeAreaInsets();
+  const androidKeyboardHeight = useKeyboardHeight(visible && Platform.OS === 'android');
 
   return (
     <Modal
       visible={visible}
       animationType="slide"
       transparent={true}
+      statusBarTranslucent={true}
       onRequestClose={onClose}
     >
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.modalBackdrop}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={[
+          styles.modalBackdrop,
+          Platform.OS === 'android' && androidKeyboardHeight > 0
+            ? { paddingBottom: androidKeyboardHeight }
+            : null,
+        ]}
       >
+        <TouchableOpacity
+          style={StyleSheet.absoluteFill}
+          activeOpacity={1}
+          onPress={Keyboard.dismiss}
+        />
         <View
           style={[
             styles.sheet,
@@ -331,18 +345,30 @@ export function AchievementsModal({
     }
     return true;
   });
+  const androidKeyboardHeight = useKeyboardHeight(visible && Platform.OS === 'android');
 
   return (
     <Modal
       visible={visible}
       animationType="slide"
       transparent={true}
+      statusBarTranslucent={true}
       onRequestClose={onClose}
     >
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.modalBackdrop}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={[
+          styles.modalBackdrop,
+          Platform.OS === 'android' && androidKeyboardHeight > 0
+            ? { paddingBottom: androidKeyboardHeight }
+            : null,
+        ]}
       >
+        <TouchableOpacity
+          style={StyleSheet.absoluteFill}
+          activeOpacity={1}
+          onPress={Keyboard.dismiss}
+        />
         <View
           style={[
             styles.sheet,

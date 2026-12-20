@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
+  Keyboard,
   Modal,
   View,
   Text,
@@ -11,6 +12,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { useTheme } from '@/hooks/use-theme';
+import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { PhosphorIcon } from '@/components/ui/PhosphorIcon';
 import { Fonts } from '@/constants/theme';
 import { safeHaptic } from '@/utils/haptics';
@@ -84,6 +86,7 @@ export function SetBudgetModal({
   const [amountInput, setAmountInput] = useState<string>('');
   const [autoRepeat, setAutoRepeat] = useState<boolean>(initialAutoRepeat);
   const [modalTab, setModalTab] = useState<'allowance' | 'split'>('allowance');
+  const androidKeyboardHeight = useKeyboardHeight(visible && Platform.OS === 'android');
 
   const activeCurrencyKey =
     currencySymbol === '$' ? 'USD' : currencySymbol === '€' ? 'EUR' : currencySymbol === '£' ? 'GBP' : 'PHP';
@@ -137,17 +140,26 @@ export function SetBudgetModal({
     <Modal
       visible={visible}
       transparent
+      statusBarTranslucent
       animationType="fade"
       onRequestClose={onClose}
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.backdrop}
+        style={[
+          styles.backdrop,
+          Platform.OS === 'android' && androidKeyboardHeight > 0
+            ? { paddingBottom: androidKeyboardHeight + 12 }
+            : null,
+        ]}
       >
         <TouchableOpacity
           style={StyleSheet.absoluteFill}
           activeOpacity={1}
-          onPress={onClose}
+          onPress={() => {
+            Keyboard.dismiss();
+            onClose();
+          }}
         />
 
         <View
@@ -276,6 +288,7 @@ export function SetBudgetModal({
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.scrollContent}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
           >
             {modalTab === 'allowance' ? (
             <>

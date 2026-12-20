@@ -12,13 +12,13 @@ Download and install the latest pre-compiled Android APK directly on your device
 
 | Platform | Package ID | Version | Direct Download |
 | :--- | :--- | :--- | :--- |
-| **Android (Universal)** | `com.julreyros123.cbudget` | `v1.0.32` (`versionCode` 33) | [⬇️ **Download Cbudget-v1.0.32.apk**](https://github.com/julreyros123/walletly/releases/download/v1.0.32/Cbudget-v1.0.32.apk) |
+| **Android (Universal)** | `com.julreyros123.cbudget` | `v1.0.33` (`versionCode` 34) | [⬇️ **Download Cbudget-v1.0.33.apk**](https://github.com/julreyros123/walletly/releases/download/v1.0.33/Cbudget-v1.0.33.apk) |
 
 - **All Releases**: [GitHub Releases Page](https://github.com/julreyros123/walletly/releases/latest)
-- **APK SHA-256 (`v1.0.32`)**: `3AF9FEDF2ABF53207E014ADEDAFC8B17007C2CDD98D68F0D2479E8B6486C47F0`
+- **APK SHA-256 (`v1.0.33`)**: `5CA49B2F4932CE89139364B59004B0A894384285CD9EBC4D265FA33FAC2DEE59`
 
 ### How to Install on Android
-1. **Download**: Tap [Download Cbudget-v1.0.32.apk](https://github.com/julreyros123/walletly/releases/download/v1.0.32/Cbudget-v1.0.32.apk) on your Android device.
+1. **Download**: Tap [Download Cbudget-v1.0.33.apk](https://github.com/julreyros123/walletly/releases/download/v1.0.33/Cbudget-v1.0.33.apk) on your Android device.
 2. **Open the File**: Open your **Downloads** folder or tap the completed download notification.
 3. **Allow Unknown Apps**: If prompted with *"For your security, your phone is not allowed to install unknown apps from this source"*, tap **Settings** and toggle **Allow from this source** ON.
 4. **Install**: Tap **Install**, then launch **Cbudget**.

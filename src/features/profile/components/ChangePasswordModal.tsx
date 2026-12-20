@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import {
+  Keyboard,
   Modal,
+  ScrollView,
   View,
   Text,
   TextInput,
@@ -12,6 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PhosphorIcon } from '@/components/ui/PhosphorIcon';
+import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { safeHaptic } from '@/utils/haptics';
 import { Fonts } from '@/constants/theme';
 import { useAuthStore } from '@/store/authStore';
@@ -43,6 +46,7 @@ export function ChangePasswordModal({
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const androidKeyboardHeight = useKeyboardHeight(visible && Platform.OS === 'android');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
@@ -92,12 +96,26 @@ export function ChangePasswordModal({
       visible={visible}
       animationType="slide"
       transparent={true}
+      statusBarTranslucent={true}
       onRequestClose={onClose}
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.backdrop}
+        style={[
+          styles.backdrop,
+          Platform.OS === 'android' && androidKeyboardHeight > 0
+            ? { paddingBottom: androidKeyboardHeight }
+            : null,
+        ]}
       >
+        <TouchableOpacity
+          style={StyleSheet.absoluteFill}
+          activeOpacity={1}
+          onPress={() => {
+            Keyboard.dismiss();
+            onClose();
+          }}
+        />
         <View
           style={[
             styles.sheet,
@@ -105,10 +123,17 @@ export function ChangePasswordModal({
               backgroundColor: isDark ? '#131D31' : '#FFFFFF',
               borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : '#E2E8F0',
               paddingBottom: Math.max(insets.bottom, 24) + 16,
+              maxHeight: '90%',
             },
           ]}
         >
           <View style={styles.sheetHandle} />
+
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+          >
 
           <View style={styles.headerRow}>
             <Text style={[styles.title, { color: textColor }]}>Change Password</Text>
@@ -219,6 +244,7 @@ export function ChangePasswordModal({
               {isSubmitting ? 'Updating Password...' : 'Update Password'}
             </Text>
           </TouchableOpacity>
+          </ScrollView>
         </View>
       </KeyboardAvoidingView>
     </Modal>

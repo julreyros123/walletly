@@ -19,6 +19,7 @@ import { toast } from '@/store/toastStore';
 import { useGamificationStore } from '@/store/gamificationStore';
 import { useCurrency, formatNumberMask, parseMaskedNumber } from '@/utils/currency';
 import { useTheme } from '@/hooks/use-theme';
+import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 
 interface QuickExpenseModalProps {
   visible: boolean;
@@ -100,17 +101,24 @@ export function QuickExpenseModal({
   };
 
   const isDark = theme.mode === 'dark';
+  const androidKeyboardHeight = useKeyboardHeight(visible && Platform.OS === 'android');
 
   return (
     <Modal
       visible={visible}
       transparent={true}
+      statusBarTranslucent={true}
       animationType="slide"
       onRequestClose={onClose}
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.overlay}
+        style={[
+          styles.overlay,
+          Platform.OS === 'android' && androidKeyboardHeight > 0
+            ? { paddingBottom: androidKeyboardHeight }
+            : null,
+        ]}
       >
         <Pressable
           style={StyleSheet.absoluteFill}

@@ -1,6 +1,7 @@
 import { PhosphorIcon } from '@/components/ui/PhosphorIcon';
 import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { useGamificationStore } from '@/store/gamificationStore';
 import { toast } from '@/store/toastStore';
 import { formatNumberMask, parseMaskedNumber, useCurrency } from '@/utils/currency';
@@ -12,6 +13,7 @@ import {
   KeyboardAvoidingView,
   Modal,
   Platform,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -43,6 +45,7 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
   const setSimulationCash = store.setSimulationCash;
 
   const [mode, setMode] = useState<FundingMode>('add');
+  const androidKeyboardHeight = useKeyboardHeight(visible && Platform.OS === 'android');
   const [amount, setAmount] = useState('');
 
   const handleClose = () => {
@@ -115,10 +118,18 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
       visible={visible}
       animationType="slide"
       transparent={true}
+      statusBarTranslucent={true}
       onRequestClose={handleClose}
     >
       <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-        <View style={styles.overlay}>
+        <View
+          style={[
+            styles.overlay,
+            Platform.OS === 'android' && androidKeyboardHeight > 0
+              ? { paddingBottom: androidKeyboardHeight }
+              : null,
+          ]}
+        >
           <KeyboardAvoidingView
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             style={styles.keyboardContainer}
@@ -128,6 +139,7 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
                 styles.sheet,
                 {
                   backgroundColor: theme.surface,
+                  maxHeight: '90%',
                   borderColor: theme.border,
                   paddingBottom: Math.max(insets.bottom, 24),
                 },
@@ -164,6 +176,11 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
                 </TouchableOpacity>
               </View>
 
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="on-drag"
+              >
               {/* Mode Switcher: Add Cash vs Set Balance */}
               <View
                 style={[
@@ -404,6 +421,7 @@ export function DepositFundsModal({ visible, onClose }: DepositFundsModalProps) 
                     : 'Enter Simulation Amount'}
                 </Text>
               </TouchableOpacity>
+              </ScrollView>
             </View>
           </KeyboardAvoidingView>
         </View>
