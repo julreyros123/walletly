@@ -32,6 +32,7 @@ import {
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { supabase, isSupabaseConfigured } from '@/utils/supabase';
 import { initTimeService, syncServerTime } from '@/utils/timeService';
+import { warmUpSupabase } from '@/utils/keepAlive';
 
 // Safe lazy-load: expo-notifications crashes on web & Expo Go (SDK 53+)
 let Notifications: any = null;
@@ -62,13 +63,14 @@ export default function RootLayout() {
     PlusJakartaSans_800ExtraBold,
   });
 
-  // Hydrate auth, theme, user preferences, exchange rates, and trusted time on app mount
+  // Hydrate auth, theme, user preferences, exchange rates, trusted time, and warm up backend on app mount
   useEffect(() => {
     initTimeService().then(() => syncServerTime()).catch(() => {});
     hydrateAuth();
     hydrateTheme();
     hydratePreferences();
     useExchangeRateStore.getState().fetchRates().catch(() => {});
+    warmUpSupabase().catch(() => {});
   }, [hydrateAuth, hydrateTheme, hydratePreferences]);
 
   // Scoped gamification hydration once both auth and user preferences (currency) resolve
